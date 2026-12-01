@@ -91,9 +91,15 @@ const devPortals = [
     tags: ['Open Source', 'API Catalog', 'Subscriptions', 'MAIF'],
   },
   {
+    name: 'Cloud APIM Otoroshi API Management',
+    description: 'A developer portal for Otoroshi APIs by Cloud APIM. Expose and document your APIs for external consumers.',
+    url: 'https://cloud-apim.github.io/otoroshi-api-management/',
+    tags: ['Open Source', 'APIM', 'Portal', 'Payment', 'Self-service', 'Cloud APIM'],
+  },
+  {
     name: 'Cloud APIM API Portal',
     description: 'A developer portal for Otoroshi APIs by Cloud APIM. Expose and document your APIs for external consumers.',
-    url: 'https://github.com/cloud-apim/otoroshi-api-portal',
+    url: 'https://cloud-apim.github.io/otoroshi-api-portal/',
     tags: ['Open Source', 'Portal', 'Plugin', 'Cloud APIM'],
   },
 ];
