@@ -2219,7 +2219,7 @@ object DynamicSSLEngineProvider {
     sslParameters.setSNIMatchers(matchers)
     cipherSuites.orElse(Some(rawEnabledCipherSuites)).foreach(s => sslParameters.setCipherSuites(s.toArray))
     protocols.orElse(Some(rawEnabledProtocols)).foreach(p => sslParameters.setProtocols(p.toArray))
-    if (namedGroups.exists(_.nonEmpty) && TlsNamedGroups.isSupported) { // yes we're at least on JDK 27
+    if (namedGroups.exists(_.nonEmpty) && TlsNamedGroups.isSupported) { // JDK 25.0.5+ or 27+
       namedGroups.foreach(p => TlsNamedGroups.set(sslParameters, p))
     }
     engine.setSSLParameters(sslParameters)
@@ -2253,14 +2253,17 @@ object TlsNamedGroups {
       )
     }.toOption
 
-  lazy val isAtLeastJDK27 = {
-    val javaVersion = Runtime.version().feature()
-    javaVersion >= 27
+  // the jdk tls stack knows the post-quantum hybrid groups (JEP 527) from JDK 27, and from JDK 25.0.5 thanks to the
+  // backport of JEP 527 to the JDK 25 updates (X25519MLKEM768 first in the default groups there too). JDK 26 and the
+  // JDK 25 updates before 25.0.5 do not know them: a hybrid-only list would leave no usable group there
+  def hasHybridGroups(version: Runtime.Version): Boolean = {
+    val feature = version.feature()
+    feature >= 27 || (feature == 25 && version.update() >= 5)
   }
 
-  def isSupported: Boolean = isAtLeastJDK27 && {
-    setter.isDefined
-  }
+  lazy val jdkHasHybridGroups: Boolean = hasHybridGroups(Runtime.version())
+
+  def isSupported: Boolean = jdkHasHybridGroups && setter.isDefined
 
   def set(params: SSLParameters, groups: Seq[String]): Unit = {
     setter match {

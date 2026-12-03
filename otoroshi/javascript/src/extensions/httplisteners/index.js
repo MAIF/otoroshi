@@ -91,7 +91,7 @@ export function setupHttpListenersExtension(registerExtension) {
           props: {
             label: 'named groups',
             placeholder: 'X25519MLKEM768',
-            help: 'The key exchange groups (TLS named groups) of this listener, in order of preference, for instance X25519MLKEM768 for post-quantum key exchange. Leave empty to use the global otoroshi.ssl.namedGroups. Applied to https on JDK 27 and later, and to http/3 on any JDK.',
+            help: 'The key exchange groups (TLS named groups) of this listener, in order of preference, for instance X25519MLKEM768 for post-quantum key exchange. Leave empty to use the global otoroshi.ssl.namedGroups. Applied to https on JDK 25.0.5+ or 27+, and to http/3 on any JDK.',
           },
         },
       };

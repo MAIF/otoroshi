@@ -61,7 +61,7 @@ You can find all HTTP listeners [here](http://otoroshi.oto.tools:8080/bo/dashboa
 | `host` | string | `0.0.0.0` | The host address to bind to |
 | `accessLog` | boolean | `false` | Enable access logging for this listener |
 | `clientAuth` | string | `None` | mTLS client authentication mode: `None`, `Want`, `Need`, or `Dynamic` (the `clientAuth` of the TLS settings of the global configuration) |
-| `namedGroups` | array of string | `[]` | Key exchange groups (TLS named groups) of the listener, in order of preference, for instance `X25519MLKEM768` for post-quantum key exchange. Empty to use the global `otoroshi.ssl.namedGroups`. Applied to HTTPS on JDK 27 and later, and to HTTP/3 on any JDK. See [Post-quantum TLS](../topics/post-quantum-tls.mdx) |
+| `namedGroups` | array of string | `[]` | Key exchange groups (TLS named groups) of the listener, in order of preference, for instance `X25519MLKEM768` for post-quantum key exchange. Empty to use the global `otoroshi.ssl.namedGroups`. Applied to HTTPS on JDK 25.0.5+ or 27+, and to HTTP/3 on any JDK. See [Post-quantum TLS](../topics/post-quantum-tls.mdx) |
 
 ### Client authentication modes
 
@@ -131,7 +131,7 @@ An HTTP/3 listener with mTLS:
 }
 ```
 
-A listener that only accepts post-quantum key exchanges, over HTTPS (TLS 1.3, JDK 27 and later) and HTTP/3:
+A listener that only accepts post-quantum key exchanges, over HTTPS (TLS 1.3, JDK 25.0.5+ or 27+) and HTTP/3:
 
 ```json
 {

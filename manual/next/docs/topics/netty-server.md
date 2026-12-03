@@ -183,7 +183,7 @@ The Netty server uses Otoroshi's dynamic TLS engine for automatic certificate se
 
 * **Cipher suites**: from `otoroshi.ssl.cipherSuites`
 * **TLS protocols**: from `otoroshi.ssl.protocols`
-* **Key exchange groups**: from `otoroshi.ssl.namedGroups` (or the `namedGroups` of a custom HTTP listener), applied on JDK 27 and later over HTTPS, and on any JDK over HTTP/3 (see [Post-quantum TLS](./post-quantum-tls.mdx))
+* **Key exchange groups**: from `otoroshi.ssl.namedGroups` (or the `namedGroups` of a custom HTTP listener), applied on JDK 25.0.5+ or 27+ over HTTPS, and on any JDK over HTTP/3 (see [Post-quantum TLS](./post-quantum-tls.mdx))
 * **Client authentication**: configurable per server (via custom HTTP listeners), defaults from global SSL config
 
 ALPN negotiation is used to select between HTTP/1.1 and HTTP/2 on the HTTPS port. The server prefers HTTP/2 (`h2`) when the client supports it, and falls back to `http/1.1`.

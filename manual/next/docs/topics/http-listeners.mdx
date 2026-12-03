@@ -314,7 +314,7 @@ Each listener manages its own TLS context with:
 
 * **Dynamic certificate selection**: Otoroshi automatically selects the right certificate based on SNI (Server Name Indication)
 * **Independent mTLS settings**: each listener can have different `clientAuth` settings (`None`, `Want`, `Need`, `Dynamic`)
-* **Independent key exchange groups**: each listener can set its own `namedGroups`, for instance a post-quantum only listener next to listeners that accept classical clients. An empty `namedGroups` inherits the global `otoroshi.ssl.namedGroups`. Over HTTPS, the groups are applied on JDK 27 and later. Over HTTP/3, they are applied on any JDK, limited to the groups supported by the QUIC TLS stack. See [Post-quantum TLS](./post-quantum-tls.mdx)
+* **Independent key exchange groups**: each listener can set its own `namedGroups`, for instance a post-quantum only listener next to listeners that accept classical clients. An empty `namedGroups` inherits the global `otoroshi.ssl.namedGroups`. Over HTTPS, the groups are applied on JDK 25.0.5+ or 27+. Over HTTP/3, they are applied on any JDK, limited to the groups supported by the QUIC TLS stack. See [Post-quantum TLS](./post-quantum-tls.mdx)
 * **Shared cipher suites and TLS protocols**: inherited from the global Otoroshi TLS configuration (`otoroshi.ssl.cipherSuites` and `otoroshi.ssl.protocols`)
 
 ## Routing behavior summary

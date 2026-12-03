@@ -8,7 +8,7 @@ import { version } from '@site/version';
 
 # Post-quantum TLS
 
-Starting from v18.2.0, Otoroshi negotiates **hybrid post-quantum key exchanges** on the TLS 1.3 connections it terminates: over HTTPS when it runs on **JDK 27 or later** (for instance with the `-jdk27` Docker image), and over **HTTP/3 on any JDK**. It is enabled by default: TLS 1.3 clients that support post-quantum key exchange (recent browsers, OpenSSL 3.5 and later, curl built against it, Java 27, ...) get a session protected against future quantum computers, and the other clients keep using a classical key exchange, exactly as before. The same goes for the calls Otoroshi makes to its backends: it offers the hybrid groups first, and falls back to a classical key exchange with the backends that do not support them.
+Starting from v18.2.0, Otoroshi negotiates **hybrid post-quantum key exchanges** on the TLS 1.3 connections it terminates: over HTTPS when it runs on **JDK 25.0.5 or later, or JDK 27 or later** (for instance with the default Docker image, built on JDK 25), and over **HTTP/3 on any JDK**. It is enabled by default: TLS 1.3 clients that support post-quantum key exchange (recent browsers, OpenSSL 3.5 and later, curl built against it, Java 27, ...) get a session protected against future quantum computers, and the other clients keep using a classical key exchange, exactly as before. The same goes for the calls Otoroshi makes to its backends: it offers the hybrid groups first, and falls back to a classical key exchange with the backends that do not support them.
 
 ## Why it matters
 
@@ -29,7 +29,7 @@ This is why the industry migrates the key exchange first. Post-quantum certifica
 
 ### Why now
 
-NIST published the ML-KEM standard (FIPS 203) in August 2024, the major browsers and TLS libraries now negotiate hybrid post-quantum key exchange by default, and JDK 27 brought it to the Java TLS stack ([JEP 527](https://openjdk.org/jeps/527)). In December 2026, US agencies (NSA, CISA and the Office of the National Cyber Director) called on organizations to accelerate their migration to post-quantum cryptography, a call publicly backed by several major technology companies.
+NIST published the ML-KEM standard (FIPS 203) in August 2024, the major browsers and TLS libraries now negotiate hybrid post-quantum key exchange by default, and JDK 27 brought it to the Java TLS stack ([JEP 527](https://openjdk.org/jeps/527)), backported to the JDK 25 updates from JDK 25.0.5. In December 2026, US agencies (NSA, CISA and the Office of the National Cyber Director) called on organizations to accelerate their migration to post-quantum cryptography, a call publicly backed by several major technology companies.
 
 An API gateway is one of the best places to start: it terminates TLS for many applications at once, so enabling post-quantum key exchange there protects all of them without touching their code.
 
@@ -55,10 +55,10 @@ The cost is small. ML-KEM is fast, comparable to an elliptic curve exchange. The
 
 Post-quantum key exchange requires Otoroshi v18.2.0 or later. The rest depends on the protocol, because HTTPS and HTTP/3 rely on two different TLS stacks:
 
-* **HTTPS** (HTTP/1.1 and HTTP/2 over TLS) uses the JDK TLS stack and requires **a JDK 27 or later**. On older JDKs, the setting is ignored and the JVM defaults apply, which only contain classical groups
+* **HTTPS** (HTTP/1.1 and HTTP/2 over TLS) uses the JDK TLS stack and requires a JDK that knows the hybrid groups: **JDK 25.0.5 or later** (JEP 527 was backported to the JDK 25 updates), or **JDK 27 or later**. On older JDKs, JDK 26 included, the setting is ignored and the JVM defaults apply, which only contain classical groups
 * **HTTP/3** (QUIC) uses BoringSSL, through netty, and supports `X25519MLKEM768` on **any JDK**
 
-The default Docker image runs on JDK 25, the current LTS release of Java, and therefore does **not** negotiate post-quantum key exchange over HTTPS (it does over HTTP/3). Use the JDK 27 variant of the image instead:
+The default Docker image runs on JDK 25, the current LTS release of Java: from JDK 25.0.5, it negotiates post-quantum key exchange over HTTPS too. The JDK 27 variants of the image work as well:
 
 <CodeBlock language="sh">
 {`docker pull maif/otoroshi:${version}-jdk27`}
@@ -70,12 +70,12 @@ The key exchange groups of each kind of connection:
 
 | Connection | Key exchange groups |
 |------------|---------------------|
-| HTTPS on the main Otoroshi port | `otoroshi.ssl.namedGroups`, on JDK 27 and later |
-| [Netty server](./netty-server.md) (HTTP/1.1 and HTTP/2 over TLS) | `otoroshi.ssl.namedGroups`, on JDK 27 and later |
+| HTTPS on the main Otoroshi port | `otoroshi.ssl.namedGroups`, on JDK 25.0.5+ or 27+ |
+| [Netty server](./netty-server.md) (HTTP/1.1 and HTTP/2 over TLS) | `otoroshi.ssl.namedGroups`, on JDK 25.0.5+ or 27+ |
 | [Custom HTTP listeners](./http-listeners.mdx) | The `namedGroups` of the listener, or `otoroshi.ssl.namedGroups` when it is empty, see [Per listener](#per-listener) |
 | [HTTP/3](./http3.md) (QUIC), on the Netty server and on custom listeners | The groups of the same list that BoringSSL supports, on any JDK, see [HTTP/3](#http3) |
 | TCP services: TLS termination | Not configurable, JVM defaults |
-| Calls to backends: HTTP/1.1, HTTP/2, websockets, TLS to TCP service targets | `otoroshi.ssl.outboundNamedGroups`, on JDK 27 and later, see [Outbound calls](#outbound-calls) |
+| Calls to backends: HTTP/1.1, HTTP/2, websockets, TLS to TCP service targets | `otoroshi.ssl.outboundNamedGroups`, on JDK 25.0.5+ or 27+, see [Outbound calls](#outbound-calls) |
 | Calls to backends: HTTP/3 | The groups of `otoroshi.ssl.outboundNamedGroups` that BoringSSL supports, on any JDK |
 
 ### HTTP/3
@@ -118,15 +118,15 @@ The setting is read at startup: restart Otoroshi to apply a change.
 
 ### Default: hybrid with classical fallbacks
 
-By default, `namedGroups` contains the three hybrid groups followed by the classical ones. On JDK 27, this is the default list of the JDK plus `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, so no existing client loses access: clients that support post-quantum key exchange use it, the others negotiate a classical group as before.
+By default, `namedGroups` contains the three hybrid groups followed by the classical ones. On JDK 27, this is the default list of the JDK plus `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` (JDK 25 also enables `ffdhe6144` and `ffdhe8192` by default, the list leaves them out), so no existing client loses access: clients that support post-quantum key exchange use it, the others negotiate a classical group as before.
 
-When Otoroshi starts on JDK 27 or later, the `otoroshi-ssl-provider` logger prints the active list at the `INFO` level:
+When Otoroshi starts on JDK 25.0.5+ or 27+, the `otoroshi-ssl-provider` logger prints the active list at the `INFO` level:
 
 ```
 Using TLS named groups: X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, x25519, secp256r1, secp384r1, secp521r1, x448, ffdhe2048, ffdhe3072, ffdhe4096
 ```
 
-If this line is missing, check the Java version: below JDK 27 (for instance with the default Docker image, which runs on JDK 25) the setting is ignored over HTTPS and only classical key exchanges are available.
+If this line is missing, check the Java version: before JDK 25.0.5, and on JDK 26, the setting is ignored over HTTPS and only classical key exchanges are available.
 
 When HTTP/3 is enabled, the `otoroshi-experimental-netty-http3-server` logger prints, at startup and on any JDK, the groups used over HTTP/3 and the ones left out:
 
@@ -153,7 +153,7 @@ OTOROSHI_SSL_NAMED_GROUPS="X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024"
 ```
 
 :::warning
-In hybrid-only mode, every client that does not support post-quantum key exchange is rejected: older browsers, older OpenSSL versions, Java clients before JDK 27, many SDKs and devices. Check your client population before enabling it.
+In hybrid-only mode, every client that does not support post-quantum key exchange is rejected: older browsers, older OpenSSL versions, Java clients older than JDK 25.0.5 or 27, many SDKs and devices. Check your client population before enabling it.
 
 Over HTTPS, restricting the named groups is **not enough** on its own: as long as TLS 1.2 is enabled, a TLS 1.2 client can still connect with a classical DHE cipher suite. To make sure every connection uses a post-quantum key exchange, also set `otoroshi.ssl.protocols = ["TLSv1.3"]`.
 :::
@@ -197,7 +197,7 @@ A [custom HTTP listener](./http-listeners.mdx) can set its own groups with the `
 }
 ```
 
-The same rules apply: over HTTPS, the list is only applied on JDK 27 and later, and TLS 1.2 stays possible as long as `otoroshi.ssl.protocols` allows it (the TLS protocols are shared by every listener).
+The same rules apply: over HTTPS, the list is only applied on JDK 25.0.5+ or 27+, and TLS 1.2 stays possible as long as `otoroshi.ssl.protocols` allows it (the TLS protocols are shared by every listener).
 
 ## Outbound calls
 
@@ -209,12 +209,12 @@ The list applies to:
 
 | Client | Used for | Applied |
 |--------|----------|---------|
-| Pekko HTTP | HTTP/1.1 targets, websockets | On JDK 27 and later |
-| Netty | HTTP/2 targets (and HTTP/1.1 ones when the netty client is enforced) | On JDK 27 and later |
+| Pekko HTTP | HTTP/1.1 targets, websockets | On JDK 25.0.5+ or 27+ |
+| Netty | HTTP/2 targets (and HTTP/1.1 ones when the netty client is enforced) | On JDK 25.0.5+ or 27+ |
 | Netty QUIC (BoringSSL) | HTTP/3 targets | On any JDK, only the groups BoringSSL supports (`X25519MLKEM768`, `x25519`, `secp256r1`, `secp384r1`, `secp521r1`) |
-| TCP services | TLS connections to the targets of a TCP service | On JDK 27 and later |
+| TCP services | TLS connections to the targets of a TCP service | On JDK 25.0.5+ or 27+ |
 
-At startup on JDK 27 and later, the `otoroshi-ssl-provider` logger prints the list:
+At startup on JDK 25.0.5+ or 27+, the `otoroshi-ssl-provider` logger prints the list:
 
 ```
 Using TLS named groups for outbound calls: X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, x25519, secp256r1, secp384r1, secp521r1, x448, ffdhe2048, ffdhe3072, ffdhe4096
@@ -232,7 +232,7 @@ To only talk to backends over a post-quantum key exchange, use the hybrid-only l
 OTOROSHI_SSL_OUTBOUND_NAMED_GROUPS="X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024"
 ```
 
-The other outbound calls of Otoroshi (the ones made by authentication modules or data exporters, for instance) use the defaults of their TLS stack: on JDK 27, the JDK already offers `X25519MLKEM768` first. The JVM-wide `jdk.tls.namedGroups` system property sets the list for every TLS connection made with the JDK stack, if you need to change it there too.
+The other outbound calls of Otoroshi (the ones made by authentication modules or data exporters, for instance) use the defaults of their TLS stack: on JDK 25.0.5+ or 27+, the JDK already offers `X25519MLKEM768` first. The JVM-wide `jdk.tls.namedGroups` system property sets the list for every TLS connection made with the JDK stack, if you need to change it there too.
 
 ## Checking what a client negotiates
 
