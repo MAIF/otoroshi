@@ -8,12 +8,13 @@ import io.netty.channel.nio.NioEventLoopGroup
 import io.netty.channel.{ChannelFutureListener, ChannelHandlerContext, ChannelInboundHandlerAdapter}
 import io.netty.handler.codec.http.*
 import io.netty.handler.ssl.util.SelfSignedCertificate
-import io.netty.handler.codec.quic.{QuicConnectionPathStats, QuicSslContext, QuicSslContextBuilder}
+import io.netty.handler.codec.quic.{BoringSSLContextOption, QuicConnectionPathStats, QuicSslContext, QuicSslContextBuilder}
 import io.netty.util.{CharsetUtil, Mapping, ReferenceCountUtil}
 import org.joda.time.DateTime
 import otoroshi.env.Env
 import otoroshi.netty.ImplicitUtils.*
 import otoroshi.ssl.{DynamicKeyManager, DynamicSSLEngineProvider}
+import otoroshi.utils.cache.types.UnboundedTrieMap
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.http.{HttpEntity, HttpRequestHandler}
@@ -573,6 +574,41 @@ class Http1RequestHandler(
   }
 }
 
+object QuicNamedGroups {
+
+  private val supported = new UnboundedTrieMap[String, Boolean]()
+
+  // the key manager of the sni context: the certificates come from the context selected for each domain
+  val sniKeyManager: javax.net.ssl.X509ExtendedKeyManager = new javax.net.ssl.X509ExtendedKeyManager {
+    override def getClientAliases(keyType: String, issuers: Array[java.security.Principal]): Array[String]       =
+      Array.empty[String]
+    override def chooseClientAlias(
+        keyType: Array[String],
+        issuers: Array[java.security.Principal],
+        socket: java.net.Socket
+    ): String                                                                                                   = null
+    override def getServerAliases(keyType: String, issuers: Array[java.security.Principal]): Array[String]       =
+      Array.empty[String]
+    override def chooseServerAlias(
+        keyType: String,
+        issuers: Array[java.security.Principal],
+        socket: java.net.Socket
+    ): String                                                                                                   = null
+    override def getCertificateChain(alias: String): Array[java.security.cert.X509Certificate]                   =
+      Array.empty[java.security.cert.X509Certificate]
+    override def getPrivateKey(alias: String): java.security.PrivateKey                                          = null
+  }
+
+  // boringssl tells whether it supports a group only by refusing a list that contains it, so each group is tried alone
+  // once, on a client context that needs no certificate
+  def isSupported(group: String): Boolean = supported.getOrElseUpdate(
+    group,
+    Try(QuicSslContextBuilder.forClient().option(BoringSSLContextOption.GROUPS, Array(group)).build()).isSuccess
+  )
+
+  def supportedGroups(groups: Seq[String]): Seq[String] = groups.filter(isSupported)
+}
+
 class NettyHttp3Server(config: ReactorNettyServerConfig, env: Env) {
 
   private val logger = Logger("otoroshi-experimental-netty-http3-server")
@@ -610,7 +646,28 @@ class NettyHttp3Server(config: ReactorNettyServerConfig, env: Env) {
         .applicationProtocols(Http3.supportedApplicationProtocols()*) 
         .earlyData(true)
         .build()
-      val sslContext       = QuicSslContextBuilder.buildForServerWithSni(new Mapping[String, QuicSslContext] {
+      // boringssl, the tls stack of quic, refuses the whole list as soon as one group is unknown to it (x448, ffdhe*,
+      // the hybrid groups on nist curves), so only the groups it supports are kept. Unlike the jdk tls stack, it does
+      // not depend on the jdk version: X25519MLKEM768 is available on every jdk
+      val namedGroups: Array[String] = config.namedGroups match {
+        case None         => Array.empty[String]
+        case Some(groups) =>
+          val usable      = QuicNamedGroups.supportedGroups(groups)
+          val unsupported = groups.diff(usable)
+          if (usable.isEmpty) {
+            logger.warn(
+              s"none of the TLS named groups (${groups.mkString(", ")}) is supported by the http3 tls stack, using its defaults"
+            )
+          } else if (unsupported.isEmpty) {
+            logger.info(s"Using TLS named groups for http3: ${usable.mkString(", ")}")
+          } else {
+            logger.info(
+              s"Using TLS named groups for http3: ${usable.mkString(", ")} (not supported by the http3 tls stack: ${unsupported.mkString(", ")})"
+            )
+          }
+          usable.toArray
+      }
+      val sniMapping       = new Mapping[String, QuicSslContext] {
         override def map(domain: String): QuicSslContext = {
           if (logger.isDebugEnabled) logger.debug(s"sni domain: ${domain}")
           if (domain == null) {
@@ -659,7 +716,14 @@ class NettyHttp3Server(config: ReactorNettyServerConfig, env: Env) {
             )
           }
         }
-      })
+      }
+      // same context as QuicSslContextBuilder.buildForServerWithSni, plus the named groups: boringssl negotiates the
+      // key exchange with the groups of this context, the ones of the context selected by sni are ignored
+      val sslContext       = QuicSslContextBuilder
+        .forServer(QuicNamedGroups.sniKeyManager, null)
+        .sni(sniMapping)
+        .applyOnIf(namedGroups.nonEmpty)(_.option(BoringSSLContextOption.GROUPS, namedGroups))
+        .build()
       val codec            = Http3.newQuicServerCodecBuilder
         .sslContext(sslContext)
         .maxIdleTimeout(config.idleTimeout.toMillis, TimeUnit.MILLISECONDS)

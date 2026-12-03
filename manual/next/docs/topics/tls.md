@@ -173,7 +173,7 @@ otoroshi.ssl {
 
 The `namedGroups` setting lists the key exchange groups (the TLS "named groups") Otoroshi accepts when it terminates TLS. The default list puts the hybrid post-quantum groups (`X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`) first, followed by the classical ones. TLS 1.3 clients that support post-quantum key exchange use it, and the others keep working as before.
 
-The setting is applied on JDK 27 and later only. On older JDKs it is ignored and the JVM defaults apply. The default Docker image runs on JDK 25 (the current Java LTS), so use the `-jdk27` variant of the image to get post-quantum key exchange. The `OTOROSHI_SSL_NAMED_GROUPS` env variable (comma-separated) takes precedence over `namedGroups`. Both are read at startup and shared by every TLS listener.
+Over HTTPS, the setting is applied on JDK 27 and later only. On older JDKs it is ignored and the JVM defaults apply. The default Docker image runs on JDK 25 (the current Java LTS), so use the `-jdk27` variant of the image to get post-quantum key exchange over HTTPS. Over HTTP/3, the QUIC TLS stack applies the groups it supports, including `X25519MLKEM768`, on any JDK. The `OTOROSHI_SSL_NAMED_GROUPS` env variable (comma-separated) takes precedence over `namedGroups`. Both are read at startup. [Custom HTTP listeners](./http-listeners.mdx) can set their own list with their `namedGroups` field.
 
 See [Post-quantum TLS](./post-quantum-tls.mdx) for the details, the hybrid-only mode and how to check what a client negotiates.
 

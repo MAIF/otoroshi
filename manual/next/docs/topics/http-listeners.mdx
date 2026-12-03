@@ -29,6 +29,7 @@ The configuration of an HTTP listener uses the following properties:
 | `host` | string | `0.0.0.0` | The network interface the listener binds to. Use `0.0.0.0` for all interfaces or `127.0.0.1` for localhost only |
 | `accessLog` | boolean | `false` | Enable access logging for this listener |
 | `clientAuth` | string | `None` | mTLS client authentication mode: `None`, `Want` (optional), `Need` (required), or `Dynamic` (the `clientAuth` of the TLS settings of the global configuration) |
+| `namedGroups` | array of string | `[]` | Key exchange groups (TLS named groups) of the listener, in order of preference, for instance `X25519MLKEM768` for post-quantum key exchange. Empty to use the global `otoroshi.ssl.namedGroups`. See [Post-quantum TLS](./post-quantum-tls.mdx) |
 
 ### JSON example
 
@@ -313,7 +314,8 @@ Each listener manages its own TLS context with:
 
 * **Dynamic certificate selection**: Otoroshi automatically selects the right certificate based on SNI (Server Name Indication)
 * **Independent mTLS settings**: each listener can have different `clientAuth` settings (`None`, `Want`, `Need`, `Dynamic`)
-* **Shared cipher suites, TLS protocols and key exchange groups**: inherited from the global Otoroshi TLS configuration (`otoroshi.ssl.cipherSuites`, `otoroshi.ssl.protocols` and `otoroshi.ssl.namedGroups`). Key exchange groups, including the post-quantum hybrid ones, are applied on JDK 27 and later, see [Post-quantum TLS](./post-quantum-tls.mdx)
+* **Independent key exchange groups**: each listener can set its own `namedGroups`, for instance a post-quantum only listener next to listeners that accept classical clients. An empty `namedGroups` inherits the global `otoroshi.ssl.namedGroups`. Over HTTPS, the groups are applied on JDK 27 and later. Over HTTP/3, they are applied on any JDK, limited to the groups supported by the QUIC TLS stack. See [Post-quantum TLS](./post-quantum-tls.mdx)
+* **Shared cipher suites and TLS protocols**: inherited from the global Otoroshi TLS configuration (`otoroshi.ssl.cipherSuites` and `otoroshi.ssl.protocols`)
 
 ## Routing behavior summary
 
@@ -335,6 +337,7 @@ The following table summarizes how routes are matched depending on the listener 
 * **Internal/external separation**: run an exclusive listener on a private port (e.g., `9443`) for admin and internal APIs, while the standard listener serves public traffic
 * **Protocol specialization**: dedicate a listener with `http1: false` for gRPC or HTTP/2-only services
 * **mTLS enforcement**: run a listener with `clientAuth: Need` for partner integrations that require mutual TLS, without affecting other routes
+* **Post-quantum only endpoint**: run a listener with `namedGroups: ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"]` for clients that must use a post-quantum key exchange, while the other listeners keep accepting classical clients
 * **Multi-port deployment**: serve admin UI, public API, and webhooks on different ports from the same Otoroshi instance
 * **Selective access logging**: enable `accessLog` only on listeners that handle sensitive traffic
 * **HTTP/3 migration**: run an HTTP/3 listener alongside HTTP/1.1+HTTP/2 for gradual client adoption

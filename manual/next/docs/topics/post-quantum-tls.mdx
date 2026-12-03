@@ -8,7 +8,7 @@ import { version } from '@site/version';
 
 # Post-quantum TLS
 
-Starting from v18.2.0, Otoroshi negotiates **hybrid post-quantum key exchanges** on the TLS 1.3 connections it terminates, as long as it runs on **JDK 27 or later** (for instance with the `-jdk27` Docker image). It is enabled by default: TLS 1.3 clients that support post-quantum key exchange (recent browsers, OpenSSL 3.5 and later, curl built against it, Java 27, ...) get a session protected against future quantum computers, and the other clients keep using a classical key exchange, exactly as before.
+Starting from v18.2.0, Otoroshi negotiates **hybrid post-quantum key exchanges** on the TLS 1.3 connections it terminates: over HTTPS when it runs on **JDK 27 or later** (for instance with the `-jdk27` Docker image), and over **HTTP/3 on any JDK**. It is enabled by default: TLS 1.3 clients that support post-quantum key exchange (recent browsers, OpenSSL 3.5 and later, curl built against it, Java 27, ...) get a session protected against future quantum computers, and the other clients keep using a classical key exchange, exactly as before.
 
 ## Why it matters
 
@@ -53,12 +53,12 @@ The cost is small. ML-KEM is fast, comparable to an elliptic curve exchange. The
 
 ## Requirements and scope
 
-Post-quantum key exchange requires:
+Post-quantum key exchange requires Otoroshi v18.2.0 or later. The rest depends on the protocol, because HTTPS and HTTP/3 rely on two different TLS stacks:
 
-* Otoroshi v18.2.0 or later
-* **a JDK 27 or later** to run Otoroshi. On older JDKs, the setting is ignored and the JVM defaults apply, which only contain classical groups
+* **HTTPS** (HTTP/1.1 and HTTP/2 over TLS) uses the JDK TLS stack and requires **a JDK 27 or later**. On older JDKs, the setting is ignored and the JVM defaults apply, which only contain classical groups
+* **HTTP/3** (QUIC) uses BoringSSL, through netty, and supports `X25519MLKEM768` on **any JDK**
 
-The default Docker image runs on JDK 25, the current LTS release of Java, and therefore does **not** negotiate post-quantum key exchange. Use the JDK 27 variant of the image instead:
+The default Docker image runs on JDK 25, the current LTS release of Java, and therefore does **not** negotiate post-quantum key exchange over HTTPS (it does over HTTP/3). Use the JDK 27 variant of the image instead:
 
 <CodeBlock language="sh">
 {`docker pull maif/otoroshi:${version}-jdk27`}
@@ -66,18 +66,31 @@ The default Docker image runs on JDK 25, the current LTS release of Java, and th
 
 An Amazon Corretto based variant is also published with the `-correto-jdk27` suffix. When you run the Otoroshi jar directly, check the Java version of your runtime with `java -version`.
 
-The setting applies to the TLS connections that Otoroshi terminates with the JDK TLS stack:
+The key exchange groups of each kind of connection:
 
-| Connection | Uses `otoroshi.ssl.namedGroups` |
-|------------|---------------------------------|
-| HTTPS on the main Otoroshi port | Yes |
-| [Netty server](./netty-server.md) (HTTP/1.1 and HTTP/2 over TLS) | Yes |
-| [Custom HTTP listeners](./http-listeners.mdx) | Yes, the setting is global and shared by every listener |
-| [HTTP/3](./http3.md) (QUIC) | No, QUIC uses its own TLS stack |
-| TCP services with TLS | No |
-| Outbound calls to backends | No, see below |
+| Connection | Key exchange groups |
+|------------|---------------------|
+| HTTPS on the main Otoroshi port | `otoroshi.ssl.namedGroups`, on JDK 27 and later |
+| [Netty server](./netty-server.md) (HTTP/1.1 and HTTP/2 over TLS) | `otoroshi.ssl.namedGroups`, on JDK 27 and later |
+| [Custom HTTP listeners](./http-listeners.mdx) | The `namedGroups` of the listener, or `otoroshi.ssl.namedGroups` when it is empty, see [Per listener](#per-listener) |
+| [HTTP/3](./http3.md) (QUIC), on the Netty server and on custom listeners | The groups of the same list that BoringSSL supports, on any JDK, see [HTTP/3](#http3) |
+| TCP services with TLS | Not configurable, JVM defaults |
+| Outbound calls to backends | Not configurable, see below |
 
 Outbound connections to backends are not driven by this setting. They use the defaults of the TLS stack in use: with the JDK TLS stack on JDK 27, the client already offers `X25519MLKEM768` by default, so those calls are hybrid as soon as the backend supports it. The JVM-wide `jdk.tls.namedGroups` system property also exists if you need to set a list for every TLS connection of the JVM.
+
+### HTTP/3
+
+HTTP/3 runs over QUIC, whose TLS stack is BoringSSL (bundled with netty), not the JDK. It does not depend on the JDK version, but it only supports part of the groups:
+
+| Named groups | Over HTTP/3 |
+|--------------|-------------|
+| `X25519MLKEM768` | Yes |
+| `SecP256r1MLKEM768`, `SecP384r1MLKEM1024` | No |
+| `x25519`, `secp256r1`, `secp384r1`, `secp521r1` | Yes |
+| `x448`, `ffdhe2048`, `ffdhe3072`, `ffdhe4096` | No |
+
+Otoroshi leaves the groups that BoringSSL does not support out of the HTTP/3 list. With the default list, HTTP/3 uses `X25519MLKEM768, x25519, secp256r1, secp384r1, secp521r1`. If no group of the list is supported, HTTP/3 falls back to the BoringSSL defaults (classical groups only) and logs a warning. QUIC always uses TLS 1.3, so every HTTP/3 client that supports `X25519MLKEM768` gets a post-quantum key exchange.
 
 ## Configuration
 
@@ -109,7 +122,13 @@ When Otoroshi starts on JDK 27 or later, the `otoroshi-ssl-provider` logger prin
 Using TLS named groups: X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, x25519, secp256r1, secp384r1, secp521r1, x448, ffdhe2048, ffdhe3072, ffdhe4096
 ```
 
-If this line is missing, check the Java version: below JDK 27 (for instance with the default Docker image, which runs on JDK 25) the setting is ignored and only classical key exchanges are available.
+If this line is missing, check the Java version: below JDK 27 (for instance with the default Docker image, which runs on JDK 25) the setting is ignored over HTTPS and only classical key exchanges are available.
+
+When HTTP/3 is enabled, the `otoroshi-experimental-netty-http3-server` logger prints, at startup and on any JDK, the groups used over HTTP/3 and the ones left out:
+
+```
+Using TLS named groups for http3: X25519MLKEM768, x25519, secp256r1, secp384r1, secp521r1 (not supported by the http3 tls stack: SecP256r1MLKEM768, SecP384r1MLKEM1024, x448, ffdhe2048, ffdhe3072, ffdhe4096)
+```
 
 ### Hybrid-only mode
 
@@ -132,8 +151,10 @@ OTOROSHI_SSL_NAMED_GROUPS="X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024"
 :::warning
 In hybrid-only mode, every client that does not support post-quantum key exchange is rejected: older browsers, older OpenSSL versions, Java clients before JDK 27, many SDKs and devices. Check your client population before enabling it.
 
-Restricting the named groups is **not enough** on its own: as long as TLS 1.2 is enabled, a TLS 1.2 client can still connect with a classical DHE cipher suite. To make sure every connection uses a post-quantum key exchange, also set `otoroshi.ssl.protocols = ["TLSv1.3"]`.
+Over HTTPS, restricting the named groups is **not enough** on its own: as long as TLS 1.2 is enabled, a TLS 1.2 client can still connect with a classical DHE cipher suite. To make sure every connection uses a post-quantum key exchange, also set `otoroshi.ssl.protocols = ["TLSv1.3"]`.
 :::
+
+Over HTTP/3, the hybrid-only list leaves `X25519MLKEM768` alone, the only hybrid group BoringSSL supports, and no TLS 1.2 fallback exists.
 
 ### Custom list
 
@@ -145,9 +166,34 @@ OTOROSHI_SSL_NAMED_GROUPS="SecP256r1MLKEM768,SecP384r1MLKEM1024,secp256r1,secp38
 
 Keep in mind that:
 
-* names that the JDK does not know are ignored, but **if no group of the list is usable, every TLS handshake fails**. Double-check the spelling of the names
-* an empty list, or a blank env variable, is ignored and the JDK defaults apply
-* the list is global: it applies to every TLS listener of the instance
+* over HTTPS, names that the JDK does not know are ignored, but **if no group of the list is usable, every TLS handshake fails**. Double-check the spelling of the names
+* over HTTP/3, the groups that BoringSSL does not support are left out, and its defaults apply when none remains
+* an empty list, or a blank env variable, is ignored and the defaults of the TLS stack apply
+* the list applies to every TLS listener of the instance, except the custom HTTP listeners that set their own list
+
+### Per listener
+
+A [custom HTTP listener](./http-listeners.mdx) can set its own groups with the `namedGroups` field of its configuration, over HTTPS and HTTP/3. An empty list (the default) inherits `otoroshi.ssl.namedGroups`. For instance, a listener that only accepts post-quantum key exchanges, next to the standard listener that keeps accepting every client:
+
+```json
+{
+  "id": "http-listener_post_quantum",
+  "name": "Post-quantum listener",
+  "config": {
+    "enabled": true,
+    "tls": true,
+    "http1": true,
+    "http2": true,
+    "http3": true,
+    "port": 9444,
+    "exposedPort": 9444,
+    "clientAuth": "None",
+    "namedGroups": ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"]
+  }
+}
+```
+
+The same rules apply: over HTTPS, the list is only applied on JDK 27 and later, and TLS 1.2 stays possible as long as `otoroshi.ssl.protocols` allows it (the TLS protocols are shared by every listener).
 
 ## Checking what a client negotiates
 
@@ -178,6 +224,14 @@ curl -sv --curves X25519MLKEM768 https://myapi.oto.tools:8443/ -o /dev/null 2>&1
 * SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey
 ```
 
+Over HTTP/3, with a curl that supports it (`HTTP3` in the features of `curl --version`) and the HTTP/3 port of the Netty server (`10048` by default) or of a listener:
+
+```sh
+curl -sv --http3-only --curves X25519MLKEM768 https://myapi.oto.tools:10048/ -o /dev/null 2>&1 | grep "SSL connection"
+```
+
+The output is the same `SSL connection using TLSv1.3 / ... / X25519MLKEM768 / ...` line.
+
 ### With a browser
 
 Recent versions of Chrome, Edge, Firefox and Safari offer `X25519MLKEM768` by default. In Chrome and Edge, the security panel of the developer tools shows the key exchange group used by the connection.
@@ -192,5 +246,5 @@ Recent versions of Chrome, Edge, Firefox and Safari offer `X25519MLKEM768` by de
 
 * [TLS](./tls.md) - TLS termination, mTLS and the other `otoroshi.ssl` settings
 * [Netty server](./netty-server.md) - Alternative HTTP server and its TLS configuration
-* [Custom HTTP Listeners](./http-listeners.mdx) - Additional listeners sharing the same TLS settings
-* [HTTP/3 support](./http3.md) - QUIC listener, with its own TLS stack
+* [Custom HTTP Listeners](./http-listeners.mdx) - Additional listeners, with their own key exchange groups
+* [HTTP/3 support](./http3.md) - HTTP/3 server, with its own TLS stack

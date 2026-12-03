@@ -88,6 +88,7 @@ The HTTP/3 server uses a dedicated UDP socket (via `NioDatagramChannel`) alongsi
 5. The server supports 0-RTT early data for faster connection establishment
 6. Client authentication (mTLS) is supported: `None`, `Want`, or `Need`
 7. Trailer headers are supported
+8. The key exchange groups come from `otoroshi.ssl.namedGroups` (or the `namedGroups` of a custom HTTP listener), limited to the groups supported by the QUIC TLS stack (BoringSSL). With the default list, HTTP/3 clients that support it get the post-quantum hybrid key exchange `X25519MLKEM768`, on any JDK version. See [Post-quantum TLS](./post-quantum-tls.mdx)
 
 ### Testing the server
 
@@ -207,3 +208,4 @@ HTTP/3 requires TLS to be enabled (`tls: true`). When enabled, the listener star
 * [Netty Server](./netty-server.md) - Netty server configuration and HTTP/2 support
 * [Custom HTTP Listeners](./http-listeners.mdx) - Dynamic listeners with HTTP/3 support
 * [TLS](./tls.md) - TLS and certificate management
+* [Post-quantum TLS](./post-quantum-tls.mdx) - Hybrid post-quantum key exchange, over HTTPS and HTTP/3
