@@ -211,6 +211,7 @@ case class ReactorNettyServerConfig(
     accessLog: Boolean,
     cipherSuites: Option[Seq[String]],
     protocols: Option[Seq[String]],
+    namedGroups: Option[Seq[String]],
     idleTimeout: java.time.Duration,
     clientAuth: ClientAuth,
     parser: HttpRequestParserConfig,
@@ -259,6 +260,7 @@ object ReactorNettyServerConfig {
       protocols = env.configuration
         .getOptionalWithFileSupport[Seq[String]]("otoroshi.ssl.protocols")
         .filterNot(_.isEmpty),
+      namedGroups = env.tlsNamedGroups,
       clientAuth = {
         val auth = env.configuration
           .getOptionalWithFileSupport[String]("otoroshi.ssl.fromOutside.netty.clientAuth")
@@ -358,6 +360,7 @@ object ReactorNettyServerConfig {
           accessLog = json.select("access_log").asOpt[Boolean].getOrElse(false),
           cipherSuites = json.select("cipher_suites").asOpt[Seq[String]],
           protocols = json.select("protocols").asOpt[Seq[String]],
+          namedGroups = json.select("named_groups").asOpt[Seq[String]],
           idleTimeout = json
             .select("idle_timeout")
             .asOpt[Long]
@@ -394,6 +397,7 @@ object ReactorNettyServerConfig {
         "access_log"         -> o.accessLog,
         "cipher_suites"      -> o.cipherSuites,
         "protocols"          -> o.protocols,
+        "named_groups"       -> o.namedGroups,
         "idle_timeout"       -> o.idleTimeout,
         "client_auth"        -> o.clientAuth.name,
         "parser"             -> o.parser.json,

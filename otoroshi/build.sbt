@@ -523,6 +523,7 @@ reStart / mainClass := Some("play.core.server.ProdServerStart")
 reStart / javaOptions ++= Seq(
   "-Xms2g",
   "-Xmx8g",
+  //"-Djdk.tls.namedGroups=X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024", // Hybrid PQC forced at jdk level
   "--add-opens=java.base/javax.net.ssl=ALL-UNNAMED",
   "--add-opens=java.base/jdk.internal.misc=ALL-UNNAMED",
   "--add-exports=java.base/sun.security.x509=ALL-UNNAMED",

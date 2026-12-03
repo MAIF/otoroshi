@@ -10,7 +10,9 @@
 # ─── Tools ───────────────────────────────────────────────────────────
 
 [tools]
-java = "openjdk-17"
+#java = "openjdk-17"
+#java = "openjdk-25"
+java = "openjdk-27"
 sbt = "1.13.1"
 node = "24"
 

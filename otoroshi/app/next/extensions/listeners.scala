@@ -120,6 +120,7 @@ case class HttpListener(
       protocols = env.configuration
         .getOptionalWithFileSupport[Seq[String]]("otoroshi.ssl.protocols")
         .filterNot(_.isEmpty), // TODO: custom
+      namedGroups = env.tlsNamedGroups,
       clientAuth = config.clientAuth,
       parser = HttpRequestParserConfig.default,
       http1 = Http1Settings(enabled = config.http1),

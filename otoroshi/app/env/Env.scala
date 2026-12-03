@@ -1649,6 +1649,12 @@ class Env(
     (local ++ localStr).distinct
   }
 
+  val tlsNamedGroups: Option[Seq[String]] = configuration.getOptionalWithFileSupport[String]("otoroshi.ssl.namedGroupsStr").map(_.split(",").toSeq)
+    .orElse(
+      configuration.getOptionalWithFileSupport[Seq[String]]("otoroshi.ssl.namedGroups")
+    )
+    .map(_.map(_.trim).filterNot(_.isEmpty).distinct)
+
   timeout(300.millis).andThen { case _ =>
     implicit val ec: scala.concurrent.ExecutionContext = otoroshiExecutionContext // internalActorSystem.dispatcher
 
@@ -1697,6 +1703,12 @@ class Env(
           DynamicSSLEngineProvider.logger.warn(s"Using custom SSL protocols: ${p.mkString(", ")}")
         }
       }
+
+    if (otoroshi.ssl.TlsNamedGroups.isSupported) {
+      tlsNamedGroups.foreach { group =>
+        DynamicSSLEngineProvider.logger.info(s"Using TLS named groups: ${group.mkString(", ")}")
+      }
+    }
 
     // swagger-scala-module has no Scala 3 build (and pulls Akka), so the Scala model converter is no
     // longer registered here. Scala case-class introspection for entity schemas now comes from

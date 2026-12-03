@@ -106,6 +106,7 @@ build_and_push_jar_templates () {
   build_and_push_jar_template_version_multi_arch "$OTO_VERSION" "17"
   build_and_push_jar_template_version_multi_arch "$OTO_VERSION" "21"
   build_and_push_jar_template_version_multi_arch "$OTO_VERSION" "25"
+  build_and_push_jar_template_version_multi_arch "$OTO_VERSION" "27"
 }
 
 setup_docker_builder () {
