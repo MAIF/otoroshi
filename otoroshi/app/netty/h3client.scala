@@ -77,6 +77,21 @@ class NettyHttp3Client(val env: Env) {
   private val codecs   = Caches.bounded[String, ChannelHandler](999)
   private val channels = Caches.bounded[String, Future[Channel]](999)
 
+  // the outbound named groups that boringssl, the tls stack of quic, supports. It does not depend on the jdk version
+  private lazy val outboundNamedGroups: Array[String] = env.tlsOutboundNamedGroups match {
+    case None         => Array.empty[String]
+    case Some(groups) =>
+      val usable = QuicNamedGroups.supportedGroups(groups)
+      if (usable.isEmpty) {
+        logger.warn(
+          s"none of the outbound TLS named groups (${groups.mkString(", ")}) is supported by the http3 tls stack, using its defaults"
+        )
+      } else {
+        logger.info(s"Using TLS named groups for outbound http3 calls: ${usable.mkString(", ")}")
+      }
+      usable.toArray
+  }
+
   private[netty] def codecFor(context: QuicSslContext, host: String, port: Int): ChannelHandler = {
     val key = s"${host}:${port}"
     codecs.get(
@@ -156,6 +171,7 @@ class NettyHttp3Client(val env: Env) {
       .forClient()
       .applicationProtocols(Http3.supportedApplicationProtocols()*)
       .earlyData(true)
+      .applyOnIf(outboundNamedGroups.nonEmpty)(_.option(BoringSSLContextOption.GROUPS, outboundNamedGroups))
       .build()
     context
   }
@@ -177,6 +193,7 @@ class NettyHttp3Client(val env: Env) {
         }
         .applicationProtocols(Http3.supportedApplicationProtocols()*)
         .earlyData(true)
+        .applyOnIf(outboundNamedGroups.nonEmpty)(_.option(BoringSSLContextOption.GROUPS, outboundNamedGroups))
         .build()
       context
     } else {

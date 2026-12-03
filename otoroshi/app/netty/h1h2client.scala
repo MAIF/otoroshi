@@ -10,11 +10,11 @@ import io.netty.buffer.{ByteBuf, Unpooled}
 import io.netty.channel.ChannelOption
 import io.netty.handler.codec.http.HttpMethod
 import io.netty.handler.logging.LogLevel
-import io.netty.handler.ssl.{ClientAuth, SslContextBuilder}
+import io.netty.handler.ssl.{ClientAuth, SslContextBuilder, SslHandler}
 import otoroshi.utils.Base64Codec
 import otoroshi.env.Env
 import otoroshi.models.{ClientConfig, Target}
-import otoroshi.ssl.{Cert, VeryNiceTrustManager}
+import otoroshi.ssl.{Cert, TlsNamedGroups, VeryNiceTrustManager}
 import otoroshi.utils.http.{AkkaWsClientRequest, MtlsConfig}
 import otoroshi.utils.reactive.ReactiveStreamUtils
 import otoroshi.utils.syntax.implicits.*
@@ -60,6 +60,23 @@ trait TrailerSupport {
 
 object NettyHttpClient {
   val logger = Logger("otoroshi-netty-client")
+
+  // the tls engine of the connection is created by the ssl handler that reactor-netty adds when the channel is
+  // initialized, before the handshake starts: the outbound named groups are set on it at that point. Channels without
+  // ssl handler (the streams of an http2 connection) are left untouched
+  def withOutboundNamedGroups(client: HttpClient, env: Env): HttpClient = env.tlsOutboundNamedGroups match {
+    case Some(groups) if TlsNamedGroups.isSupported =>
+      client.doOnChannelInit((_, channel, _) => {
+        val handler = channel.pipeline().get(classOf[SslHandler])
+        if (handler != null) {
+          val engine = handler.engine()
+          val params = engine.getSSLParameters
+          TlsNamedGroups.set(params, groups)
+          engine.setSSLParameters(params)
+        }
+      })
+    case _                                          => client
+  }
 }
 
 class NettyHttpClient(env: Env) {
@@ -385,9 +402,10 @@ case class NettyWsClientRequest(
                 .build()
               client
                 .secure((spec: SslProvider.SslContextSpec) => { spec.sslContext(ctx); () })
+                .applyOn(c => NettyHttpClient.withOutboundNamedGroups(c, env))
               // TODO: if targetOpt.ipAddress, spec.sslContext(ctx).serverNames(new SNIHostName(targetOpt.theHost)))
             } else {
-              client.secure()
+              NettyHttpClient.withOutboundNamedGroups(client.secure(), env)
             }
           } else {
             client.noSSL()

@@ -30,7 +30,7 @@ import play.api.libs.ws.*
 import play.api.mvc.MultipartFormData
 import play.shaded.ahc.org.asynchttpclient.util.Assertions
 import otoroshi.security.IdGenerator
-import otoroshi.ssl.{Cert, DynamicSSLEngineProvider}
+import otoroshi.ssl.{Cert, DynamicSSLEngineProvider, TlsNamedGroups}
 import otoroshi.utils.cache.types.UnboundedTrieMap
 import otoroshi.utils.syntax.implicits.*
 import reactor.netty.http.client.HttpClient
@@ -747,6 +747,9 @@ class AkkWsClient(config: WSClientConfig, env: Env)(using system: ActorSystem, m
       params.setNeedClientAuth(clientAuth)
       // Set endpoint identification algorithm based on loose mode
       params.setEndpointIdentificationAlgorithm(if (loose) null else "https")
+      if (TlsNamedGroups.isSupported) {
+        env.tlsOutboundNamedGroups.foreach(groups => TlsNamedGroups.set(params, groups))
+      }
       engine.setSSLParameters(params)
       engine
     }

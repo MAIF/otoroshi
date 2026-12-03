@@ -141,6 +141,7 @@ The HTTP/3 client supports:
 * Trailer headers
 * Connection pooling and reuse (cached channels with up to 999 entries)
 * TLS trust configuration (`trustAll`, custom trusted certificates)
+* Post-quantum key exchange: the client offers the groups of `otoroshi.ssl.outboundNamedGroups` that its TLS stack (BoringSSL) supports, `X25519MLKEM768` first by default, on any JDK version. See [Post-quantum TLS](./post-quantum-tls.mdx#outbound-calls)
 
 ### Header filtering
 

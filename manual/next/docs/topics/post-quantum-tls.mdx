@@ -8,7 +8,7 @@ import { version } from '@site/version';
 
 # Post-quantum TLS
 
-Starting from v18.2.0, Otoroshi negotiates **hybrid post-quantum key exchanges** on the TLS 1.3 connections it terminates: over HTTPS when it runs on **JDK 27 or later** (for instance with the `-jdk27` Docker image), and over **HTTP/3 on any JDK**. It is enabled by default: TLS 1.3 clients that support post-quantum key exchange (recent browsers, OpenSSL 3.5 and later, curl built against it, Java 27, ...) get a session protected against future quantum computers, and the other clients keep using a classical key exchange, exactly as before.
+Starting from v18.2.0, Otoroshi negotiates **hybrid post-quantum key exchanges** on the TLS 1.3 connections it terminates: over HTTPS when it runs on **JDK 27 or later** (for instance with the `-jdk27` Docker image), and over **HTTP/3 on any JDK**. It is enabled by default: TLS 1.3 clients that support post-quantum key exchange (recent browsers, OpenSSL 3.5 and later, curl built against it, Java 27, ...) get a session protected against future quantum computers, and the other clients keep using a classical key exchange, exactly as before. The same goes for the calls Otoroshi makes to its backends: it offers the hybrid groups first, and falls back to a classical key exchange with the backends that do not support them.
 
 ## Why it matters
 
@@ -74,10 +74,9 @@ The key exchange groups of each kind of connection:
 | [Netty server](./netty-server.md) (HTTP/1.1 and HTTP/2 over TLS) | `otoroshi.ssl.namedGroups`, on JDK 27 and later |
 | [Custom HTTP listeners](./http-listeners.mdx) | The `namedGroups` of the listener, or `otoroshi.ssl.namedGroups` when it is empty, see [Per listener](#per-listener) |
 | [HTTP/3](./http3.md) (QUIC), on the Netty server and on custom listeners | The groups of the same list that BoringSSL supports, on any JDK, see [HTTP/3](#http3) |
-| TCP services with TLS | Not configurable, JVM defaults |
-| Outbound calls to backends | Not configurable, see below |
-
-Outbound connections to backends are not driven by this setting. They use the defaults of the TLS stack in use: with the JDK TLS stack on JDK 27, the client already offers `X25519MLKEM768` by default, so those calls are hybrid as soon as the backend supports it. The JVM-wide `jdk.tls.namedGroups` system property also exists if you need to set a list for every TLS connection of the JVM.
+| TCP services: TLS termination | Not configurable, JVM defaults |
+| Calls to backends: HTTP/1.1, HTTP/2, websockets, TLS to TCP service targets | `otoroshi.ssl.outboundNamedGroups`, on JDK 27 and later, see [Outbound calls](#outbound-calls) |
+| Calls to backends: HTTP/3 | The groups of `otoroshi.ssl.outboundNamedGroups` that BoringSSL supports, on any JDK |
 
 ### HTTP/3
 
@@ -107,6 +106,11 @@ otoroshi.ssl {
   namedGroups = ${otoroshi.ssl.postQuantumHybridWithClassicalFallbacksNamedGroups}
   # or as a comma-separated string via env variable (takes precedence over namedGroups)
   namedGroupsStr = ${?OTOROSHI_SSL_NAMED_GROUPS}
+
+  # the key exchange groups offered when otoroshi calls backends over TLS
+  outboundNamedGroups = ${otoroshi.ssl.postQuantumHybridWithClassicalFallbacksNamedGroups}
+  # or as a comma-separated string via env variable (takes precedence over outboundNamedGroups)
+  outboundNamedGroupsStr = ${?OTOROSHI_SSL_OUTBOUND_NAMED_GROUPS}
 }
 ```
 
@@ -194,6 +198,41 @@ A [custom HTTP listener](./http-listeners.mdx) can set its own groups with the `
 ```
 
 The same rules apply: over HTTPS, the list is only applied on JDK 27 and later, and TLS 1.2 stays possible as long as `otoroshi.ssl.protocols` allows it (the TLS protocols are shared by every listener).
+
+## Outbound calls
+
+The traffic between Otoroshi and the backends crosses networks too, and can be recorded as well. `otoroshi.ssl.outboundNamedGroups` (or the `OTOROSHI_SSL_OUTBOUND_NAMED_GROUPS` env variable, comma-separated) lists the key exchange groups Otoroshi offers when it calls a backend over TLS. It is kept apart from `namedGroups` on purpose: refusing classical clients on the listeners must not cut the backends that only support classical key exchanges.
+
+By default it contains the hybrid groups first, then the classical ones. A backend that supports post-quantum key exchange gets `X25519MLKEM768`, the others keep negotiating a classical group. With the JDK TLS stack, the client sends both an `X25519MLKEM768` and an `x25519` key share in its first message, so a backend that only supports `x25519` does not cost an extra round trip, exactly as with the JDK defaults.
+
+The list applies to:
+
+| Client | Used for | Applied |
+|--------|----------|---------|
+| Pekko HTTP | HTTP/1.1 targets, websockets | On JDK 27 and later |
+| Netty | HTTP/2 targets (and HTTP/1.1 ones when the netty client is enforced) | On JDK 27 and later |
+| Netty QUIC (BoringSSL) | HTTP/3 targets | On any JDK, only the groups BoringSSL supports (`X25519MLKEM768`, `x25519`, `secp256r1`, `secp384r1`, `secp521r1`) |
+| TCP services | TLS connections to the targets of a TCP service | On JDK 27 and later |
+
+At startup on JDK 27 and later, the `otoroshi-ssl-provider` logger prints the list:
+
+```
+Using TLS named groups for outbound calls: X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, x25519, secp256r1, secp384r1, secp521r1, x448, ffdhe2048, ffdhe3072, ffdhe4096
+```
+
+and, at the first call to an HTTP/3 backend, the `otoroshi-experimental-netty-http3-client` logger prints the groups used over HTTP/3:
+
+```
+Using TLS named groups for outbound http3 calls: X25519MLKEM768, x25519, secp256r1, secp384r1, secp521r1
+```
+
+To only talk to backends over a post-quantum key exchange, use the hybrid-only list: the calls to the backends that do not support it then fail.
+
+```sh
+OTOROSHI_SSL_OUTBOUND_NAMED_GROUPS="X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024"
+```
+
+The other outbound calls of Otoroshi (the ones made by authentication modules or data exporters, for instance) use the defaults of their TLS stack: on JDK 27, the JDK already offers `X25519MLKEM768` first. The JVM-wide `jdk.tls.namedGroups` system property sets the list for every TLS connection made with the JDK stack, if you need to change it there too.
 
 ## Checking what a client negotiates
 

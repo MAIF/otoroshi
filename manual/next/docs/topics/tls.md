@@ -121,11 +121,16 @@ otoroshi.ssl {
   # protocolsJDK11 = ["TLSv1.3", "TLSv1.2", "TLSv1.1", "TLSv1"]
   # protocolsJDK8 = ["SSLv2Hello", "TLSv1", "TLSv1.1", "TLSv1.2"]
 
-  # Key exchange groups (TLS named groups), applied on JDK 27 and later only.
+  # Key exchange groups (TLS named groups) accepted when otoroshi terminates TLS.
   # Defaults to the post-quantum hybrid groups followed by the classical ones
   namedGroups = ${otoroshi.ssl.postQuantumHybridWithClassicalFallbacksNamedGroups}
   # or as a comma-separated string via env variable (takes precedence):
   namedGroupsStr = ${?OTOROSHI_SSL_NAMED_GROUPS}
+
+  # Key exchange groups offered when otoroshi calls backends over TLS
+  outboundNamedGroups = ${otoroshi.ssl.postQuantumHybridWithClassicalFallbacksNamedGroups}
+  # or as a comma-separated string via env variable (takes precedence):
+  outboundNamedGroupsStr = ${?OTOROSHI_SSL_OUTBOUND_NAMED_GROUPS}
 
   # Available named groups presets:
   # postQuantumHybridOnlyNamedGroups = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"]
@@ -175,7 +180,9 @@ The `namedGroups` setting lists the key exchange groups (the TLS "named groups")
 
 Over HTTPS, the setting is applied on JDK 27 and later only. On older JDKs it is ignored and the JVM defaults apply. The default Docker image runs on JDK 25 (the current Java LTS), so use the `-jdk27` variant of the image to get post-quantum key exchange over HTTPS. Over HTTP/3, the QUIC TLS stack applies the groups it supports, including `X25519MLKEM768`, on any JDK. The `OTOROSHI_SSL_NAMED_GROUPS` env variable (comma-separated) takes precedence over `namedGroups`. Both are read at startup. [Custom HTTP listeners](./http-listeners.mdx) can set their own list with their `namedGroups` field.
 
-See [Post-quantum TLS](./post-quantum-tls.mdx) for the details, the hybrid-only mode and how to check what a client negotiates.
+The `outboundNamedGroups` setting (`OTOROSHI_SSL_OUTBOUND_NAMED_GROUPS`) lists the groups Otoroshi offers when it calls backends over TLS, with the same default. It is kept apart from `namedGroups`, so that refusing classical clients does not cut the backends that only support classical key exchanges.
+
+See [Post-quantum TLS](./post-quantum-tls.mdx) for the details, the hybrid-only mode, the outbound calls and how to check what a client negotiates.
 
 ### TLS termination settings in the UI
 

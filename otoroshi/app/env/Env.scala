@@ -1649,11 +1649,23 @@ class Env(
     (local ++ localStr).distinct
   }
 
-  val tlsNamedGroups: Option[Seq[String]] = configuration.getOptionalWithFileSupport[String]("otoroshi.ssl.namedGroupsStr").map(_.split(",").toSeq)
-    .orElse(
-      configuration.getOptionalWithFileSupport[Seq[String]]("otoroshi.ssl.namedGroups")
-    )
-    .map(_.map(_.trim).filterNot(_.isEmpty).distinct)
+  // a list of tls named groups, from a comma-separated string (env variable) first, then from a list
+  private def readTlsNamedGroups(listKey: String, strKey: String): Option[Seq[String]] =
+    configuration
+      .getOptionalWithFileSupport[String](strKey)
+      .map(_.split(",").toSeq)
+      .orElse(
+        configuration.getOptionalWithFileSupport[Seq[String]](listKey)
+      )
+      .map(_.map(_.trim).filterNot(_.isEmpty).distinct)
+
+  // the groups accepted when otoroshi terminates tls
+  val tlsNamedGroups: Option[Seq[String]] = readTlsNamedGroups("otoroshi.ssl.namedGroups", "otoroshi.ssl.namedGroupsStr")
+
+  // the groups offered when otoroshi calls a backend over tls, kept apart from the accepted ones so that a hybrid-only
+  // listener does not cut the backends that only speak classical key exchanges
+  val tlsOutboundNamedGroups: Option[Seq[String]] =
+    readTlsNamedGroups("otoroshi.ssl.outboundNamedGroups", "otoroshi.ssl.outboundNamedGroupsStr").filter(_.nonEmpty)
 
   timeout(300.millis).andThen { case _ =>
     implicit val ec: scala.concurrent.ExecutionContext = otoroshiExecutionContext // internalActorSystem.dispatcher
@@ -1707,6 +1719,9 @@ class Env(
     if (otoroshi.ssl.TlsNamedGroups.isSupported) {
       tlsNamedGroups.foreach { group =>
         DynamicSSLEngineProvider.logger.info(s"Using TLS named groups: ${group.mkString(", ")}")
+      }
+      tlsOutboundNamedGroups.foreach { groups =>
+        DynamicSSLEngineProvider.logger.info(s"Using TLS named groups for outbound calls: ${groups.mkString(", ")}")
       }
     }
 
