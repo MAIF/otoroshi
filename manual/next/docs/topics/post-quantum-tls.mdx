@@ -1,0 +1,196 @@
+---
+title: Post-quantum TLS
+sidebar_position: 27
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import { version } from '@site/version';
+
+# Post-quantum TLS
+
+Starting from v18.2.0, Otoroshi negotiates **hybrid post-quantum key exchanges** on the TLS 1.3 connections it terminates, as long as it runs on **JDK 27 or later** (for instance with the `-jdk27` Docker image). It is enabled by default: TLS 1.3 clients that support post-quantum key exchange (recent browsers, OpenSSL 3.5 and later, curl built against it, Java 27, ...) get a session protected against future quantum computers, and the other clients keep using a classical key exchange, exactly as before.
+
+## Why it matters
+
+### Harvest now, decrypt later
+
+The key exchanges used by TLS today (ECDHE on elliptic curves, DHE on finite fields) rely on mathematical problems that a large enough quantum computer could solve with Shor's algorithm. Such a machine does not exist yet, but an attacker does not need one today: it can **record encrypted traffic now and decrypt it later**, once the machine exists.
+
+Everything that goes through your gateway and must stay confidential for years is exposed to this attack right now: personal data, health or financial records, credentials and tokens sent in headers, internal API payloads. The only protection is to stop using a quantum-vulnerable key exchange before the traffic is recorded.
+
+### Why the key exchange comes first
+
+TLS uses public key cryptography for two different jobs:
+
+* the **key exchange**, which derives the session keys that encrypt the traffic. If it can be broken later, recorded sessions can be decrypted retroactively
+* the **authentication** (certificates and signatures), which proves the identity of the server. Breaking it later does not help an attacker: it would have to impersonate the server during the handshake itself
+
+This is why the industry migrates the key exchange first. Post-quantum certificates are a separate, later step, and they are not covered by this page.
+
+### Why now
+
+NIST published the ML-KEM standard (FIPS 203) in August 2024, the major browsers and TLS libraries now negotiate hybrid post-quantum key exchange by default, and JDK 27 brought it to the Java TLS stack ([JEP 527](https://openjdk.org/jeps/527)). In December 2026, US agencies (NSA, CISA and the Office of the National Cyber Director) called on organizations to accelerate their migration to post-quantum cryptography, a call publicly backed by several major technology companies.
+
+An API gateway is one of the best places to start: it terminates TLS for many applications at once, so enabling post-quantum key exchange there protects all of them without touching their code.
+
+## Hybrid key exchange in a nutshell
+
+**ML-KEM** (Module-Lattice-Based Key-Encapsulation Mechanism, [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) is the key establishment algorithm standardized by NIST to resist quantum computers.
+
+A **hybrid** key exchange runs a classical elliptic curve exchange **and** an ML-KEM exchange in the same TLS 1.3 handshake, and combines both secrets. The session stays safe as long as **at least one** of the two algorithms is unbroken: it is protected against a future quantum computer by ML-KEM, and against a possible weakness of the much younger ML-KEM by the classical curve.
+
+Otoroshi supports the three hybrid groups specified by the IETF ([draft-ietf-tls-ecdhe-mlkem](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/)):
+
+| Named group | Classical part | Post-quantum part | Typical use |
+|-------------|----------------|-------------------|-------------|
+| `X25519MLKEM768` | X25519 | ML-KEM-768 | The one offered by default by browsers and most TLS libraries |
+| `SecP256r1MLKEM768` | P-256 | ML-KEM-768 | Environments that require NIST curves |
+| `SecP384r1MLKEM1024` | P-384 | ML-KEM-1024 | Higher security level. ML-KEM-1024 is the parameter set required by CNSA 2.0 |
+
+Hybrid groups only exist in **TLS 1.3**. A client that negotiates TLS 1.2 always gets a classical key exchange.
+
+The cost is small. ML-KEM is fast, comparable to an elliptic curve exchange. The handshake is bigger: with `X25519MLKEM768`, the client key share grows from 32 bytes to about 1.2 KB and the server key share to about 1.1 KB.
+
+## Requirements and scope
+
+Post-quantum key exchange requires:
+
+* Otoroshi v18.2.0 or later
+* **a JDK 27 or later** to run Otoroshi. On older JDKs, the setting is ignored and the JVM defaults apply, which only contain classical groups
+
+The default Docker image runs on JDK 25, the current LTS release of Java, and therefore does **not** negotiate post-quantum key exchange. Use the JDK 27 variant of the image instead:
+
+<CodeBlock language="sh">
+{`docker pull maif/otoroshi:${version}-jdk27`}
+</CodeBlock>
+
+An Amazon Corretto based variant is also published with the `-correto-jdk27` suffix. When you run the Otoroshi jar directly, check the Java version of your runtime with `java -version`.
+
+The setting applies to the TLS connections that Otoroshi terminates with the JDK TLS stack:
+
+| Connection | Uses `otoroshi.ssl.namedGroups` |
+|------------|---------------------------------|
+| HTTPS on the main Otoroshi port | Yes |
+| [Netty server](./netty-server.md) (HTTP/1.1 and HTTP/2 over TLS) | Yes |
+| [Custom HTTP listeners](./http-listeners.mdx) | Yes, the setting is global and shared by every listener |
+| [HTTP/3](./http3.md) (QUIC) | No, QUIC uses its own TLS stack |
+| TCP services with TLS | No |
+| Outbound calls to backends | No, see below |
+
+Outbound connections to backends are not driven by this setting. They use the defaults of the TLS stack in use: with the JDK TLS stack on JDK 27, the client already offers `X25519MLKEM768` by default, so those calls are hybrid as soon as the backend supports it. The JVM-wide `jdk.tls.namedGroups` system property also exists if you need to set a list for every TLS connection of the JVM.
+
+## Configuration
+
+Everything is under `otoroshi.ssl`:
+
+```conf
+otoroshi.ssl {
+  # hybrid groups only: clients without post-quantum support are rejected
+  postQuantumHybridOnlyNamedGroups = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"]
+  # hybrid groups first, then the classical ones
+  postQuantumHybridWithClassicalFallbacksNamedGroups = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519", "secp256r1", "secp384r1", "secp521r1", "x448", "ffdhe2048", "ffdhe3072", "ffdhe4096"]
+
+  # the key exchange groups used for TLS termination
+  namedGroups = ${otoroshi.ssl.postQuantumHybridWithClassicalFallbacksNamedGroups}
+  # or as a comma-separated string via env variable (takes precedence over namedGroups)
+  namedGroupsStr = ${?OTOROSHI_SSL_NAMED_GROUPS}
+}
+```
+
+The setting is read at startup: restart Otoroshi to apply a change.
+
+### Default: hybrid with classical fallbacks
+
+By default, `namedGroups` contains the three hybrid groups followed by the classical ones. On JDK 27, this is the default list of the JDK plus `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, so no existing client loses access: clients that support post-quantum key exchange use it, the others negotiate a classical group as before.
+
+When Otoroshi starts on JDK 27 or later, the `otoroshi-ssl-provider` logger prints the active list at the `INFO` level:
+
+```
+Using TLS named groups: X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, x25519, secp256r1, secp384r1, secp521r1, x448, ffdhe2048, ffdhe3072, ffdhe4096
+```
+
+If this line is missing, check the Java version: below JDK 27 (for instance with the default Docker image, which runs on JDK 25) the setting is ignored and only classical key exchanges are available.
+
+### Hybrid-only mode
+
+To refuse any TLS 1.3 connection that is not protected by a post-quantum key exchange, use the hybrid-only list:
+
+```conf
+otoroshi.ssl {
+  namedGroups = ${otoroshi.ssl.postQuantumHybridOnlyNamedGroups}
+  # TLS 1.2 has no hybrid key exchange, see below
+  protocols = ["TLSv1.3"]
+}
+```
+
+or with the env variable:
+
+```sh
+OTOROSHI_SSL_NAMED_GROUPS="X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024"
+```
+
+:::warning
+In hybrid-only mode, every client that does not support post-quantum key exchange is rejected: older browsers, older OpenSSL versions, Java clients before JDK 27, many SDKs and devices. Check your client population before enabling it.
+
+Restricting the named groups is **not enough** on its own: as long as TLS 1.2 is enabled, a TLS 1.2 client can still connect with a classical DHE cipher suite. To make sure every connection uses a post-quantum key exchange, also set `otoroshi.ssl.protocols = ["TLSv1.3"]`.
+:::
+
+### Custom list
+
+You can list any group supported by the JDK, for instance only the NIST-curve hybrids and their classical counterparts:
+
+```sh
+OTOROSHI_SSL_NAMED_GROUPS="SecP256r1MLKEM768,SecP384r1MLKEM1024,secp256r1,secp384r1"
+```
+
+Keep in mind that:
+
+* names that the JDK does not know are ignored, but **if no group of the list is usable, every TLS handshake fails**. Double-check the spelling of the names
+* an empty list, or a blank env variable, is ignored and the JDK defaults apply
+* the list is global: it applies to every TLS listener of the instance
+
+## Checking what a client negotiates
+
+### With OpenSSL
+
+OpenSSL 3.5 and later support the hybrid groups. Force `X25519MLKEM768` and look at the negotiated group:
+
+```sh
+openssl s_client -connect myapi.oto.tools:8443 -servername myapi.oto.tools \
+  -groups X25519MLKEM768 </dev/null 2>/dev/null | grep "Negotiated TLS1.3 group"
+```
+
+```
+Negotiated TLS1.3 group: X25519MLKEM768
+```
+
+If the server does not support the group, the handshake fails with a TLS alert. Without the `-groups` option, OpenSSL 3.5 and later already prefer `X25519MLKEM768`, so the same line tells you what a default client gets.
+
+### With curl
+
+curl reports the group when it is built against OpenSSL 3.5 or later (`curl --version` shows the TLS library in use):
+
+```sh
+curl -sv --curves X25519MLKEM768 https://myapi.oto.tools:8443/ -o /dev/null 2>&1 | grep "SSL connection"
+```
+
+```
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey
+```
+
+### With a browser
+
+Recent versions of Chrome, Edge, Firefox and Safari offer `X25519MLKEM768` by default. In Chrome and Edge, the security panel of the developer tools shows the key exchange group used by the connection.
+
+## References
+
+* [FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard](https://csrc.nist.gov/pubs/fips/203/final)
+* [JEP 527: Post-Quantum Hybrid Key Exchange for TLS 1.3](https://openjdk.org/jeps/527)
+* [IETF draft-ietf-tls-ecdhe-mlkem: hybrid ECDHE-MLKEM key agreement for TLS 1.3](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/)
+
+## Related
+
+* [TLS](./tls.md) - TLS termination, mTLS and the other `otoroshi.ssl` settings
+* [Netty server](./netty-server.md) - Alternative HTTP server and its TLS configuration
+* [Custom HTTP Listeners](./http-listeners.mdx) - Additional listeners sharing the same TLS settings
+* [HTTP/3 support](./http3.md) - QUIC listener, with its own TLS stack

@@ -121,6 +121,16 @@ otoroshi.ssl {
   # protocolsJDK11 = ["TLSv1.3", "TLSv1.2", "TLSv1.1", "TLSv1"]
   # protocolsJDK8 = ["SSLv2Hello", "TLSv1", "TLSv1.1", "TLSv1.2"]
 
+  # Key exchange groups (TLS named groups), applied on JDK 27 and later only.
+  # Defaults to the post-quantum hybrid groups followed by the classical ones
+  namedGroups = ${otoroshi.ssl.postQuantumHybridWithClassicalFallbacksNamedGroups}
+  # or as a comma-separated string via env variable (takes precedence):
+  namedGroupsStr = ${?OTOROSHI_SSL_NAMED_GROUPS}
+
+  # Available named groups presets:
+  # postQuantumHybridOnlyNamedGroups = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"]
+  # postQuantumHybridWithClassicalFallbacksNamedGroups = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519", "secp256r1", "secp384r1", "secp521r1", "x448", "ffdhe2048", "ffdhe3072", "ffdhe4096"]
+
   # JDK cacert trust store
   cacert {
     path = "$JAVA_HOME/lib/security/cacerts"
@@ -158,6 +168,14 @@ otoroshi.ssl {
   initialCertImportCa = ${?OTOROSHI_INITIAL_CERT_IMPORTCA}
 }
 ```
+
+### Key exchange groups and post-quantum TLS
+
+The `namedGroups` setting lists the key exchange groups (the TLS "named groups") Otoroshi accepts when it terminates TLS. The default list puts the hybrid post-quantum groups (`X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`) first, followed by the classical ones. TLS 1.3 clients that support post-quantum key exchange use it, and the others keep working as before.
+
+The setting is applied on JDK 27 and later only. On older JDKs it is ignored and the JVM defaults apply. The default Docker image runs on JDK 25 (the current Java LTS), so use the `-jdk27` variant of the image to get post-quantum key exchange. The `OTOROSHI_SSL_NAMED_GROUPS` env variable (comma-separated) takes precedence over `namedGroups`. Both are read at startup and shared by every TLS listener.
+
+See [Post-quantum TLS](./post-quantum-tls.mdx) for the details, the hybrid-only mode and how to check what a client negotiates.
 
 ### TLS termination settings in the UI
 
@@ -338,6 +356,7 @@ Key pairs with the `exposed` flag set to `true` are published on the JWKS endpoi
 
 ## Related
 
+* [Post-quantum TLS](./post-quantum-tls.mdx) - Hybrid post-quantum key exchange (ML-KEM) for TLS 1.3
 * [PKI](./pki.md) - Certificate management, generation, OCSP, and JWKS
 * [Certificates](../entities/certificates.md) - Certificate entity reference
 * [End-to-end mTLS](../tutorials/end-to-end-mtls.md) - Step-by-step mTLS guide
