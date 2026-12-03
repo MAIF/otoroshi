@@ -19,7 +19,8 @@ class HttpListenerEntityFormatSpec extends EntityFormatSpec {
     "exposedPort" -> 7890,
     "host"        -> "0.0.0.0",
     "accessLog"   -> false,
-    "clientAuth"  -> "None"
+    "clientAuth"  -> "None",
+    "namedGroups" -> Json.arr()
   )
 
   private val fullConfig = HttpListenerConfig(
@@ -34,7 +35,8 @@ class HttpListenerEntityFormatSpec extends EntityFormatSpec {
     exposedPort = 443,
     host = "127.0.0.1",
     accessLog = true,
-    clientAuth = ClientAuth.Need
+    clientAuth = ClientAuth.Need,
+    namedGroups = Some(Seq("X25519MLKEM768", "x25519"))
   )
 
   private val minimal = HttpListener(
@@ -103,7 +105,8 @@ class HttpListenerEntityFormatSpec extends EntityFormatSpec {
           "exposedPort" -> 443,
           "host"        -> "127.0.0.1",
           "accessLog"   -> true,
-          "clientAuth"  -> "Need"
+          "clientAuth"  -> "Need",
+          "namedGroups" -> Json.arr("X25519MLKEM768", "x25519")
         ),
         "metadata"    -> Json.obj("owner" -> "ops", "zone" -> "dmz"),
         "tags"        -> Json.arr("internal", "mtls")
@@ -213,7 +216,8 @@ class HttpListenerEntityFormatSpec extends EntityFormatSpec {
         exposedPort = 7890,
         host = "0.0.0.0",
         accessLog = false,
-        clientAuth = ClientAuth.None
+        clientAuth = ClientAuth.None,
+        namedGroups = None
       )
     }
 
@@ -335,6 +339,42 @@ class HttpListenerEntityFormatSpec extends EntityFormatSpec {
 
     "not read the client auth under a snake case key" in {
       readOk(format, Json.obj("client_auth" -> "Need")).clientAuth mustBe ClientAuth.None
+    }
+
+    "write no named groups as an empty list, to use the global ones" in {
+      (format.writes(HttpListenerConfig.default) \ "namedGroups").as[JsArray] mustBe Json.arr()
+    }
+
+    "read the named groups trimmed, without blank nor duplicate names" in {
+      readOk(
+        format,
+        Json.obj("namedGroups" -> Json.arr(" X25519MLKEM768 ", "", "x25519", "X25519MLKEM768", "  "))
+      ).namedGroups mustBe Some(Seq("X25519MLKEM768", "x25519"))
+    }
+
+    "read an empty list of named groups as none, to use the global ones" in {
+      readOk(format, Json.obj("namedGroups" -> Json.arr())).namedGroups mustBe None
+    }
+
+    "read a list of blank named groups as none" in {
+      readOk(format, Json.obj("namedGroups" -> Json.arr("", "  "))).namedGroups mustBe None
+    }
+
+    "read missing named groups as none" in {
+      readOk(format, Json.obj("enabled" -> true)).namedGroups mustBe None
+    }
+
+    "ignore named groups that are not a list" in {
+      readOk(format, Json.obj("namedGroups" -> "X25519MLKEM768")).namedGroups mustBe None
+    }
+
+    "not read the named groups under a snake case key" in {
+      readOk(format, Json.obj("named_groups" -> Json.arr("x25519"))).namedGroups mustBe None
+    }
+
+    "round trip a list of named groups" in {
+      roundTrip(format, HttpListenerConfig.default.copy(namedGroups = Some(Seq("X25519MLKEM768")))).namedGroups mustBe
+      Some(Seq("X25519MLKEM768"))
     }
 
     "ignore unknown keys" in {
