@@ -34,7 +34,7 @@ import play.api.mvc.MultipartFormData
 import reactor.core.publisher.{Flux, Sinks}
 
 import java.io.File
-import java.net.{InetSocketAddress, URI}
+import java.net.{InetAddress, InetSocketAddress, URI}
 import java.util
 import java.util.concurrent.{Executors, TimeUnit}
 import javax.net.ssl.SSLSessionContext
@@ -77,8 +77,35 @@ class NettyHttp3Client(val env: Env) {
   private val codecs   = Caches.bounded[String, ChannelHandler](999)
   private val channels = Caches.bounded[String, Future[Channel]](999)
 
-  private[netty] def codecFor(context: QuicSslContext, host: String, port: Int): ChannelHandler = {
-    val key = s"${host}:${port}"
+  // the outbound named groups that boringssl, the tls stack of quic, supports. It does not depend on the jdk version
+  private lazy val outboundNamedGroups: Array[String] = env.tlsOutboundNamedGroups match {
+    case None         => Array.empty[String]
+    case Some(groups) =>
+      val usable = QuicNamedGroups.supportedGroups(groups)
+      if (usable.isEmpty) {
+        logger.warn(
+          s"none of the outbound TLS named groups (${groups.mkString(", ")}) is supported by the http3 tls stack, using its defaults"
+        )
+      } else {
+        logger.info(s"Using TLS named groups for outbound http3 calls: ${usable.mkString(", ")}")
+      }
+      usable.toArray
+  }
+
+  // the codecs and channels are cached per destination and per tls settings: two targets on the same host and port
+  // with different client certificates or trust settings must not share a tls context. The cert cacheKey holds the
+  // content hash of the cert, so a renewed cert gets a new context
+  private[netty] def tlsKeyOf(tlsSettings: Option[MtlsConfig]): String = tlsSettings match {
+    case Some(tls) if tls.mtls =>
+      val clientKey  = tls.actualCerts.map(_.cacheKey).sorted.mkString("-")
+      val trustedKey = tls.actualTrustedCerts.map(_.cacheKey).sorted.mkString("-")
+      s"client=$clientKey|trusted=$trustedKey|trustAll=${tls.trustAll}"
+    case _                     => "standard"
+  }
+
+  // the context is only built when no codec is cached yet for this destination and these tls settings
+  private[netty] def codecFor(context: => QuicSslContext, host: String, port: Int, tlsKey: String): ChannelHandler = {
+    val key = s"${host}:${port}|${tlsKey}"
     codecs.get(
       key,
       _ => {
@@ -98,8 +125,8 @@ class NettyHttp3Client(val env: Env) {
     )
   }
 
-  private[netty] def getChannel(codec: ChannelHandler, host: String, port: Int): Future[Channel] = {
-    val key = s"${host}:${port}"
+  private[netty] def getChannel(codec: ChannelHandler, host: String, port: Int, tlsKey: String): Future[Channel] = {
+    val key = s"${host}:${port}|${tlsKey}"
     channels.get(
       key,
       _ => {
@@ -129,9 +156,11 @@ class NettyHttp3Client(val env: Env) {
       port: Int,
       target: Option[Target]
   ): Future[QuicChannel] = {
+    // the udp channel needs a resolved address: an unresolved one fails on connect. The ip of the target is used as is,
+    // with the host of the target as its name (same as the tcp services)
     val address: InetSocketAddress = target.flatMap(_.ipAddress) match {
       case None     => new InetSocketAddress(host, port)
-      case Some(ip) => InetSocketAddress.createUnresolved(ip, port)
+      case Some(ip) => new InetSocketAddress(InetAddress.getByAddress(host, InetAddress.getByName(ip).getAddress), port)
     }
     val promise                    = Promise.apply[QuicChannel]()
     val future                     = QuicChannel
@@ -156,6 +185,7 @@ class NettyHttp3Client(val env: Env) {
       .forClient()
       .applicationProtocols(Http3.supportedApplicationProtocols()*)
       .earlyData(true)
+      .applyOnIf(outboundNamedGroups.nonEmpty)(_.option(BoringSSLContextOption.GROUPS, outboundNamedGroups))
       .build()
     context
   }
@@ -177,6 +207,7 @@ class NettyHttp3Client(val env: Env) {
         }
         .applicationProtocols(Http3.supportedApplicationProtocols()*)
         .earlyData(true)
+        .applyOnIf(outboundNamedGroups.nonEmpty)(_.option(BoringSSLContextOption.GROUPS, outboundNamedGroups))
         .build()
       context
     } else {
@@ -610,13 +641,21 @@ case class NettyHttp3ClientWsRequest(
       case v  => v
     }
     val promise     = Promise.apply[Http3Response]()
-    val context     = tlsConfig match {
-      case None      => client.getStandardSslContext()
-      case Some(tls) => client.getSslContextFrom(tls)
-    }
-    val codec       = client.codecFor(context, uri.getHost, thePort)
+    // the tls settings of the request, or else the ones of the target (mtls, trusted certs, trust all), as the
+    // http/1.1 and http/2 clients do
+    val tlsSettings = tlsConfig.orElse(targetOpt.map(_.mtlsConfig))
+    val tlsKey      = client.tlsKeyOf(tlsSettings)
+    val codec       = client.codecFor(
+      tlsSettings match {
+        case None      => client.getStandardSslContext()
+        case Some(tls) => client.getSslContextFrom(tls)
+      },
+      uri.getHost,
+      thePort,
+      tlsKey
+    )
     (for {
-      channel       <- client.getChannel(codec, uri.getHost, thePort)
+      channel       <- client.getChannel(codec, uri.getHost, thePort, tlsKey)
       quicChannel   <- client.getQuicChannel(channel, uri.getHost, thePort, targetOpt)
       streamChannel <- client.http3Channel(quicChannel, promise)
     } yield {

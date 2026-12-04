@@ -14,6 +14,7 @@ In this sections, you will find informations about various Otoroshi topics
 * [WASM support](./wasm-usage.mdx)
 * [Chaos engineering](./chaos-engineering.mdx)
 * [TLS](./tls.md)
+* [Post-quantum TLS](./post-quantum-tls.mdx)
 * [Otoroshi's PKI](./pki.md)
 * [Monitoring](./monitoring.md)
 * [Events and analytics](./events-and-analytics.mdx)

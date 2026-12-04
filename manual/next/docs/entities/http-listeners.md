@@ -61,6 +61,7 @@ You can find all HTTP listeners [here](http://otoroshi.oto.tools:8080/bo/dashboa
 | `host` | string | `0.0.0.0` | The host address to bind to |
 | `accessLog` | boolean | `false` | Enable access logging for this listener |
 | `clientAuth` | string | `None` | mTLS client authentication mode: `None`, `Want`, `Need`, or `Dynamic` (the `clientAuth` of the TLS settings of the global configuration) |
+| `namedGroups` | array of string | `[]` | Key exchange groups (TLS named groups) of the listener, in order of preference, for instance `X25519MLKEM768` for post-quantum key exchange. Empty to use the global `otoroshi.ssl.namedGroups`. Applied to HTTPS on JDK 25.0.5+ or 27+, and to HTTP/3 on any JDK. See [Post-quantum TLS](../topics/post-quantum-tls.mdx) |
 
 ### Client authentication modes
 
@@ -130,11 +131,41 @@ An HTTP/3 listener with mTLS:
 }
 ```
 
+A listener that only accepts post-quantum key exchanges, over HTTPS (TLS 1.3, JDK 25.0.5+ or 27+) and HTTP/3:
+
+```json
+{
+  "id": "http-listener_post_quantum",
+  "name": "Post-quantum listener",
+  "description": "HTTPS and HTTP/3 listener that only accepts hybrid post-quantum key exchanges",
+  "tags": ["pqc"],
+  "metadata": {},
+  "config": {
+    "enabled": true,
+    "exclusive": false,
+    "tls": true,
+    "http1": true,
+    "http2": true,
+    "h2c": false,
+    "http3": true,
+    "port": 9444,
+    "exposedPort": 9444,
+    "host": "0.0.0.0",
+    "accessLog": false,
+    "clientAuth": "None",
+    "namedGroups": ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"]
+  }
+}
+```
+
+Over HTTPS, a TLS 1.2 client can still connect with a classical DHE cipher suite as long as TLS 1.2 is enabled in `otoroshi.ssl.protocols`, see [Post-quantum TLS](../topics/post-quantum-tls.mdx#hybrid-only-mode).
+
 ## Use cases
 
 * **Internal/external separation**: Run a public listener on port 443 and an internal listener on port 9443 with `exclusive: true` so internal APIs are never exposed publicly
 * **Protocol-specific listeners**: Dedicate a listener for HTTP/3 traffic or H2C (useful for gRPC without TLS in internal networks)
 * **mTLS endpoints**: Create a listener with `clientAuth: Need` for services that require mutual TLS authentication
+* **Post-quantum endpoints**: Create a listener whose `namedGroups` only contains hybrid post-quantum groups for clients that must use a post-quantum key exchange
 * **Multi-port deployment**: Expose the same Otoroshi instance on multiple ports for different purposes (admin, public API, webhooks)
 * **Access logging**: Enable access logging on specific listeners for auditing without adding overhead to all traffic
 

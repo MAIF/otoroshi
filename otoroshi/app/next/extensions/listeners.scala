@@ -36,7 +36,9 @@ case class HttpListenerConfig(
     exposedPort: Int,
     host: String = "0.0.0.0",
     accessLog: Boolean = false,
-    clientAuth: ClientAuth = ClientAuth.None
+    clientAuth: ClientAuth = ClientAuth.None,
+    // the tls named groups of this listener, None to use the global otoroshi.ssl.namedGroups
+    namedGroups: Option[Seq[String]] = None
 ) {
   def json: JsValue = HttpListenerConfig.format.writes(this)
 }
@@ -61,7 +63,12 @@ object HttpListenerConfig {
         exposedPort = json.select("exposedPort").asOpt[Int].orElse(json.select("port").asOpt[Int]).getOrElse(7890),
         host = json.select("host").asOpt[String].getOrElse("0.0.0.0"),
         accessLog = json.select("accessLog").asOpt[Boolean].getOrElse(false),
-        clientAuth = json.select("clientAuth").asOpt[String].flatMap(ClientAuth.apply).getOrElse(ClientAuth.None)
+        clientAuth = json.select("clientAuth").asOpt[String].flatMap(ClientAuth.apply).getOrElse(ClientAuth.None),
+        namedGroups = json
+          .select("namedGroups")
+          .asOpt[Seq[String]]
+          .map(_.map(_.trim).filterNot(_.isEmpty).distinct)
+          .filter(_.nonEmpty)
       )
     } match {
       case Failure(ex)    => JsError(ex.getMessage)
@@ -79,7 +86,8 @@ object HttpListenerConfig {
       "exposedPort" -> o.exposedPort,
       "host"        -> o.host,
       "accessLog"   -> o.accessLog,
-      "clientAuth"  -> o.clientAuth.name
+      "clientAuth"  -> o.clientAuth.name,
+      "namedGroups" -> o.namedGroups.getOrElse(Seq.empty[String])
     )
   }
 }
@@ -120,6 +128,7 @@ case class HttpListener(
       protocols = env.configuration
         .getOptionalWithFileSupport[Seq[String]]("otoroshi.ssl.protocols")
         .filterNot(_.isEmpty), // TODO: custom
+      namedGroups = config.namedGroups.orElse(env.tlsNamedGroups),
       clientAuth = config.clientAuth,
       parser = HttpRequestParserConfig.default,
       http1 = Http1Settings(enabled = config.http1),

@@ -121,6 +121,21 @@ otoroshi.ssl {
   # protocolsJDK11 = ["TLSv1.3", "TLSv1.2", "TLSv1.1", "TLSv1"]
   # protocolsJDK8 = ["SSLv2Hello", "TLSv1", "TLSv1.1", "TLSv1.2"]
 
+  # Key exchange groups (TLS named groups) accepted when otoroshi terminates TLS.
+  # Defaults to the post-quantum hybrid groups followed by the classical ones
+  namedGroups = ${otoroshi.ssl.postQuantumHybridWithClassicalFallbacksNamedGroups}
+  # or as a comma-separated string via env variable (takes precedence):
+  namedGroupsStr = ${?OTOROSHI_SSL_NAMED_GROUPS}
+
+  # Key exchange groups offered when otoroshi calls backends over TLS
+  outboundNamedGroups = ${otoroshi.ssl.postQuantumHybridWithClassicalFallbacksNamedGroups}
+  # or as a comma-separated string via env variable (takes precedence):
+  outboundNamedGroupsStr = ${?OTOROSHI_SSL_OUTBOUND_NAMED_GROUPS}
+
+  # Available named groups presets:
+  # postQuantumHybridOnlyNamedGroups = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"]
+  # postQuantumHybridWithClassicalFallbacksNamedGroups = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519", "secp256r1", "secp384r1", "secp521r1", "x448", "ffdhe2048", "ffdhe3072", "ffdhe4096"]
+
   # JDK cacert trust store
   cacert {
     path = "$JAVA_HOME/lib/security/cacerts"
@@ -158,6 +173,16 @@ otoroshi.ssl {
   initialCertImportCa = ${?OTOROSHI_INITIAL_CERT_IMPORTCA}
 }
 ```
+
+### Key exchange groups and post-quantum TLS
+
+The `namedGroups` setting lists the key exchange groups (the TLS "named groups") Otoroshi accepts when it terminates TLS. The default list puts the hybrid post-quantum groups (`X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`) first, followed by the classical ones. TLS 1.3 clients that support post-quantum key exchange use it, and the others keep working as before.
+
+Over HTTPS, the setting is applied on JDK 25.0.5 and later (the post-quantum hybrid groups of JEP 527 were backported to the JDK 25 updates) and on JDK 27 and later. On older JDKs, JDK 26 included, it is ignored and the JVM defaults apply. The default Docker image runs on JDK 25, the current Java LTS, and gets post-quantum key exchange over HTTPS from JDK 25.0.5. Over HTTP/3, the QUIC TLS stack applies the groups it supports, including `X25519MLKEM768`, on any JDK. The `OTOROSHI_SSL_NAMED_GROUPS` env variable (comma-separated) takes precedence over `namedGroups`. Both are read at startup. [Custom HTTP listeners](./http-listeners.mdx) can set their own list with their `namedGroups` field.
+
+The `outboundNamedGroups` setting (`OTOROSHI_SSL_OUTBOUND_NAMED_GROUPS`) lists the groups Otoroshi offers when it calls backends over TLS, with the same default. It is kept apart from `namedGroups`, so that refusing classical clients does not cut the backends that only support classical key exchanges.
+
+See [Post-quantum TLS](./post-quantum-tls.mdx) for the details, the hybrid-only mode, the outbound calls and how to check what a client negotiates.
 
 ### TLS termination settings in the UI
 
@@ -338,6 +363,7 @@ Key pairs with the `exposed` flag set to `true` are published on the JWKS endpoi
 
 ## Related
 
+* [Post-quantum TLS](./post-quantum-tls.mdx) - Hybrid post-quantum key exchange (ML-KEM) for TLS 1.3
 * [PKI](./pki.md) - Certificate management, generation, OCSP, and JWKS
 * [Certificates](../entities/certificates.md) - Certificate entity reference
 * [End-to-end mTLS](../tutorials/end-to-end-mtls.md) - Step-by-step mTLS guide

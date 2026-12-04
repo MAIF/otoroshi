@@ -23,7 +23,8 @@ import play.api.libs.json.*
 import play.api.mvc.{AbstractController, ControllerComponents}
 import redis.RedisClientMasterSlaves
 import otoroshi.security.IdGenerator
-import otoroshi.ssl.{ClientAuth, CustomSSLEngine, DynamicSSLEngineProvider}
+import otoroshi.api.OtoroshiEnvHolder
+import otoroshi.ssl.{ClientAuth, CustomSSLEngine, DynamicSSLEngineProvider, TlsNamedGroups}
 import otoroshi.storage.{BasicStore, RedisLike, RedisLikeStore}
 import otoroshi.utils.{RegexPool, SchedulerHelper}
 
@@ -294,6 +295,9 @@ object TcpService {
     engine.setUseClientMode(true)
     val params = engine.getSSLParameters
     params.setEndpointIdentificationAlgorithm("https")
+    if (TlsNamedGroups.isSupported) {
+      OtoroshiEnvHolder.get().tlsOutboundNamedGroups.foreach(groups => TlsNamedGroups.set(params, groups))
+    }
     engine.setSSLParameters(params)
     engine
   }

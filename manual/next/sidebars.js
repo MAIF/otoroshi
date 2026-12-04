@@ -72,6 +72,7 @@ const sidebars = {
         'topics/secrets',
         'topics/otoroshi-protocol',
         'topics/tls',
+        'topics/post-quantum-tls',
         'topics/user-rights',
         'topics/production-checklist',
         'topics/events-and-analytics',

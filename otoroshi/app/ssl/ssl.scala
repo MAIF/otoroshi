@@ -2163,6 +2163,7 @@ object DynamicSSLEngineProvider {
       _clientAuth: ClientAuth,
       cipherSuites: Option[Seq[String]],
       protocols: Option[Seq[String]],
+      namedGroups: Option[Seq[String]],
       appProto: Option[String],
       env: => Env
   ): SSLEngine = {
@@ -2218,6 +2219,9 @@ object DynamicSSLEngineProvider {
     sslParameters.setSNIMatchers(matchers)
     cipherSuites.orElse(Some(rawEnabledCipherSuites)).foreach(s => sslParameters.setCipherSuites(s.toArray))
     protocols.orElse(Some(rawEnabledProtocols)).foreach(p => sslParameters.setProtocols(p.toArray))
+    if (namedGroups.exists(_.nonEmpty) && TlsNamedGroups.isSupported) { // JDK 25.0.5+ or 27+
+      namedGroups.foreach(p => TlsNamedGroups.set(sslParameters, p))
+    }
     engine.setSSLParameters(sslParameters)
     // println("protocols: ", protocols.mkString(", "), "cipherSuites: ", cipherSuites.mkString(", "))
     // println("----")
@@ -2238,6 +2242,36 @@ object DynamicSSLEngineProvider {
     true
   }
 }*/
+
+object TlsNamedGroups {
+
+  private lazy val setter =
+    scala.util.Try {
+      classOf[SSLParameters].getMethod(
+        "setNamedGroups",
+        classOf[Array[String]]
+      )
+    }.toOption
+
+  // the jdk tls stack knows the post-quantum hybrid groups (JEP 527) from JDK 27, and from JDK 25.0.5 thanks to the
+  // backport of JEP 527 to the JDK 25 updates (X25519MLKEM768 first in the default groups there too). JDK 26 and the
+  // JDK 25 updates before 25.0.5 do not know them: a hybrid-only list would leave no usable group there
+  def hasHybridGroups(version: Runtime.Version): Boolean = {
+    val feature = version.feature()
+    feature >= 27 || (feature == 25 && version.update() >= 5)
+  }
+
+  lazy val jdkHasHybridGroups: Boolean = hasHybridGroups(Runtime.version())
+
+  def isSupported: Boolean = jdkHasHybridGroups && setter.isDefined
+
+  def set(params: SSLParameters, groups: Seq[String]): Unit = {
+    setter match {
+      case Some(method) => method.invoke(params, groups.toArray.asInstanceOf[AnyRef])
+      case None => // TLS named groups configuration is not supported by this JVM !
+    }
+  }
+}
 
 class DynamicSSLEngineProvider(appProvider: ApplicationProvider) extends SSLEngineProvider {
 
@@ -2260,7 +2294,7 @@ class DynamicSSLEngineProvider(appProvider: ApplicationProvider) extends SSLEngi
   }
 
   override def createSSLEngine(): SSLEngine = {
-    DynamicSSLEngineProvider.createSSLEngine(clientAuth, cipherSuites, protocols, None, OtoroshiEnvHolder.get())
+    DynamicSSLEngineProvider.createSSLEngine(clientAuth, cipherSuites, protocols, OtoroshiEnvHolder.get().tlsNamedGroups, None, OtoroshiEnvHolder.get())
   }
 
   private def setupSslContext(): SSLContext = {

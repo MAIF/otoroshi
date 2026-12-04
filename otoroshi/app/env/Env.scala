@@ -1098,6 +1098,7 @@ class Env(
         .getOrElse(Seq.empty).toSeq).toSet
 
   logger.info(s"Otoroshi version ${otoroshiVersion}")
+  logger info(s"Running on ${System.getProperty("java.vm.vendor")} ${System.getProperty("java.vm.version")} ${System.getProperty("java.vm.name")}")
   // logger.info(s"Scala version ${scala.util.Properties.versionNumberString} / ${scala.tools.nsc.Properties.versionNumberString}")
   if (!testing) {
     logger.info(s"Admin API exposed on http://$adminApiExposedHost:$port")
@@ -1649,6 +1650,24 @@ class Env(
     (local ++ localStr).distinct
   }
 
+  // a list of tls named groups, from a comma-separated string (env variable) first, then from a list
+  private def readTlsNamedGroups(listKey: String, strKey: String): Option[Seq[String]] =
+    configuration
+      .getOptionalWithFileSupport[String](strKey)
+      .map(_.split(",").toSeq)
+      .orElse(
+        configuration.getOptionalWithFileSupport[Seq[String]](listKey)
+      )
+      .map(_.map(_.trim).filterNot(_.isEmpty).distinct)
+
+  // the groups accepted when otoroshi terminates tls
+  val tlsNamedGroups: Option[Seq[String]] = readTlsNamedGroups("otoroshi.ssl.namedGroups", "otoroshi.ssl.namedGroupsStr")
+
+  // the groups offered when otoroshi calls a backend over tls, kept apart from the accepted ones so that a hybrid-only
+  // listener does not cut the backends that only speak classical key exchanges
+  val tlsOutboundNamedGroups: Option[Seq[String]] =
+    readTlsNamedGroups("otoroshi.ssl.outboundNamedGroups", "otoroshi.ssl.outboundNamedGroupsStr").filter(_.nonEmpty)
+
   timeout(300.millis).andThen { case _ =>
     implicit val ec: scala.concurrent.ExecutionContext = otoroshiExecutionContext // internalActorSystem.dispatcher
 
@@ -1697,6 +1716,15 @@ class Env(
           DynamicSSLEngineProvider.logger.warn(s"Using custom SSL protocols: ${p.mkString(", ")}")
         }
       }
+
+    if (otoroshi.ssl.TlsNamedGroups.isSupported) {
+      tlsNamedGroups.foreach { group =>
+        DynamicSSLEngineProvider.logger.info(s"Using TLS named groups: ${group.mkString(", ")}")
+      }
+      tlsOutboundNamedGroups.foreach { groups =>
+        DynamicSSLEngineProvider.logger.info(s"Using TLS named groups for outbound calls: ${groups.mkString(", ")}")
+      }
+    }
 
     // swagger-scala-module has no Scala 3 build (and pulls Akka), so the Scala model converter is no
     // longer registered here. Scala case-class introspection for entity schemas now comes from
