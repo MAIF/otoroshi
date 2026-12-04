@@ -169,7 +169,10 @@ class DynamicKeyManager(allCerts: () => Seq[Cert], client: Boolean, manager: X50
   override def chooseEngineClientAlias(keyType: Array[String], issuers: Array[Principal], engine: SSLEngine): String = {
     // val res = chooseClientAlias(keyType, issuers, null)
     // println("chooseEngineClientAlias", res, issuers.map(_.getName()).mkString("|"))
-    issuers.map(_.getName()).mkString("|")
+    // the issuers are the certificate authorities named by the server in its certificate request. A tls 1.3 server
+    // that names none (no certificate_authorities extension) gives null, a tls 1.2 one an empty array: both end up
+    // as an empty alias, for which findCertMatching picks any valid client certificate
+    if (issuers == null) "" else issuers.map(_.getName()).mkString("|")
   }
 
   def findCertMatching(domain: String): Option[Cert] = {
@@ -179,6 +182,9 @@ class DynamicKeyManager(allCerts: () => Seq[Cert], client: Boolean, manager: X50
         None
       } else if (allCertificates.size == 1) {
         allCertificates.headOption
+      } else if (domain.isEmpty) {
+        // the server did not name any certificate authority: any client certificate will do, the one that expires last
+        validCerts.headOption
       } else {
         val dns   = domain.split("\\|").toSeq.map(DN.apply)
         val certs = validCerts

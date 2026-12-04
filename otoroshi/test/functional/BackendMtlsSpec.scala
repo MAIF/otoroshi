@@ -54,6 +54,10 @@ import scala.util.Failure
  * Cases N to R trust the backend server through a PEM without private key used as `trustedCerts`, like the
  * kubernetes client does with the service account `ca.crt`, which can hold several CAs.
  *
+ * Cases U to W call backends that require a client certificate without naming any certificate authority in their
+ * certificate request: no certificate_authorities extension in TLS 1.3 (the client key manager gets null issuers),
+ * an empty list in TLS 1.2.
+ *
  * With `wsTlsIdentities = true` the same cases run with `otoroshi.ssl.wsClientTlsIdentities.enabled`: the backends
  * with a tls config are then called with the default ws client (AHC), one client per tls identity, instead of the
  * pekko http client, and case T checks that they really went through it.
@@ -87,6 +91,9 @@ class BackendMtlsSpec(configurationSpec: => Configuration, wsTlsIdentities: Bool
   private val domainJ  = "mtls-plain-trustall-nocert.oto.tools" // untrusted server, mTLS, no cert at all, trustAll -> 200
   private val domainK  = "mtls-plain-notrust-cert-i.oto.tools"  // untrusted server, mTLS, client cert of I, no trustAll -> 502
   private val domainL  = "mtls-plain-trustall-cert-h.oto.tools" // untrusted server, mTLS, client cert of H, trustAll -> 200
+  private val domainU  = "mtls-noca-tls13-one.oto.tools" // backend naming no CA, TLS 1.3, one client cert   -> 200
+  private val domainV  = "mtls-noca-tls13-two.oto.tools" // backend naming no CA, TLS 1.3, two client certs  -> 200
+  private val domainW  = "mtls-noca-tls12-two.oto.tools" // backend naming no CA, TLS 1.2, two client certs  -> 200
 
   private val clientAId  = "mtls-client-a"
   private val clientBId  = "mtls-client-b"
@@ -94,11 +101,19 @@ class BackendMtlsSpec(configurationSpec: => Configuration, wsTlsIdentities: Bool
   private val clientDId  = "mtls-client-d"
   private val clientHId  = "mtls-client-h"
   private val clientIId  = "mtls-client-i"
+  private val clientUId  = "mtls-client-u"
+  private val clientV1Id = "mtls-client-v1"
+  private val clientV2Id = "mtls-client-v2"
+  private val clientW1Id = "mtls-client-w1"
+  private val clientW2Id = "mtls-client-w2"
   private val rogueId    = "mtls-client-rogue"
   private val serverCaId = "mtls-server-ca"
 
   private var backend: MtlsBackend           = scala.compiletime.uninitialized
   private var plainBackend: PlainTlsBackend  = scala.compiletime.uninitialized
+  // require a client cert without naming any certificate authority, TLS 1.3 only and TLS 1.2 only
+  private var noCaTls13Backend: MtlsBackend  = scala.compiletime.uninitialized
+  private var noCaTls12Backend: MtlsBackend  = scala.compiletime.uninitialized
 
   // -------------------------------------------------------------------------------------------------
   // fixtures
@@ -125,6 +140,11 @@ class BackendMtlsSpec(configurationSpec: => Configuration, wsTlsIdentities: Bool
     val cD = clientCert("otoroshi-client-d", clientDId)
     val cH = clientCert("otoroshi-client-h", clientHId)
     val cI = clientCert("otoroshi-client-i", clientIId)
+    val cU  = clientCert("otoroshi-client-u", clientUId)
+    val cV1 = clientCert("otoroshi-client-v1", clientV1Id)
+    val cV2 = clientCert("otoroshi-client-v2", clientV2Id)
+    val cW1 = clientCert("otoroshi-client-w1", clientW1Id)
+    val cW2 = clientCert("otoroshi-client-w2", clientW2Id)
 
     // a client cert signed by a CA the backend does NOT trust
     val rogue = FakeKeyStore
@@ -136,13 +156,31 @@ class BackendMtlsSpec(configurationSpec: => Configuration, wsTlsIdentities: Bool
     val serverResp   = FakeKeyStore.createCertificateFromCA("localhost", ttl, None, None, serverCa.cert, serverCa.caChain, serverCa.keyPair)(using e)
     val serverCaCert = serverCa.toCert.copy(id = serverCaId, name = serverCaId, description = serverCaId, ca = true)
 
-    DynamicSSLEngineProvider.addCertificates(Seq(cA, cB, cC, cD, cH, cI, rogue, serverCaCert), env)
-    Seq(clientAId, clientBId, clientCId, clientDId, clientHId, clientIId, rogueId, serverCaId).foreach { id =>
+    DynamicSSLEngineProvider.addCertificates(Seq(cA, cB, cC, cD, cH, cI, cU, cV1, cV2, cW1, cW2, rogue, serverCaCert), env)
+    Seq(
+      clientAId, clientBId, clientCId, clientDId, clientHId, clientIId, clientUId, clientV1Id, clientV2Id, clientW1Id,
+      clientW2Id, rogueId, serverCaId
+    ).foreach { id =>
       DynamicSSLEngineProvider.certificates.contains(id) mustBe true
     }
 
     // mTLS backend: serves `serverResp`, trusts the client CA, REQUIRES a client cert
     backend = new MtlsBackend(serverResp.key, Array(serverResp.cert, serverResp.ca), clientCa.cert)
+    // same, but naming no certificate authority in its certificate request
+    noCaTls13Backend = new MtlsBackend(
+      serverResp.key,
+      Array(serverResp.cert, serverResp.ca),
+      clientCa.cert,
+      nameClientCas = false,
+      protocols = Seq("TLSv1.3")
+    )
+    noCaTls12Backend = new MtlsBackend(
+      serverResp.key,
+      Array(serverResp.cert, serverResp.ca),
+      clientCa.cert,
+      nameClientCas = false,
+      protocols = Seq("TLSv1.2")
+    )
     // plain HTTPS backend (no client auth) serving a self-signed cert that is NOT registered in Otoroshi
     val plainResp = FakeKeyStore.createSelfSignedCertificate("localhost", ttl, None, None)(using e)
     plainBackend = new PlainTlsBackend(plainResp.key, Array(plainResp.cert))
@@ -163,6 +201,9 @@ class BackendMtlsSpec(configurationSpec: => Configuration, wsTlsIdentities: Bool
     mkRoute(domainJ, "localhost", pp, NgTlsConfig(certs = Seq.empty, enabled = true, trustAll = true))
     mkRoute(domainK, "localhost", pp, NgTlsConfig(certs = Seq(clientIId), enabled = true))
     mkRoute(domainL, "localhost", pp, NgTlsConfig(certs = Seq(clientHId), enabled = true, trustAll = true))
+    mkRoute(domainU, "localhost", noCaTls13Backend.port, NgTlsConfig(certs = Seq(clientUId), trustedCerts = Seq(serverCaId), enabled = true))
+    mkRoute(domainV, "localhost", noCaTls13Backend.port, NgTlsConfig(certs = Seq(clientV1Id, clientV2Id), trustedCerts = Seq(serverCaId), enabled = true))
+    mkRoute(domainW, "localhost", noCaTls12Backend.port, NgTlsConfig(certs = Seq(clientW1Id, clientW2Id), trustedCerts = Seq(serverCaId), enabled = true))
 
     await(1.second)
   }
@@ -381,17 +422,47 @@ class BackendMtlsSpec(configurationSpec: => Configuration, wsTlsIdentities: Bool
       }
     }
 
+    // the client key manager used to fail with a NullPointerException on the null issuers of a tls 1.3 certificate
+    // request without certificate_authorities extension
+    "U. present the client cert to a TLS 1.3 backend that names no certificate authority" in {
+      val resp = call(domainU)
+      withClue(s"[$domainU] status=${resp.status} seen=${noCaTls13Backend.acceptedClients} ") {
+        resp.status mustBe 200
+        noCaTls13Backend.sawClient("otoroshi-client-u") mustBe true
+      }
+    }
+
+    "V. present one of several client certs to a TLS 1.3 backend that names no certificate authority" in {
+      val resp = call(domainV)
+      withClue(s"[$domainV] status=${resp.status} seen=${noCaTls13Backend.acceptedClients} ") {
+        resp.status mustBe 200
+        (noCaTls13Backend.sawClient("otoroshi-client-v1") || noCaTls13Backend.sawClient("otoroshi-client-v2")) mustBe true
+      }
+    }
+
+    // with an empty list of authorities, no client cert used to be presented as soon as the target had several
+    "W. present one of several client certs to a TLS 1.2 backend that names no certificate authority" in {
+      val resp = call(domainW)
+      withClue(s"[$domainW] status=${resp.status} seen=${noCaTls12Backend.acceptedClients} ") {
+        resp.status mustBe 200
+        (noCaTls12Backend.sawClient("otoroshi-client-w1") || noCaTls12Backend.sawClient("otoroshi-client-w2")) mustBe true
+      }
+    }
+
     if (wsTlsIdentities) {
       "T. the backends with a tls config went through the tls identities of the ws client" in {
         // one identity per route with a tls config: A, B, C, D1, D2 (D1 and D2 only differ by loose), E, F, H, I, J,
-        // K, L, plus the five routes of N to R trusting a PEM. G has no tls config and stays on the main ws client
-        env.gatewayClient.wsTlsIdentities.size mustBe 17L
+        // K, L, the five routes of N to R trusting a PEM, and U, V, W. G has no tls config and stays on the main ws
+        // client
+        env.gatewayClient.wsTlsIdentities.size mustBe 20L
       }
     }
 
     "shutdown" in {
       if (backend != null) backend.stop()
       if (plainBackend != null) plainBackend.stop()
+      if (noCaTls13Backend != null) noCaTls13Backend.stop()
+      if (noCaTls12Backend != null) noCaTls12Backend.stop()
       stopAll()
     }
   }
@@ -401,8 +472,16 @@ class BackendMtlsSpec(configurationSpec: => Configuration, wsTlsIdentities: Bool
  * A minimal local pekko-http backend that serves TLS and REQUIRES client authentication.
  * Its trust manager (a) enforces that the client cert chains to our client CA and (b) records the
  * subject DN of every accepted client cert, so the test can assert which identity Otoroshi presented.
+ * With `nameClientCas = false` its certificate request names no certificate authority (no certificate_authorities
+ * extension in TLS 1.3, an empty list in TLS 1.2), and `protocols` restricts the TLS versions it accepts.
  */
-private class MtlsBackend(serverKey: PrivateKey, serverChain: Array[X509Certificate], clientCa: X509Certificate) {
+private class MtlsBackend(
+    serverKey: PrivateKey,
+    serverChain: Array[X509Certificate],
+    clientCa: X509Certificate,
+    nameClientCas: Boolean = true,
+    protocols: Seq[String] = Seq.empty
+) {
 
   implicit val system: ActorSystem = ActorSystem(s"mtls-backend-${IdGenerator.token(6)}")
   import system.dispatcher
@@ -431,7 +510,7 @@ private class MtlsBackend(serverKey: PrivateKey, serverChain: Array[X509Certific
     val delegate = tmf.getTrustManagers.collectFirst { case m: X509ExtendedTrustManager => m }.get
 
     val ctx = SSLContext.getInstance("TLS")
-    ctx.init(kmf.getKeyManagers, Array(new RecordingTrustManager(delegate, accepted)), new SecureRandom())
+    ctx.init(kmf.getKeyManagers, Array(new RecordingTrustManager(delegate, accepted, nameClientCas)), new SecureRandom())
     ctx
   }
 
@@ -440,6 +519,7 @@ private class MtlsBackend(serverKey: PrivateKey, serverChain: Array[X509Certific
       val engine: SSLEngine = sslContext.createSSLEngine()
       engine.setUseClientMode(false)
       engine.setNeedClientAuth(true)
+      if (protocols.nonEmpty) engine.setEnabledProtocols(protocols.toArray)
       engine
     }
 
@@ -493,9 +573,16 @@ private class PlainTlsBackend(serverKey: PrivateKey, serverChain: Array[X509Cert
   }
 }
 
-/** delegates client/server trust to a real manager, and records the subject DN of accepted client certs */
-private class RecordingTrustManager(delegate: X509ExtendedTrustManager, accepted: java.util.Set[String])
-    extends X509ExtendedTrustManager {
+/**
+ * delegates client/server trust to a real manager, and records the subject DN of accepted client certs. With
+ * `nameIssuers = false` it declares no accepted issuer: the JDK then names no certificate authority in the certificate
+ * request of the server, while the client certs are still checked against the real manager
+ */
+private class RecordingTrustManager(
+    delegate: X509ExtendedTrustManager,
+    accepted: java.util.Set[String],
+    nameIssuers: Boolean = true
+) extends X509ExtendedTrustManager {
 
   private def record(chain: Array[X509Certificate]): Unit =
     if (chain != null && chain.nonEmpty) accepted.add(chain(0).getSubjectX500Principal.getName)
@@ -517,5 +604,6 @@ private class RecordingTrustManager(delegate: X509ExtendedTrustManager, accepted
   def checkServerTrusted(chain: Array[X509Certificate], authType: String, engine: SSLEngine): Unit =
     delegate.checkServerTrusted(chain, authType, engine)
 
-  def getAcceptedIssuers: Array[X509Certificate] = delegate.getAcceptedIssuers
+  def getAcceptedIssuers: Array[X509Certificate] =
+    if (nameIssuers) delegate.getAcceptedIssuers else Array.empty[X509Certificate]
 }
