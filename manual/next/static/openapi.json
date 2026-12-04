@@ -18,7 +18,7 @@
     "description" : "Otoroshi website"
   },
   "servers" : [ {
-    "url" : "http://otoroshi-api.oto.tools:33079",
+    "url" : "http://otoroshi-api.oto.tools:44877",
     "description" : "your local otoroshi server"
   } ],
   "tags" : [ {
@@ -69881,7 +69881,8 @@
             "exposedPort" : 7892,
             "host" : "0.0.0.0",
             "accessLog" : true,
-            "clientAuth" : "Need"
+            "clientAuth" : "Need",
+            "namedGroups" : [ ]
           },
           "metadata" : {
             "owner" : "platform-team"
@@ -75826,6 +75827,14 @@
             "description" : "Whether the tls handshake asks the client for a certificate (mtls): `None` never, `Want` asks for an optional one, `Need` requires one, `Dynamic` follows the client auth of the tls settings of the global configuration. Read without case, `None` when absent or unknown",
             "enum" : [ "None", "Want", "Need", "Dynamic" ],
             "example" : "Need"
+          },
+          "namedGroups" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            },
+            "description" : "The key exchange groups (tls named groups) the listener accepts, in order of preference, for instance the post-quantum hybrid group `X25519MLKEM768`. Names are trimmed, blank and duplicate ones are dropped. Empty or absent to use the global `otoroshi.ssl.namedGroups`, written as an empty list then. Applied to https on JDK 25.0.5 and later or JDK 27 and later only, and to http/3 on any JDK, with only the groups its tls stack supports",
+            "example" : [ "X25519MLKEM768", "x25519", "secp256r1" ]
           }
         },
         "example" : {
@@ -75840,7 +75849,8 @@
           "exposedPort" : 443,
           "host" : "0.0.0.0",
           "accessLog" : false,
-          "clientAuth" : "None"
+          "clientAuth" : "None",
+          "namedGroups" : [ "X25519MLKEM768", "x25519", "secp256r1" ]
         }
       },
       "TunnelRoute" : {
