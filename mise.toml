@@ -161,7 +161,7 @@ TEST_STORE = "inmemory"
 [tasks.test-all]
 description = "Run all backend tests (main + plugins)"
 dir = "otoroshi"
-run = "sbt --java-home $JAVA_HOME ';testOnly UnitTests;testOnly OtoroshiTests;testOnly ExpressionLanguageTests;testOnly BackendMtlsTests;testOnly FrontendTlsTests;testOnly ApiPlanMtlsTests;testOnly functional.Http3Spec;testOnly functional.PluginsTestSpec -- -l Browser - Docker'"
+run = "sbt --java-home $JAVA_HOME ';testOnly UnitTests;testOnly OtoroshiTests;testOnly ExpressionLanguageTests;testOnly BackendMtlsTests;testOnly FrontendTlsTests;testOnly ApiPlanMtlsTests;testOnly functional.Http3Spec;testOnly functional.ApikeyAuthModuleSpec;testOnly functional.OtoBearerAuthSpec;testOnly functional.OtoroshiInfoTokenSpec;testOnly functional.ForwardedHeaderPluginSpec;testOnly functional.IpAddressBlockListChainSpec;testOnly functional.ApiSubscriptionKindSpec;testOnly functional.ApikeyJwtKidSpec;testOnly functional.ApikeyJwtPinnedKidSpec;testOnly functional.OpenApiSchemasSpec;testOnly functional.ResponseCompressorSpec;testOnly functional.BrotliResponseCompressorSpec -- -l Browser;testOnly functional.PluginsTestSpec -- -l Browser'"
 
 [tasks.test-all.env]
 TEST_STORE = "inmemory"
