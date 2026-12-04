@@ -10,9 +10,10 @@
 # ─── Tools ───────────────────────────────────────────────────────────
 
 [tools]
-#java = "temurin-17"
+java = "temurin-17"
+#java = "temurin-21"
 #java = "temurin-25"
-java = "temurin-27"
+#java = "temurin-27"
 sbt = "1.13.1"
 node = "24"
 
