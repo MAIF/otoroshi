@@ -291,7 +291,8 @@ class UnitTests
       new entities.GlobalConfigEntityFormatSpec(),
       new entities.DataExporterEntityFormatSpec(),
       new entities.DataExporterSettingsEntityFormatSpec(),
-      new entities.DataExporterCallSettingsEntityFormatSpec()
+      new entities.DataExporterCallSettingsEntityFormatSpec(),
+      new WsClientTlsIdentitiesSpec()
     )
 
 class MapFilterTest
@@ -321,6 +322,13 @@ class JsonPathNullReadTests
 class BackendMtlsTests
     extends Suites(
       new BackendMtlsSpec(Configurations.InMemoryConfiguration)
+    )
+
+// the same backend mtls cases with the tls identities of the ws client, in a jvm of their own like every suite that
+// boots an otoroshi instance
+class BackendMtlsWsTlsIdentitiesTests
+    extends Suites(
+      new BackendMtlsSpec(Configurations.InMemoryConfiguration, wsTlsIdentities = true)
     )
 
 class FrontendTlsTests

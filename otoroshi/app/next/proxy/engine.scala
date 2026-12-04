@@ -3360,6 +3360,8 @@ class ProxyEngine() extends RequestHandler {
           .withClientConfig(clientConfig.legacy)
       } else {
         route.useAkkaHttpClient match {
+          case false if finalTarget.mtlsConfig.mtls && env.gatewayClient.usesWsTlsIdentities(finalTarget) =>
+            env.gatewayClient.wsTlsIdentitiesUrl(UrlSanitizer.sanitize(request.url), finalTarget)
           case _ if finalTarget.mtlsConfig.mtls =>
             env.gatewayClient.akkaUrlWithTarget(
               UrlSanitizer.sanitize(request.url),

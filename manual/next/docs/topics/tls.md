@@ -263,6 +263,27 @@ This configuration tells Otoroshi to:
 2. Only trust the CA `internal-ca-id` when verifying the backend's TLS certificate
 3. Perform strict hostname verification
 
+### Which HTTP client calls a backend with a TLS config
+
+By default, a target with `tls_config.enabled` is called with the Pekko HTTP client (or the Netty client when the route or the configuration asks for it), while the targets without TLS config use the default HTTP client (Play WS, backed by async-http-client).
+
+Setting `otoroshi.ssl.wsClientTlsIdentities.enabled` (`OTOROSHI_SSL_WS_CLIENT_TLS_IDENTITIES_ENABLED`) to `true` calls them with the default HTTP client too. Each TLS identity (client certificates, trusted certificates, `trust_all` and `loose`) gets its own client and connection pool, built from the default client and running on its event loop: a connection opened with a client certificate is never reused with another one, two routes calling the same host with different client certificates use two pools, and two routes with the same TLS config share one. The `outboundNamedGroups` are offered on these connections too.
+
+| Setting | Env. variable | Default | Description |
+|---------|---------------|---------|-------------|
+| `enabled` | `OTOROSHI_SSL_WS_CLIENT_TLS_IDENTITIES_ENABLED` | `false` | Call the backends with a TLS config with the default HTTP client |
+| `idleTimeout` | `OTOROSHI_SSL_WS_CLIENT_TLS_IDENTITIES_IDLE_TIMEOUT` | `600000` | A TLS identity unused for this long is released (in milliseconds), once its last connection is free |
+| `maxClients` | `OTOROSHI_SSL_WS_CLIENT_TLS_IDENTITIES_MAX_CLIENTS` | `1000` | The max number of TLS identities kept at the same time |
+
+Some calls keep the Pekko HTTP client even when it is enabled:
+
+* the TLS configs without any client certificate, trusted certificate or `trust_all` (`loose` alone included): they rely on the global client context, which trusts the certificates of Otoroshi
+* the targets with an `ip_address`, that the default HTTP client would not use
+* the routes using the Pekko HTTP or the Netty client explicitly, and the configurations forcing one of them everywhere
+* HTTP/2 and HTTP/3 targets, which always use the Netty client
+
+Like for the targets without TLS config, the per route `connectionTimeout` and `idleTimeout` of the client settings do not apply to the default HTTP client.
+
 ## Forwarding the client certificate to backends
 
 When Otoroshi terminates mTLS at the edge, the TLS handshake stops at the gateway and the upstream application never sees the underlying socket. The backend, however, often still needs to know **which** certificate was presented — to authorize the call, attach identity to audit logs, enforce per-client quotas, or feed downstream tracing. Otoroshi ships several plugins to forward that information; the standards-compliant one is `NgRfc9440ClientCertHeader`.
