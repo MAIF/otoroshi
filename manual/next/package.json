@@ -1,6 +1,6 @@
 {
   "name": "otoroshi-documentation",
-  "version": "18.2.0-dev",
+  "version": "18.2.0",
   "private": true,
   "scripts": {
     "docusaurus": "docusaurus",
