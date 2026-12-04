@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [18.2.0] - 2026-12-04
+
+
+https://github.com/MAIF/otoroshi/milestone/144?closed=1
+https://github.com/MAIF/otoroshi/compare/v18.1.0...v18.2.0
+https://github.com/MAIF/otoroshi/releases/tag/v18.2.0
+
+
+### Added 
+
+- Allow Post-Quantum TLS (#2980 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- Support outbound mTLS on the default ws client (#2985 fixed by [mathieuancelin](https://github.com/mathieuancelin))       
+      
+
+
+
+### Contributors
+
+* @mathieuancelin
+
 ## [18.1.0] - 2026-11-24
 
 
