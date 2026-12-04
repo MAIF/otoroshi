@@ -1098,6 +1098,7 @@ class Env(
         .getOrElse(Seq.empty).toSeq).toSet
 
   logger.info(s"Otoroshi version ${otoroshiVersion}")
+  logger info(s"Running on ${System.getProperty("java.vm.vendor")} ${System.getProperty("java.vm.version")} ${System.getProperty("java.vm.name")}")
   // logger.info(s"Scala version ${scala.util.Properties.versionNumberString} / ${scala.tools.nsc.Properties.versionNumberString}")
   if (!testing) {
     logger.info(s"Admin API exposed on http://$adminApiExposedHost:$port")

@@ -10,9 +10,9 @@
 # ─── Tools ───────────────────────────────────────────────────────────
 
 [tools]
-#java = "openjdk-17"
-#java = "openjdk-25"
-java = "openjdk-27"
+#java = "temurin-17"
+#java = "temurin-25"
+java = "temurin-27"
 sbt = "1.13.1"
 node = "24"
 
