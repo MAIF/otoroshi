@@ -83,6 +83,14 @@ case class MtlsConfig(
     trustAll: Boolean = false
 ) {
   lazy val legit: Boolean = certs.nonEmpty || trustedCerts.nonEmpty || trustAll || loose
+  // the tls identity of this config on the default ws client (see WsClientTlsIdentities): the content of the resolved
+  // certificates, so that a renewed certificate makes another identity, plus trustAll and loose. Computed once per
+  // instance, the tls config of a route target lives as long as the route state
+  lazy val wsTlsIdentityKey: String = {
+    val clientKey  = actualCerts.map(_.cacheKey).sorted.mkString("-")
+    val trustedKey = actualTrustedCerts.map(_.cacheKey).sorted.mkString("-")
+    s"client=$clientKey|trusted=$trustedKey|trustAll=$trustAll|loose=$loose"
+  }
   lazy val actualCerts: Seq[Cert] = {
     certs.flatMap { id =>
       DynamicSSLEngineProvider.certificates.get(id) match {
@@ -225,6 +233,23 @@ class WsClientChooser(
   private val nettyClientConfig  = NettyClientConfig.parseFrom(env)
   private val enforceNettyOnAkka = nettyClientConfig.enforceAkkaClient
   private val enforceAll         = nettyClientConfig.enforceAll
+
+  private val wsTlsIdentitiesConfig = WsClientTlsIdentitiesConfig(env)
+  // only built when enabled and a backend needs it
+  lazy val wsTlsIdentities          = new WsClientTlsIdentities(standardClient, wsTlsIdentitiesConfig, env)
+
+  /**
+   * Whether a call to a backend with a tls config goes through a tls identity of the default ws client instead of the
+   * pekko http client. Never when disabled, and the choices of another client (pekko http everywhere, netty) keep
+   * their precedence.
+   */
+  def usesWsTlsIdentities(target: Target): Boolean = {
+    wsTlsIdentitiesConfig.enabled && !fullAkka && !enforceAll && !enforceNettyOnAkka &&
+    !env.datastores.globalConfigDataStore.latestSafe.exists(_.useAkkaHttpClient) &&
+    wsTlsIdentities.handles(target)
+  }
+
+  def wsTlsIdentitiesUrl(url: String, target: Target): WSRequest = wsTlsIdentities.url(url, target)
 
   // private def getAhcInstance(): WSClient = {
   //   val currentSslContext = DynamicSSLEngineProvider.sslConfigSettings

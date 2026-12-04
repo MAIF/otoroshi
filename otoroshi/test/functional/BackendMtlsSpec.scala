@@ -53,13 +53,20 @@ import scala.util.Failure
  *
  * Cases N to R trust the backend server through a PEM without private key used as `trustedCerts`, like the
  * kubernetes client does with the service account `ca.crt`, which can hold several CAs.
+ *
+ * With `wsTlsIdentities = true` the same cases run with `otoroshi.ssl.wsClientTlsIdentities.enabled`: the backends
+ * with a tls config are then called with the default ws client (AHC), one client per tls identity, instead of the
+ * pekko http client, and case T checks that they really went through it.
  */
-class BackendMtlsSpec(configurationSpec: => Configuration) extends OtoroshiSpec {
+class BackendMtlsSpec(configurationSpec: => Configuration, wsTlsIdentities: Boolean = false) extends OtoroshiSpec {
 
   override def getTestConfiguration(configuration: Configuration): Configuration = {
     Configuration(
       ConfigFactory
-        .parseString("""otoroshi.ssl.trust.strictBackendServerValidation = "strict"""")
+        .parseString(s"""
+          |otoroshi.ssl.trust.strictBackendServerValidation = "strict"
+          |otoroshi.ssl.wsClientTlsIdentities.enabled = $wsTlsIdentities
+          |""".stripMargin)
         .resolve()
     ).withFallback(configurationSpec).withFallback(configuration)
   }
@@ -371,6 +378,14 @@ class BackendMtlsSpec(configurationSpec: => Configuration) extends OtoroshiSpec 
         error.getCause.getMessage mustBe truststoreError
         error.getSuppressed.toSeq.map(_.getMessage) mustBe Seq(jdkError)
         error.getMessage must include(truststoreError)
+      }
+    }
+
+    if (wsTlsIdentities) {
+      "T. the backends with a tls config went through the tls identities of the ws client" in {
+        // one identity per route with a tls config: A, B, C, D1, D2 (D1 and D2 only differ by loose), E, F, H, I, J,
+        // K, L, plus the five routes of N to R trusting a PEM. G has no tls config and stays on the main ws client
+        env.gatewayClient.wsTlsIdentities.size mustBe 17L
       }
     }
 
