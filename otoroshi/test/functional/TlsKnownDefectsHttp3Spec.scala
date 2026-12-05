@@ -956,9 +956,7 @@ class TlsKnownDefectsHttp3Spec extends OtoroshiSpec with BeforeAndAfterAll with 
       }
     }
 
-    "[to fix #20] skip the hostname verification when the target tls config is loose" taggedAs ToFixTag in toFix(
-      "tls-stack-review #20"
-    ) {
+    "(#20) skip the hostname verification when the target tls config is loose" in {
       defaultDomainServed
       val resp = call(mismatchDomain, MtlsConfig(mtls = true, trustedCerts = Seq(caId), loose = true))
       withClue(s"certificate for $looseDomain signed by the trusted CA, called as $mismatchDomain with loose = true: $resp ") {

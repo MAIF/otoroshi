@@ -100,7 +100,7 @@ class NettyHttp3Client(val env: Env) {
     case Some(tls) if tls.mtls =>
       val clientKey  = tls.actualCerts.map(_.cacheKey).sorted.mkString("-")
       val trustedKey = tls.actualTrustedCerts.map(_.cacheKey).sorted.mkString("-")
-      s"client=$clientKey|trusted=$trustedKey|trustAll=${tls.trustAll}|${DynamicSSLEngineProvider.clientContextSettingsKey(env)}"
+      s"client=$clientKey|trusted=$trustedKey|trustAll=${tls.trustAll}|loose=${tls.loose}|${DynamicSSLEngineProvider.clientContextSettingsKey(env)}"
     case _                     => "standard"
   }
 
@@ -132,9 +132,10 @@ class NettyHttp3Client(val env: Env) {
       key,
       _ => {
         val promise = Promise.apply[Channel]()
+        // a copy of the bootstrap per channel: setting the codec on the shared one would let two concurrent loads
+        // bind their channels with the same codec, so with the tls context of another destination or identity
         val future  = bs
-          //.group(group)
-          //.channel(classOf[NioDatagramChannel])
+          .clone()
           .handler(codec)
           .bind(0)
         future.addListener(new GenericFutureListener[io.netty.util.concurrent.Future[Void]] {
@@ -196,6 +197,8 @@ class NettyHttp3Client(val env: Env) {
       val context = QuicSslContextBuilder
         .forClient()
         .applyOnIf(tlsSettings.trustAll)(_.trustManager(InsecureTrustManagerFactory.INSTANCE))
+        // netty checks the host name of the server by default
+        .applyOnIf(tlsSettings.loose)(_.endpointIdentificationAlgorithm(null))
         .applyOnIf(tlsSettings.certs.nonEmpty || tlsSettings.trustedCerts.nonEmpty) { ctx =>
           val (_, keyManager, trustManager) = DynamicSSLEngineProvider.setupSslContextForWithManagers(
             tlsSettings.actualCerts,
