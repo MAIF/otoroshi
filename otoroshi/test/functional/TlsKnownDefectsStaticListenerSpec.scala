@@ -18,19 +18,20 @@ import scala.concurrent.duration.*
 import scala.util.Try
 
 /**
- * Proof of a defect of the 18.2.0 post-quantum tls changes, still to fix (#30 of
+ * Regression tests of a defect of the 18.2.0 post-quantum tls changes, fixed (#30 of
  * manual/_doc-research/tls-stack-review-2026-12.md): the static http listeners of the configuration
  * (`otoroshi.admin-extensions.configurations.otoroshi_extensions_httplisteners.listeners`) are started by
- * `adminExtensions.start()` while the `Env` is being built, before its `tlsNamedGroups` val is set. A listener without
- * `namedGroups` of its own then gets `null` named groups (`config.namedGroups.orElse(env.tlsNamedGroups)`):
+ * `adminExtensions.start()` while the `Env` is being built, and they read its `tlsNamedGroups`. While it was a plain
+ * val, defined later in the constructor, a listener without `namedGroups` of its own got `null` named groups
+ * (`config.namedGroups.orElse(env.tlsNamedGroups)`):
  *
- *   - with tls, `DynamicSSLEngineProvider.createSSLEngine` calls `namedGroups.exists(...)` on that null for every
- *     connection, so no tls handshake can succeed on the listener;
- *   - with tls and http3, the http3 server matches on it at start (`MatchError: null`), and the instance does not boot.
+ *   - with tls, `DynamicSSLEngineProvider.createSSLEngine` called `namedGroups.exists(...)` on that null for every
+ *     connection, so no tls handshake could succeed on the listener;
+ *   - with tls and http3, the http3 server matched on it at start (`MatchError: null`), and the instance did not boot.
  *
  * The same listener created as an entity, once the instance runs, is the control.
  */
-class TlsKnownDefectsStaticListenerSpec extends OtoroshiSpec with BeforeAndAfterAll with ToFix {
+class TlsKnownDefectsStaticListenerSpec extends OtoroshiSpec with BeforeAndAfterAll {
 
   private val staticPort  = TargetService.freePort
   private val dynamicPort = TargetService.freePort
@@ -143,9 +144,7 @@ class TlsKnownDefectsStaticListenerSpec extends OtoroshiSpec with BeforeAndAfter
       }
     }
 
-    "[to fix #30] serve the certificate of its domain (its named groups are null when it starts)" taggedAs ToFixTag in toFix(
-      "tls-stack-review #30"
-    ) {
+    "serve the certificate of its domain (#30: its named groups were null when it started)" in {
       val result = served(staticPort)
       withClue(s"served by the static listener: $result ") {
         result.toOption.exists(_.contains(domain)) mustBe true
@@ -155,7 +154,7 @@ class TlsKnownDefectsStaticListenerSpec extends OtoroshiSpec with BeforeAndAfter
 }
 
 /** the same static listener with http3: the instance must boot */
-class TlsKnownDefectsStaticHttp3ListenerSpec extends OtoroshiSpec with ToFix {
+class TlsKnownDefectsStaticHttp3ListenerSpec extends OtoroshiSpec {
 
   private val staticPort = TargetService.freePort
 
@@ -173,9 +172,7 @@ class TlsKnownDefectsStaticHttp3ListenerSpec extends OtoroshiSpec with ToFix {
 
   "a static tls + http3 http listener of the configuration" should {
 
-    "[to fix #30] let the instance boot (its named groups are null when the http3 server starts)" taggedAs ToFixTag in toFix(
-      "tls-stack-review #30"
-    ) {
+    "let the instance boot (#30: its named groups were null when the http3 server started)" in {
       val boot = Try(startOtoroshi())
       try {
         withClue(s"boot: $boot ") {
