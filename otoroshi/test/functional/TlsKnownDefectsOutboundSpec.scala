@@ -604,7 +604,7 @@ class TlsKnownDefectsOutboundOptionsSpec extends OtoroshiSpec with OutboundTlsHa
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-    // #21: the tls identities of the ws client close a client a request is about to use
+    // #21 (fixed): the tls identities of the ws client closed a client a request was about to use
     // ---------------------------------------------------------------------------------------------------------------
 
     "(control) concurrent calls through one tls identity of the ws client all succeed" in {
@@ -619,9 +619,7 @@ class TlsKnownDefectsOutboundOptionsSpec extends OtoroshiSpec with OutboundTlsHa
       }
     }
 
-    "[to fix #21] concurrent calls through more tls identities of the ws client than maxClients all succeed" taggedAs ToFixTag in toFix(
-      "tls-stack-review #21"
-    ) {
+    "(#21) concurrent calls through more tls identities of the ws client than maxClients all succeed" in {
       withBackend(new ProbeBackend(Some(otoroshiTrustedBackendCert))) { backend =>
         // three identities used in turn (with two, no call failed in our runs)
         val domains  = Seq(c21a, c21b, c21c).map { cert =>

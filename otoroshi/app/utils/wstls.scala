@@ -13,12 +13,16 @@ import play.api.libs.ws.{WSClient, WSRequest}
 import play.shaded.ahc.io.netty.util.HashedWheelTimer
 import play.shaded.ahc.io.netty.util.concurrent.DefaultThreadFactory
 import play.shaded.ahc.org.asynchttpclient.{
+  AsyncHandler,
   AsyncHttpClientConfig,
   DefaultAsyncHttpClient,
   DefaultAsyncHttpClientConfig,
+  ListenableFuture,
+  Request,
   SslEngineFactory
 }
 
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.{SSLContext, SSLEngine}
 import scala.concurrent.ExecutionContext
 import scala.concurrent.duration.*
@@ -60,28 +64,59 @@ class WsClientTlsEngineFactory(sslContext: SSLContext, loose: Boolean, namedGrou
 }
 
 /**
+ * The AHC client of one tls identity. It counts the requests it runs, from the call that starts them to the end of
+ * their response: a request still connecting, or in its tls handshake, has no connection that AHC counts as active.
+ */
+class InFlightCountingAsyncHttpClient(config: AsyncHttpClientConfig) extends DefaultAsyncHttpClient(config) {
+
+  private val inFlight = new AtomicLong(0L)
+
+  def requestsInFlight: Long = inFlight.get()
+
+  // the other execute methods of the client, and the request builders it prepares, end here
+  override def executeRequest[T](request: Request, handler: AsyncHandler[T]): ListenableFuture[T] = {
+    inFlight.incrementAndGet()
+    val future =
+      try {
+        super.executeRequest(request, handler)
+      } catch {
+        case t: Throwable =>
+          inFlight.decrementAndGet()
+          throw t
+      }
+    // a null executor runs the listener once the future completes (response done, failure or cancellation)
+    future.addListener(() => { inFlight.decrementAndGet(); () }, null)
+    future
+  }
+}
+
+/**
  * One AHC client per tls identity, built from the config of a main client: each one has its own engine factory and
  * its own connection pool, so a connection opened with a client certificate is never reused with another one. They
  * all run on the event loop of the main client and share one timer, so an identity costs no thread. A client unused
- * for `idleTimeout` (or evicted beyond `maxClients`) is closed once its last connection is released.
+ * for `idleTimeout` (or evicted beyond `maxClients`) is closed once it runs no request: not before `releaseDelay`, as
+ * the caller of `client()` that got it just before its eviction may not have started its request yet.
  */
 class AhcClientsPerTlsIdentity(
     main: DefaultAsyncHttpClient,
     idleTimeout: FiniteDuration,
     maxClients: Long,
-    scheduler: Scheduler
+    scheduler: Scheduler,
+    releaseDelay: FiniteDuration = 10.seconds
 )(using mat: Materializer, ec: ExecutionContext) {
 
   private val logger = Logger("otoroshi-ws-client-tls-identities")
 
   private lazy val timer = new HashedWheelTimer(new DefaultThreadFactory("otoroshi-ws-tls-timer", true))
 
+  @volatile private var closing = false
+
   private val clients: Cache[String, WSClient] = Scaffeine()
     .expireAfterAccess(idleTimeout)
     .maximumSize(maxClients)
     .removalListener[String, WSClient]((key, client, cause) => {
       if (logger.isDebugEnabled) logger.debug(s"releasing the ws client of tls identity '$key' ($cause)")
-      closeWhenIdle(client)
+      if (closing) client.close() else scheduler.scheduleOnce(releaseDelay)(closeWhenIdle(client))
     })
     .build[String, WSClient]()
 
@@ -100,22 +135,27 @@ class AhcClientsPerTlsIdentity(
           .setNettyTimer(timer)
           .setSslEngineFactory(engineFactory)
           .build()
-        new AhcWSClient(new StandaloneAhcWSClient(new DefaultAsyncHttpClient(config)))
+        new AhcWSClient(new StandaloneAhcWSClient(new InFlightCountingAsyncHttpClient(config)))
       }
     )
 
-  // a released client may still stream a response: it is closed once it has no connection in use
+  // a released client may still run a request (connecting, in its handshake, streaming a response): it is closed once
+  // it runs none and has no connection in use
   private def closeWhenIdle(client: WSClient): Unit = {
-    val active = scala.util.Try(client.underlying[DefaultAsyncHttpClient].getClientStats.getTotalActiveConnectionCount)
-    if (active.getOrElse(0L) == 0L) {
-      client.close()
+    val busy = scala.util.Try {
+      val ahc = client.underlying[InFlightCountingAsyncHttpClient]
+      ahc.requestsInFlight > 0L || ahc.getClientStats.getTotalActiveConnectionCount > 0L
+    }
+    if (busy.getOrElse(false)) {
+      scheduler.scheduleOnce(releaseDelay)(closeWhenIdle(client))
     } else {
-      scheduler.scheduleOnce(10.seconds)(closeWhenIdle(client))
+      client.close()
     }
   }
 
   /** closes every client right away, then the timer. The event loop belongs to the main client */
   def close(): Unit = {
+    closing = true
     clients.asMap().values.foreach(_.close())
     clients.invalidateAll()
     timer.stop()
