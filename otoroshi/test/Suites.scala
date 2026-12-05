@@ -292,7 +292,9 @@ class UnitTests
       new entities.DataExporterEntityFormatSpec(),
       new entities.DataExporterSettingsEntityFormatSpec(),
       new entities.DataExporterCallSettingsEntityFormatSpec(),
-      new WsClientTlsIdentitiesSpec()
+      new WsClientTlsIdentitiesSpec(),
+      // known defects of the tls stack, reported pending until fixed (manual/_doc-research/tls-stack-review-2026-12.md)
+      new TlsKnownDefectsUnitSpec()
     )
 
 class MapFilterTest
