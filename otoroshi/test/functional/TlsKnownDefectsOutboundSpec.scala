@@ -167,7 +167,7 @@ class TlsKnownDefectsOutboundSpec extends OtoroshiSpec with OutboundTlsHarness {
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-    // #1: the netty client opens a new connection pool per https request
+    // #1: the netty client opens a new connection pool per https request (fixed for the outbound named groups)
     // ---------------------------------------------------------------------------------------------------------------
 
     "(control) the netty client reuses one connection for successive calls to a plain http backend" in {
@@ -182,6 +182,7 @@ class TlsKnownDefectsOutboundSpec extends OtoroshiSpec with OutboundTlsHarness {
       }
     }
 
+    // the part of #1 older than 18.2.0 (1.5.15), not fixed: a new ssl context per request
     "[to fix #1] the netty client reuses one connection for successive calls to a backend with a tls config" taggedAs ToFixTag in toFix(
       "tls-stack-review #1"
     ) {
@@ -198,9 +199,7 @@ class TlsKnownDefectsOutboundSpec extends OtoroshiSpec with OutboundTlsHarness {
       }
     }
 
-    "[to fix #1] the netty client reuses one connection for successive calls to an https backend without tls config (outbound named groups)" taggedAs ToFixTag in toFix(
-      "tls-stack-review #1"
-    ) {
+    "(#1) the netty client reuses one connection for successive calls to an https backend without tls config (outbound named groups)" in {
       // the 18.2.0 part: the outbound named groups only apply on a jdk that can set them (25.0.5+, 27+)
       assume(TlsNamedGroups.isSupported, s"the jdk ${System.getProperty("java.version")} cannot set the named groups")
       harness(env.tlsOutboundNamedGroups.nonEmpty, "no outbound named groups configured")
