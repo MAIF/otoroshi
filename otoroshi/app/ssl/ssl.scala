@@ -1764,6 +1764,17 @@ object DynamicSSLEngineProvider {
   }
 
   /**
+   * The global settings a client context built by `setupSslContextForWithManagers` depends on, besides its
+   * certificates. The caches of those contexts kept per tls identity (ws client tls identities, http3 client) add it
+   * to their keys, so that a change of these settings is applied to the identities that already called a backend.
+   */
+  def clientContextSettingsKey(env: Env): String = {
+    val includeJdkCa =
+      env.datastores.globalConfigDataStore.latestSafe.map(_.tlsSettings.includeJdkCaClient).getOrElse(true)
+    s"includeJdkCa=$includeJdkCa|strict=${env.strictBackendServerValidation}"
+  }
+
+  /**
    * Single funnel for every rebuild trigger. A rebuild re-parses every certificate and every private key,
    * so it belongs on a thread that serves no traffic, and it is worth skipping altogether when the inputs
    * are unchanged. One dedicated thread does the work and `rebuildPending` collapses the triggers that

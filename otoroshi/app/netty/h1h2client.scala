@@ -37,7 +37,7 @@ import play.api.libs.ws.{
 }
 import play.api.mvc.MultipartFormData
 import reactor.core.publisher.{Flux, Mono}
-import reactor.netty.ByteBufFlux
+import reactor.netty.{ByteBufFlux, ChannelPipelineConfigurer}
 import reactor.netty.http.HttpProtocol
 import reactor.netty.http.client.{HttpClient, HttpClientResponse}
 import reactor.netty.tcp.SslProvider
@@ -48,6 +48,7 @@ import java.net.{InetSocketAddress, URI}
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import scala.concurrent.duration.{Duration, FiniteDuration}
+import scala.collection.concurrent.TrieMap
 import scala.concurrent.{Await, Future, Promise}
 import scala.jdk.CollectionConverters.*
 import scala.util.{Failure, Success}
@@ -63,18 +64,28 @@ object NettyHttpClient {
 
   // the tls engine of the connection is created by the ssl handler that reactor-netty adds when the channel is
   // initialized, before the handshake starts: the outbound named groups are set on it at that point. Channels without
-  // ssl handler (the streams of an http2 connection) are left untouched
+  // ssl handler (the streams of an http2 connection) are left untouched. reactor-netty keys its connection pools on the
+  // configuration of the client (`PoolKey(remoteAddress, channelHash)`), which holds the channel initializer, compared
+  // by identity: it is built once per group list, a new one per request would mean a new pool, so a new connection,
+  // per request
+  private val outboundNamedGroupsInitializers = new TrieMap[Seq[String], ChannelPipelineConfigurer]()
+
   def withOutboundNamedGroups(client: HttpClient, env: Env): HttpClient = env.tlsOutboundNamedGroups match {
     case Some(groups) if TlsNamedGroups.isSupported =>
-      client.doOnChannelInit((_, channel, _) => {
-        val handler = channel.pipeline().get(classOf[SslHandler])
-        if (handler != null) {
-          val engine = handler.engine()
-          val params = engine.getSSLParameters
-          TlsNamedGroups.set(params, groups)
-          engine.setSSLParameters(params)
-        }
-      })
+      client.doOnChannelInit(
+        outboundNamedGroupsInitializers.getOrElseUpdate(
+          groups,
+          (_, channel, _) => {
+            val handler = channel.pipeline().get(classOf[SslHandler])
+            if (handler != null) {
+              val engine = handler.engine()
+              val params = engine.getSSLParameters
+              TlsNamedGroups.set(params, groups)
+              engine.setSSLParameters(params)
+            }
+          }
+        )
+      )
     case _                                          => client
   }
 }
