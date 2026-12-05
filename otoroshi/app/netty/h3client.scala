@@ -94,12 +94,13 @@ class NettyHttp3Client(val env: Env) {
 
   // the codecs and channels are cached per destination and per tls settings: two targets on the same host and port
   // with different client certificates or trust settings must not share a tls context. The cert cacheKey holds the
-  // content hash of the cert, so a renewed cert gets a new context
+  // content hash of the cert, so a renewed cert gets a new context, and the global trust settings the context is built
+  // from are part of the key too
   private[netty] def tlsKeyOf(tlsSettings: Option[MtlsConfig]): String = tlsSettings match {
     case Some(tls) if tls.mtls =>
       val clientKey  = tls.actualCerts.map(_.cacheKey).sorted.mkString("-")
       val trustedKey = tls.actualTrustedCerts.map(_.cacheKey).sorted.mkString("-")
-      s"client=$clientKey|trusted=$trustedKey|trustAll=${tls.trustAll}"
+      s"client=$clientKey|trusted=$trustedKey|trustAll=${tls.trustAll}|${DynamicSSLEngineProvider.clientContextSettingsKey(env)}"
     case _                     => "standard"
   }
 

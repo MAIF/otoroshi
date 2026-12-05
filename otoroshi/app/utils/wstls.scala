@@ -198,7 +198,9 @@ class WsClientTlsIdentities(main: WSClient, config: WsClientTlsIdentitiesConfig,
 
   def url(url: String, target: Target): WSRequest = {
     val mtls = target.mtlsConfig
-    clients.client(mtls.wsTlsIdentityKey, engineFactory(mtls)).url(url)
+    // the global trust settings are part of the identity: a client built before they changed is not reused
+    val key  = s"${mtls.wsTlsIdentityKey}|${DynamicSSLEngineProvider.clientContextSettingsKey(env)}"
+    clients.client(key, engineFactory(mtls)).url(url)
   }
 
   private def engineFactory(mtls: MtlsConfig): SslEngineFactory = {

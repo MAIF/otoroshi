@@ -446,7 +446,8 @@ class TlsKnownDefectsOutboundSpec extends OtoroshiSpec with OutboundTlsHarness {
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-    // #22: the per-identity context caches ignore the global trust settings
+    // #22: the per-identity context caches ignore the global trust settings (fixed for the ws client tls identities and
+    // the http3 client, see TlsKnownDefectsOutboundOptionsSpec)
     // ---------------------------------------------------------------------------------------------------------------
 
     "(control) includeJdkCaClient=false is applied to the global client context and to the contexts built after it" in {
@@ -466,6 +467,7 @@ class TlsKnownDefectsOutboundSpec extends OtoroshiSpec with OutboundTlsHarness {
       }
     }
 
+    // the part of #22 older than 18.2.0, not fixed: the cache of the pekko http client (1 hour)
     "[to fix #22] apply includeJdkCaClient=false to a tls identity that already called a backend" taggedAs ToFixTag in toFix(
       "tls-stack-review #22"
     ) {
@@ -503,7 +505,8 @@ class TlsKnownDefectsOutboundSpec extends OtoroshiSpec with OutboundTlsHarness {
  * The tests of the outbound tls defects that need non-default client options, so another instance:
  *
  *   - `otoroshi.options.manualDnsResolve = false` (#29);
- *   - `otoroshi.ssl.wsClientTlsIdentities.enabled = true` with `maxClients = 1` (#21);
+ *   - `otoroshi.ssl.wsClientTlsIdentities.enabled = true` with `maxClients = 1` (#21, and #22 for the clients of the
+ *     tls identities);
  *   - no outbound named groups, for the control of #1.
  *
  * See TlsKnownDefectsOutboundSpec.
@@ -532,6 +535,7 @@ class TlsKnownDefectsOutboundOptionsSpec extends OtoroshiSpec with OutboundTlsHa
   private val c21a = clientCert("tofix-21-a")
   private val c21b = clientCert("tofix-21-b")
   private val c21c = clientCert("tofix-21-c")
+  private val c22  = clientCert("tofix-22-ws-identity")
 
   private val nettyClient = Map("otoroshi-core-use-netty-http-client" -> "true")
   private val pekkoClient = Map("otoroshi-core-use-akka-http-client" -> "true")
@@ -540,8 +544,40 @@ class TlsKnownDefectsOutboundOptionsSpec extends OtoroshiSpec with OutboundTlsHa
 
     "warm up and set up fixtures" in {
       startOtoroshi()
-      register(Seq(otoroshiTrustedCaCert, c21a, c21b, c21c))
+      register(Seq(otoroshiTrustedCaCert, c21a, c21b, c21c, c22))
       await(3.seconds)
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // #22 (fixed): the clients of the tls identities of the ws client ignored the global trust settings
+    // ---------------------------------------------------------------------------------------------------------------
+
+    // first, while no other tls identity is cached: with maxClients=1, the cache would drop the client of this identity
+    // in favour of the identities of #21, and every call would build a new one
+    "(#22) ws client tls identities: apply includeJdkCaClient=false to a tls identity that already called a backend" in {
+      harness(env.gatewayClient.wsTlsIdentities.size == 0L, "a tls identity is already cached")
+      withBackend(new ProbeBackend(Some(publicBackendCert))) { backend =>
+        val global = "tofix-22-ws-global-check.oto.tools"
+        val cached = "tofix-22-ws-cached.oto.tools"
+        route(global, target("localhost", backend.port, NgTlsConfig()), pekkoClient)
+        route(cached, target("localhost", backend.port, NgTlsConfig(enabled = true, certs = Seq(c22.id))))
+        val before = call(cached).status
+        harness(before == 200, s"the tls identity answered $before while the jdk CAs are trusted")
+        harness(env.gatewayClient.wsTlsIdentities.size == 1L, "the call did not go through a ws client tls identity")
+        updateTlsSettings(_.copy(includeJdkCaClient = false))
+        try {
+          waitUntil("the global client context to stop trusting the jdk CAs")(call(global).status == 502)
+          val after = call(cached).status
+          withClue(
+            s"the backend is only trusted through the jdk CAs: the tls identity answered $before before " +
+            s"includeJdkCaClient=false, then $after "
+          ) {
+            after mustBe 502
+          }
+        } finally {
+          updateTlsSettings(_.copy(includeJdkCaClient = true))
+        }
+      }
     }
 
     // ---------------------------------------------------------------------------------------------------------------
