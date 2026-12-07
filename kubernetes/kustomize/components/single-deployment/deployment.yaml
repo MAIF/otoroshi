@@ -34,7 +34,7 @@ spec:
                   matchLabels:
                     run: otoroshi-deployment
       containers:
-      - image: maif/otoroshi:18.2.1
+      - image: maif/otoroshi:18.3.0-dev
         imagePullPolicy: IfNotPresent
         name: otoroshi
         ports:

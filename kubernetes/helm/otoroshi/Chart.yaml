@@ -2,8 +2,8 @@ apiVersion: v2
 name: otoroshi
 description: An Otoroshi based Kubernetes ingress controller
 type: application
-version: 18.2.1
-appVersion: 18.2.1
+version: 18.3.0-dev
+appVersion: 18.3.0-dev
 kubeVersion: ">=1.25.0-0"
 keywords:
   - otoroshi

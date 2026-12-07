@@ -2,8 +2,36 @@ apiVersion: v1
 entries:
   otoroshi:
   - apiVersion: v2
+    appVersion: 18.2.1
+    created: "2026-12-07T21:08:20.340134425Z"
+    dependencies:
+    - condition: redis.deploy
+      name: redis
+      repository: oci://registry-1.docker.io/cloudpirates
+      version: 0.29.2
+    description: An Otoroshi based Kubernetes ingress controller
+    digest: 5cfb0aee0820f01df3d29318e180f870c1368310995900355e5fe63087653055
+    icon: https://raw.githubusercontent.com/MAIF/otoroshi/master/resources/otoroshi-logo.png
+    keywords:
+    - otoroshi
+    - ingress
+    - gateway
+    - apim
+    - reverseproxy
+    - apimanager
+    kubeVersion: '>=1.25.0-0'
+    maintainers:
+    - name: mathieuancelin
+    name: otoroshi
+    sources:
+    - https://github.com/MAIF/otoroshi
+    type: application
+    urls:
+    - https://maif.github.io/otoroshi/helm/otoroshi-18.2.1.tgz
+    version: 18.2.1
+  - apiVersion: v2
     appVersion: 18.2.0
-    created: "2026-12-04T17:09:22.256091331Z"
+    created: "2026-12-07T21:08:20.336318345Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -31,7 +59,7 @@ entries:
     version: 18.2.0
   - apiVersion: v2
     appVersion: 18.1.0
-    created: "2026-12-04T17:09:22.250923886Z"
+    created: "2026-12-07T21:08:20.331434001Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -59,7 +87,7 @@ entries:
     version: 18.1.0
   - apiVersion: v2
     appVersion: 18.0.1
-    created: "2026-12-04T17:09:22.24616061Z"
+    created: "2026-12-07T21:08:20.327669136Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -87,7 +115,7 @@ entries:
     version: 18.0.1
   - apiVersion: v2
     appVersion: 18.0.0
-    created: "2026-12-04T17:09:22.242467997Z"
+    created: "2026-12-07T21:08:20.322902879Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -115,7 +143,7 @@ entries:
     version: 18.0.0
   - apiVersion: v2
     appVersion: 18.0.0-rc4
-    created: "2026-12-04T17:09:22.237808552Z"
+    created: "2026-12-07T21:08:20.319224535Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -143,7 +171,7 @@ entries:
     version: 18.0.0-rc4
   - apiVersion: v2
     appVersion: 18.0.0-rc3
-    created: "2026-12-04T17:09:22.234180516Z"
+    created: "2026-12-07T21:08:20.313260456Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -171,7 +199,7 @@ entries:
     version: 18.0.0-rc3
   - apiVersion: v2
     appVersion: 18.0.0-rc2
-    created: "2026-12-04T17:09:22.229744803Z"
+    created: "2026-12-07T21:08:20.309514276Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -199,7 +227,7 @@ entries:
     version: 18.0.0-rc2
   - apiVersion: v2
     appVersion: 18.0.0-rc1
-    created: "2026-12-04T17:09:22.226011409Z"
+    created: "2026-12-07T21:08:20.304873012Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -227,7 +255,7 @@ entries:
     version: 18.0.0-rc1
   - apiVersion: v2
     appVersion: 18.0.0-preview9
-    created: "2026-12-04T17:09:22.221491414Z"
+    created: "2026-12-07T21:08:20.301215497Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -255,7 +283,7 @@ entries:
     version: 18.0.0-preview9
   - apiVersion: v2
     appVersion: 18.0.0-preview8
-    created: "2026-12-04T17:09:22.217860434Z"
+    created: "2026-12-07T21:08:20.296261029Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -283,7 +311,7 @@ entries:
     version: 18.0.0-preview8
   - apiVersion: v2
     appVersion: 18.0.0-preview7
-    created: "2026-12-04T17:09:22.213495623Z"
+    created: "2026-12-07T21:08:20.292611199Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -311,7 +339,7 @@ entries:
     version: 18.0.0-preview7
   - apiVersion: v2
     appVersion: 18.0.0-preview6
-    created: "2026-12-04T17:09:22.209828899Z"
+    created: "2026-12-07T21:08:20.287586568Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -339,7 +367,7 @@ entries:
     version: 18.0.0-preview6
   - apiVersion: v2
     appVersion: 18.0.0-preview5
-    created: "2026-12-04T17:09:22.205381048Z"
+    created: "2026-12-07T21:08:20.283933411Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -367,7 +395,7 @@ entries:
     version: 18.0.0-preview5
   - apiVersion: v2
     appVersion: 18.0.0-preview4
-    created: "2026-12-04T17:09:22.201714845Z"
+    created: "2026-12-07T21:08:20.279102005Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -395,7 +423,7 @@ entries:
     version: 18.0.0-preview4
   - apiVersion: v2
     appVersion: 18.0.0-preview3
-    created: "2026-12-04T17:09:22.197333644Z"
+    created: "2026-12-07T21:08:20.275446093Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -423,7 +451,7 @@ entries:
     version: 18.0.0-preview3
   - apiVersion: v2
     appVersion: 18.0.0-preview2
-    created: "2026-12-04T17:09:22.192475936Z"
+    created: "2026-12-07T21:08:20.270817444Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -451,7 +479,7 @@ entries:
     version: 18.0.0-preview2
   - apiVersion: v2
     appVersion: 18.0.0-preview1
-    created: "2026-12-04T17:09:22.187940748Z"
+    created: "2026-12-07T21:08:20.266171591Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -479,7 +507,7 @@ entries:
     version: 18.0.0-preview1
   - apiVersion: v2
     appVersion: 17.17.0
-    created: "2026-12-04T17:09:22.184250118Z"
+    created: "2026-12-07T21:08:20.260987523Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -507,7 +535,7 @@ entries:
     version: 17.17.0
   - apiVersion: v2
     appVersion: 17.16.1
-    created: "2026-12-04T17:09:22.179743348Z"
+    created: "2026-12-07T21:08:20.25718022Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -535,7 +563,7 @@ entries:
     version: 17.16.1
   - apiVersion: v2
     appVersion: 17.16.0
-    created: "2026-12-04T17:09:22.17610733Z"
+    created: "2026-12-07T21:08:20.251261889Z"
     dependencies:
     - condition: redis.deploy
       name: redis
@@ -563,7 +591,7 @@ entries:
     version: 17.16.0
   - apiVersion: v3
     appVersion: 17.15.1
-    created: "2026-12-04T17:09:22.171400279Z"
+    created: "2026-12-07T21:08:20.24736589Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -588,7 +616,7 @@ entries:
     version: 17.15.1
   - apiVersion: v3
     appVersion: 17.15.0
-    created: "2026-12-04T17:09:22.163729303Z"
+    created: "2026-12-07T21:08:20.239270165Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -613,7 +641,7 @@ entries:
     version: 17.15.0
   - apiVersion: v3
     appVersion: 1.5.10
-    created: "2026-12-04T17:09:22.119511851Z"
+    created: "2026-12-07T21:08:20.193829025Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -638,7 +666,7 @@ entries:
     version: 1.5.10
   - apiVersion: v3
     appVersion: 1.5.9
-    created: "2026-12-04T17:09:22.155876121Z"
+    created: "2026-12-07T21:08:20.231531488Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -663,7 +691,7 @@ entries:
     version: 1.5.9
   - apiVersion: v3
     appVersion: 1.5.8
-    created: "2026-12-04T17:09:22.150949418Z"
+    created: "2026-12-07T21:08:20.225817269Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -688,7 +716,7 @@ entries:
     version: 1.5.8
   - apiVersion: v3
     appVersion: 1.5.6
-    created: "2026-12-04T17:09:22.146116838Z"
+    created: "2026-12-07T21:08:20.220245971Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -713,7 +741,7 @@ entries:
     version: 1.5.6
   - apiVersion: v3
     appVersion: 1.5.5
-    created: "2026-12-04T17:09:22.140466315Z"
+    created: "2026-12-07T21:08:20.215707678Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -738,7 +766,7 @@ entries:
     version: 1.5.5
   - apiVersion: v3
     appVersion: 1.5.4
-    created: "2026-12-04T17:09:22.135135434Z"
+    created: "2026-12-07T21:08:20.209870921Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -763,7 +791,7 @@ entries:
     version: 1.5.4
   - apiVersion: v3
     appVersion: 1.5.3
-    created: "2026-12-04T17:09:22.130541563Z"
+    created: "2026-12-07T21:08:20.204141852Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -788,7 +816,7 @@ entries:
     version: 1.5.3
   - apiVersion: v3
     appVersion: 1.5.2
-    created: "2026-12-04T17:09:22.12492392Z"
+    created: "2026-12-07T21:08:20.199656387Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -813,7 +841,7 @@ entries:
     version: 1.5.2
   - apiVersion: v3
     appVersion: 1.5.1
-    created: "2026-12-04T17:09:22.114812681Z"
+    created: "2026-12-07T21:08:20.18792982Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -838,7 +866,7 @@ entries:
     version: 1.5.1
   - apiVersion: v3
     appVersion: 1.5.0
-    created: "2026-12-04T17:09:22.109049599Z"
+    created: "2026-12-07T21:08:20.183533711Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -863,7 +891,7 @@ entries:
     version: 1.5.0
   - apiVersion: v3
     appVersion: 1.5.0-rc.4
-    created: "2026-12-04T17:09:22.103073075Z"
+    created: "2026-12-07T21:08:20.177710229Z"
     dependencies:
     - condition: global.prod
       name: redis
@@ -886,4 +914,4 @@ entries:
     urls:
     - https://maif.github.io/otoroshi/helm/otoroshi-1.5.0-rc.4.tgz
     version: 1.5.0-rc.4
-generated: "2026-12-04T17:09:22.097744667Z"
+generated: "2026-12-07T21:08:20.171054942Z"
