@@ -1660,12 +1660,14 @@ class Env(
       )
       .map(_.map(_.trim).filterNot(_.isEmpty).distinct)
 
-  // the groups accepted when otoroshi terminates tls
-  val tlsNamedGroups: Option[Seq[String]] = readTlsNamedGroups("otoroshi.ssl.namedGroups", "otoroshi.ssl.namedGroupsStr")
+  // the groups accepted when otoroshi terminates tls. Lazy: the static http listeners of the configuration are started
+  // by adminExtensions.start(), earlier in this constructor, and read it then
+  lazy val tlsNamedGroups: Option[Seq[String]] =
+    readTlsNamedGroups("otoroshi.ssl.namedGroups", "otoroshi.ssl.namedGroupsStr")
 
   // the groups offered when otoroshi calls a backend over tls, kept apart from the accepted ones so that a hybrid-only
   // listener does not cut the backends that only speak classical key exchanges
-  val tlsOutboundNamedGroups: Option[Seq[String]] =
+  lazy val tlsOutboundNamedGroups: Option[Seq[String]] =
     readTlsNamedGroups("otoroshi.ssl.outboundNamedGroups", "otoroshi.ssl.outboundNamedGroupsStr").filter(_.nonEmpty)
 
   timeout(300.millis).andThen { case _ =>
