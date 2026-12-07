@@ -77,6 +77,22 @@ object JQResponseConfig {
   }
 }
 
+object JqBodies {
+
+  /**
+   * Reads a body and gives it to the jq transformation, except an empty one which goes through untouched: jq outputs
+   * nothing on an empty input, and java-jq cannot even take one (it copies the input in a native buffer of its size,
+   * and jna refuses to allocate 0 bytes), which failed the plugin
+   */
+  def transform[A](body: Source[ByteString, ?], untouched: => A)(
+      f: ByteString => A
+  )(using ec: ExecutionContext, mat: Materializer): Future[A] = {
+    body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      if (bodyRaw.isEmpty) untouched else f(bodyRaw)
+    }
+  }
+}
+
 class JQ extends NgRequestTransformer {
 
   private val library = ImmutableJqLibrary.of()
@@ -99,7 +115,7 @@ class JQ extends NgRequestTransformer {
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpRequest]] = {
     val config = ctx.cachedConfig(internalName)(JQConfig.format).getOrElse(JQConfig())
     if (ctx.otoroshiRequest.hasBody) {
-      ctx.otoroshiRequest.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      JqBodies.transform(ctx.otoroshiRequest.body, ctx.otoroshiRequest.copy(body = Source.empty).right) { bodyRaw =>
         val bodyStr  = bodyRaw.utf8String
         val request  = ImmutableJqRequest
           .builder()
@@ -138,7 +154,7 @@ class JQ extends NgRequestTransformer {
       ctx: NgTransformerResponseContext
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpResponse]] = {
     val config = ctx.cachedConfig(internalName)(JQConfig.format).getOrElse(JQConfig())
-    ctx.otoroshiResponse.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+    JqBodies.transform(ctx.otoroshiResponse.body, ctx.otoroshiResponse.copy(body = Source.empty).right) { bodyRaw =>
       val bodyStr  = bodyRaw.utf8String
       val request  = ImmutableJqRequest
         .builder()
@@ -150,7 +166,7 @@ class JQ extends NgRequestTransformer {
       val response = request.execute()
       if (response.hasErrors) {
         logger.error(
-          s"error while transforming response body, sending the original payload instead:\n${response.getErrors.asScala
+          s"error while transforming response body:\n${response.getErrors.asScala
             .mkString("\n")}"
         )
         val errors = JsArray(response.getErrors.asScala.map(err => JsString(err)))
@@ -195,7 +211,7 @@ class JQRequest extends NgRequestTransformer {
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpRequest]] = {
     val config = ctx.cachedConfig(internalName)(JQRequestConfig.format).getOrElse(JQRequestConfig())
     if (ctx.otoroshiRequest.hasBody) {
-      ctx.otoroshiRequest.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      JqBodies.transform(ctx.otoroshiRequest.body, ctx.otoroshiRequest.copy(body = Source.empty).right) { bodyRaw =>
         val bodyStr  = bodyRaw.utf8String
         val request  = ImmutableJqRequest
           .builder()
@@ -254,7 +270,7 @@ class JQResponse extends NgRequestTransformer {
       ctx: NgTransformerResponseContext
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpResponse]] = {
     val config = ctx.cachedConfig(internalName)(JQResponseConfig.format).getOrElse(JQResponseConfig())
-    ctx.otoroshiResponse.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+    JqBodies.transform(ctx.otoroshiResponse.body, ctx.otoroshiResponse.copy(body = Source.empty).right) { bodyRaw =>
       val bodyStr  = bodyRaw.utf8String
       val request  = ImmutableJqRequest
         .builder()
@@ -266,7 +282,7 @@ class JQResponse extends NgRequestTransformer {
       val response = request.execute()
       if (response.hasErrors) {
         logger.error(
-          s"error while transforming response body, sending the original payload instead:\n${response.getErrors.asScala
+          s"error while transforming response body:\n${response.getErrors.asScala
             .mkString("\n")}"
         )
         val errors = JsArray(response.getErrors.asScala.map(err => JsString(err)))
