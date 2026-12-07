@@ -51,6 +51,7 @@ class Http1RequestHandler(
 
   private var keepAlive            = false
   private var request: HttpRequest = scala.compiletime.uninitialized
+  private var bodyReceived         = false
   private val hotSource            = Sinks.many().unicast().onBackpressureBuffer[ByteString]()
   private val hotFlux              = hotSource.asFlux()
 
@@ -80,11 +81,19 @@ class Http1RequestHandler(
   }
 
   private def appendToBody(chunk: ByteString): Unit = {
+    bodyReceived = true
     hotSource.tryEmitNext(chunk)
   }
 
   private def runOtoroshiRequest(req: HttpRequest, keepAlive: Boolean, ctx: ChannelHandlerContext, msg: Any): Unit = {
     if (request == null) throw new RuntimeException("no request found !!!")
+    // the http3 codec of netty marks every request without content-length as chunked, as an http/3 headers frame has
+    // no end of stream flag (a client cannot send transfer-encoding over http/3, the codec drops it). The request
+    // only runs once its stream input is closed, so here the body is known: a request without any data has no body,
+    // like an http/2 request whose headers frame ends the stream
+    if (!bodyReceived) req.headers().remove(HttpHeaderNames.TRANSFER_ENCODING)
+    // the codec builds an http/1.1 request: the rest of otoroshi gets the real version, like HTTP/2.0 for http/2
+    req.setProtocolVersion(Http1RequestHandler.HTTP_3_0)
     val session                  = ctx.channel() match {
       case c: io.netty.handler.codec.quic.QuicChannel       =>
         Option(c)
@@ -572,6 +581,10 @@ class Http1RequestHandler(
       case _                           => directResponse(ctx, msg, HttpResponseStatus.NOT_IMPLEMENTED, NOT_HANDLED.retainedDuplicate())
     }
   }
+}
+
+object Http1RequestHandler {
+  val HTTP_3_0: HttpVersion = HttpVersion.valueOf("HTTP/3.0")
 }
 
 object QuicNamedGroups {

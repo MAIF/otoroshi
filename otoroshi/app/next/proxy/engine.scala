@@ -3391,9 +3391,9 @@ class ProxyEngine() extends RequestHandler {
       val isTargetHttp2                                  = finalTarget.protocol == HttpProtocols.HTTP_2_0
       val version                                        = rawRequest.version.toLowerCase
       val isRequestAboveHttp1                            =
-        (!version.startsWith("http/1")) && (version.startsWith("http/2") || version.startsWith("http3"))
+        (!version.startsWith("http/1")) && (version.startsWith("http/2") || version.startsWith("http/3"))
       val isRequestAboveHttp2                            =
-        (!version.startsWith("http/1") && !version.startsWith("http/2")) && version.startsWith("http3")
+        (!version.startsWith("http/1") && !version.startsWith("http/2")) && version.startsWith("http/3")
       val requestHeaders                                 = request.headers
         .filterNot(_._1.toLowerCase == "cookie")
         .+("Host" -> host)
