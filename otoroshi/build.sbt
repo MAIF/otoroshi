@@ -2,7 +2,7 @@ import xerial.sbt.Sonatype._
 
 name := """otoroshi"""
 organization := "fr.maif"
-version := "18.3.0-dev"
+version := "18.2.1"
 scalaVersion := scalaLangVersion
 maintainer := "mathieu.ancelin@serli.com"
 
