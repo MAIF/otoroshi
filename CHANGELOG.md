@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [18.2.1] - 2026-12-07
+
+
+https://github.com/MAIF/otoroshi/milestone/145?closed=1
+https://github.com/MAIF/otoroshi/compare/v18.2.0...v18.2.1
+https://github.com/MAIF/otoroshi/releases/tag/v18.2.1
+
+
+
+
+### Fixed 
+
+- An outbound mTLS call fails when the backend requires a client certificate without naming any certificate authority (#2986 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- TLS regressions of 18.2.0: static tls listeners refuse every handshake, the netty client opens a connection per https request, the ws client tls identities close clients in use (#2992 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- HTTP/3 requests reach the backends unlike HTTP/2 ones: invented chunked body and x-http3 headers (#2993 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- The jq plugins fail the request with an unlogged 500 on an empty body (#2994 fixed by [mathieuancelin](https://github.com/mathieuancelin))       
+      
+
+### Contributors
+
+* @mathieuancelin
+
 ## [18.2.0] - 2026-12-04
 
 
