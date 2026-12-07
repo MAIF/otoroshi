@@ -3634,6 +3634,10 @@ class ProxyEngine() extends RequestHandler {
         )
         FEither(callPlugin(wrapper.plugin.transformResponse(ctx)).transform {
           case Failure(exception)        =>
+            logger.error(
+              s"plugin '${wrapper.instance.plugin}' failed during the response-transformation phase on route '${route.name}' (${route.id}) - ${rawRequest.method} ${rawRequest.path}",
+              exception
+            )
             markPluginItem(item, ctx, debug, Json.obj("kind" -> "failure", "error" -> JsonHelpers.errToJson(exception)))
             report.setSequence(sequence.stopSequence())
             Success(
@@ -3697,6 +3701,10 @@ class ProxyEngine() extends RequestHandler {
               )
               callPlugin(wrapper.plugin.transformResponse(ctx)).andThen {
                 case Failure(exception)                             =>
+                  logger.error(
+                    s"plugin '${wrapper.instance.plugin}' failed during the response-transformation phase on route '${route.name}' (${route.id}) - ${rawRequest.method} ${rawRequest.path}",
+                    exception
+                  )
                   markPluginItem(
                     item,
                     ctx,
