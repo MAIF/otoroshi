@@ -71,7 +71,7 @@ const RouteChooser = ({ state, onChange }) => (
         <button
           type="button"
           className={`btn py-3 wizard-route-chooser  ${
-            state.route.kind === kind ? 'btn-primaryColor' : 'btn-quiet'
+            state.route.kind === kind ? 'btn-primaryColor active' : 'btn-quiet'
           }`}
           onClick={() => onChange(kind)}
           key={kind}
