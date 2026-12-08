@@ -3,7 +3,6 @@ package otoroshi.events.impl
 import java.util.Base64
 import play.api.libs.ws.WSBodyWritables.given
 import java.util.concurrent.ConcurrentHashMap
-import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.util.FastFuture
 import org.apache.pekko.stream.{ActorMaterializer, Materializer}
 import org.apache.pekko.stream.scaladsl.{Sink, Source}
@@ -892,12 +891,11 @@ class ElasticWritesAnalytics(config: ElasticAnalyticsConfig, env: Env) extends A
 
   private val environment: Environment           = env.environment
   private val executionContext: ExecutionContext = env.analyticsExecutionContext
-  private val system: ActorSystem                = env.analyticsActorSystem
 
   private def urlFromPath(path: String): String = ElasticUtils.urlFromPath(path, config)
   private val index: String                     = config.index.getOrElse("otoroshi-events")
   private val `type`: String                    = config.`type`.getOrElse("event")
-  private implicit val mat: org.apache.pekko.stream.Materializer = Materializer(system)
+  private implicit val mat: org.apache.pekko.stream.Materializer = env.analyticsMaterializer
 
   if (config.applyTemplate) {
     init()
@@ -1058,7 +1056,6 @@ object ElasticReadsAnalytics {
 class ElasticReadsAnalytics(config: ElasticAnalyticsConfig, env: Env) extends AnalyticsReadsService {
 
   private val executionContext: ExecutionContext = env.analyticsExecutionContext
-  private val system: ActorSystem                = env.analyticsActorSystem
 
   private def urlFromPath(path: String): String = ElasticUtils.urlFromPath(path, config)
   private val `type`: String                    = config.`type`.getOrElse("type")
@@ -1067,7 +1064,7 @@ class ElasticReadsAnalytics(config: ElasticAnalyticsConfig, env: Env) extends An
     if (config.indexSettings.clientSide) urlFromPath(s"/$index*/_search") else urlFromPath(s"/$index/_search")
   private val countUri                          =
     if (config.indexSettings.clientSide) urlFromPath(s"/$index*/_count") else urlFromPath(s"/$index/_count")
-  private implicit val mat: org.apache.pekko.stream.Materializer = Materializer(system)
+  private implicit val mat: org.apache.pekko.stream.Materializer = env.analyticsMaterializer
 
   lazy val logger = Logger("otoroshi-analytics-reads-elastic")
 
