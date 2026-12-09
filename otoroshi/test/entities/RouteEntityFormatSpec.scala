@@ -25,6 +25,7 @@ class RouteEntityFormatSpec extends EntityFormatSpec {
   private val emptyFrontendJson = Json.obj(
     "domains"    -> Json.arr(),
     "strip_path" -> true,
+    "strip_prefix" -> "",
     "exact"      -> false,
     "headers"    -> Json.obj(),
     "cookies"    -> Json.obj(),
@@ -39,7 +40,8 @@ class RouteEntityFormatSpec extends EntityFormatSpec {
     cookies = Map("session" -> "NotDefined()"),
     methods = Seq("GET", "POST"),
     stripPath = false,
-    exact = true
+    exact = true,
+    stripPrefix = "/v1"
   )
 
   // every field of the plugin index
@@ -168,6 +170,7 @@ class RouteEntityFormatSpec extends EntityFormatSpec {
       frontendFormat.writes(fullFrontend) mustBe Json.obj(
         "domains"    -> Json.arr("api.oto.tools/v1", "*.api.oto.tools"),
         "strip_path" -> false,
+        "strip_prefix" -> "/v1",
         "exact"      -> true,
         "headers"    -> Json.obj("X-Tenant" -> "acme", "X-Version" -> "Regex(v[0-9]+)"),
         "cookies"    -> Json.obj("session" -> "NotDefined()"),
