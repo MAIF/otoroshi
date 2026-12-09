@@ -75,6 +75,32 @@ When `strip_path` is `true` (the default), the matched path prefix is removed be
 
 Combined with the backend `root` path, this gives full control over URL rewriting. If `root` is `/legacy-api` and `strip_path` is `true`, then a request to `/api/users/123` on a route matching `/api` is forwarded to `/legacy-api/users/123`.
 
+In exact mode, the matched path is the whole path of the request: `strip_path` removes all of it, and the backend only receives its `root`.
+
+### Strip prefix
+
+`strip_prefix` removes an explicit path prefix, in place of `strip_path` (which is then ignored). It is what you need when a route matches an exact path, or a path with named params, under a public prefix the backend does not know about. For instance, to expose an API served on `/api/v3` under `petstore.oto.tools/v1`, with one exact route per endpoint:
+
+```json
+{
+  "frontend": {
+    "domains": ["petstore.oto.tools/v1/pet/:petId"],
+    "exact": true,
+    "strip_prefix": "/v1"
+  },
+  "backend": {
+    "root": "/api/v3"
+  }
+}
+```
+
+| Incoming request | Backend receives |
+|------------------|------------------|
+| `/v1/pet/42` | `/api/v3/pet/42` |
+| `/v1/pet/findByStatus?status=available` (on a route matching `/v1/pet/findByStatus`) | `/api/v3/pet/findByStatus?status=available` |
+
+The prefix is removed as text, on a segment boundary (`/v1` does not touch `/v10/pet`), and the query string is kept. A request whose path does not start with the prefix, matched through another domain of the route, is forwarded unchanged. The leading and trailing slashes of the prefix are optional.
+
 ### Named path params and URL rewriting
 
 When using named path parameters (`:id` or `$id<regex>`), captured values are available for URL rewriting on the backend side. For example:
@@ -166,7 +192,8 @@ The frontend defines how the Otoroshi router matches incoming requests to this r
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `domains` | array of string | `[]` | Matched domains and paths. Supports wildcards in domain and path, and named path params (e.g., `api.oto.tools/users/$id<[0-9]+>`) |
-| `strip_path` | boolean | `true` | Strip the matched path from the forwarded request |
+| `strip_path` | boolean | `true` | Strip the matched path from the forwarded request. Ignored when `strip_prefix` is set |
+| `strip_prefix` | string | `""` | A path prefix to strip from the forwarded request, whatever the way the route matched it. Empty: nothing is stripped. See [Strip prefix](#strip-prefix) |
 | `exact` | boolean | `false` | Perform exact path matching. If `false`, matches on `/path*` |
 | `headers` | object | `{}` | Required HTTP headers to match. If empty, any headers match |
 | `query` | object | `{}` | Required query parameters to match. If empty, any query params match |

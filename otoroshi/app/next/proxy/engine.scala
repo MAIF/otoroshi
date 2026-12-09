@@ -2812,7 +2812,21 @@ class ProxyEngine() extends RequestHandler {
   }
 
   def maybeStrippedUri(req: RequestHeader, rawUri: String, route: NgRoute, attrs: TypedMap): String = {
-    if (route.frontend.stripPath) {
+    val stripPrefix = route.frontend.stripPrefixSegments
+    if (stripPrefix.nonEmpty) {
+      // an explicit prefix wins over strip path: it is removed as text, on a segment boundary, whatever the way the
+      // route matched the request (an exact path, named params, wildcards). A request outside of it is left untouched
+      val end = stripPrefix.length
+      if (
+        rawUri.startsWith(stripPrefix) &&
+        (rawUri.length == end || rawUri.charAt(end) == '/' || rawUri.charAt(end) == '?')
+      ) {
+        attrs.put(otoroshi.plugins.Keys.StrippedPathKey -> s"/$stripPrefix")
+        rawUri.substring(end)
+      } else {
+        rawUri
+      }
+    } else if (route.frontend.stripPath) {
       attrs.get(Keys.MatchedRouteKey) match {
         case Some(mroute) =>
           if (mroute.path.nonEmpty) {

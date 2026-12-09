@@ -453,6 +453,15 @@ class SwaggerUIPluginSpec extends PluginsTestSpecBase {
   }
 }
 
+// the prefix a route, or the context path an api, removes from the forwarded path: sbt "testOnly functional.StripPrefixSpec"
+class StripPrefixSpec extends PluginsTestSpecBase {
+  s"strip prefix" should {
+    "remove the prefix of a route, and the context path of an api, from the path forwarded to the backend" in {
+      new StripPrefixTests(this)
+    }
+  }
+}
+
 class PluginsTestSpec extends PluginsTestSpecBase {
 
   s"plugins" should {

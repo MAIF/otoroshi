@@ -659,7 +659,12 @@
       },
       "strip_path": {
         "type": "boolean",
-        "description": "Whether the matched path is removed from the path of the request forwarded to the backend. Defaults to `true`"
+        "description": "Whether the matched path is removed from the path of the request forwarded to the backend. With `exact`, the matched path is the whole path of the request. Ignored when `strip_prefix` is set. Defaults to `true`"
+      },
+      "strip_prefix": {
+        "type": "string",
+        "description": "A path prefix removed from the path of the request forwarded to the backend, in place of `strip_path`: `/v1` forwards `/v1/pets/42?limit=10` as `/pets/42?limit=10`, whatever the way the route matched the request (an exact path, named parameters, wildcards). It is removed as text, on a segment boundary: a request whose path does not start with it is forwarded unchanged. The leading and trailing slashes are optional. In a route of an api, it is relative to the context path of the api, which is removed with it. Defaults to an empty string, which removes nothing",
+        "example": "/v1"
       },
       "exact": {
         "type": "boolean",

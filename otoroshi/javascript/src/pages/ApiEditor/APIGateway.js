@@ -21,6 +21,7 @@ export function APIGateway(props) {
       setState({
         domain: item.domain,
         contextPath: item.contextPath,
+        strip_context_path: item.strip_context_path,
       });
     }
   }, [item]);
@@ -46,6 +47,11 @@ export function APIGateway(props) {
               <code>/users</code> would be accessible at <code>https://api.oto.tools/v1/users</code>
               .
             </p>
+            <p>
+              By default, the backends receive the context path. With{' '}
+              <strong>strip context path</strong>, a call to <code>/v1/users</code> reaches the
+              backend as <code>/users</code>, after the root of the backend.
+            </p>
           </InfoCollapse>
         );
       },
@@ -59,6 +65,14 @@ export function APIGateway(props) {
       type: 'string',
       label: 'Context path',
       placeholder: '/v1, /v2, etc',
+    },
+    strip_context_path: {
+      type: 'box-bool',
+      label: 'Strip context path',
+      props: {
+        description:
+          'Remove the context path from the path of the requests forwarded to the backends. Endpoints that strip their path remove it anyway.',
+      },
     },
     merge: {
       renderer: (props) => {
@@ -119,7 +133,7 @@ export function APIGateway(props) {
             'explanation',
             {
               type: 'group',
-              fields: ['domain', 'contextPath', 'merge'],
+              fields: ['domain', 'contextPath', 'strip_context_path', 'merge'],
               collapsable: false,
             },
           ]}

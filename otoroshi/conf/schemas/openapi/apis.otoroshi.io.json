@@ -46,6 +46,10 @@
         "description": "The path prefix of every route of the api, between the domain and the path of the route. Defaults to an empty string",
         "example": "/v1"
       },
+      "strip_context_path": {
+        "type": "boolean",
+        "description": "Whether the context path is removed from the path of the requests forwarded to the backends: with `/v1`, a call to `/v1/users/42` reaches the backend as `/users/42` after its root. A route that strips the path it matched (`strip_path` without `strip_prefix`) removes the context path with it anyway. Defaults to `false`: the backends get the context path"
+      },
       "metadata": {
         "type": "object",
         "additionalProperties": {
@@ -245,6 +249,7 @@
       "description": "Manage the users of the platform",
       "domain": "api.oto.tools",
       "contextPath": "/v1",
+      "strip_context_path": false,
       "metadata": {
         "team": "platform"
       },
