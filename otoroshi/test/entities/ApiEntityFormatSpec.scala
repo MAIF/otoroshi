@@ -95,6 +95,7 @@ class ApiEntityFormatSpec extends EntityFormatSpec {
     description = "the users api",
     domain = "api.oto.tools",
     contextPath = "/users",
+    stripContextPath = true,
     tags = Seq("users", "v1"),
     metadata = Map("owner" -> "team-users"),
     owner = UserRef("user-1", Json.obj("email" -> "jane@oto.tools")),
@@ -155,6 +156,7 @@ class ApiEntityFormatSpec extends EntityFormatSpec {
         "description"            -> "",
         "domain"                 -> "",
         "contextPath"            -> "",
+        "strip_context_path"     -> false,
         "metadata"               -> Json.obj(),
         "tags"                   -> Json.arr(),
         "visibility"             -> Json.obj("kind" -> "public", "config" -> Json.obj()),
@@ -186,6 +188,7 @@ class ApiEntityFormatSpec extends EntityFormatSpec {
       val json = written(format, full)
       (json \ "_loc").as[JsObject] mustBe customLocationJson
       (json \ "state").as[String] mustBe "published"
+      (json \ "strip_context_path").as[Boolean] mustBe true
       (json \ "blueprint").as[String] mustBe "GraphQL"
       (json \ "enabled").as[Boolean] mustBe false
       (json \ "visibility").as[JsObject] mustBe Json.obj("kind" -> "semi_public", "config" -> Json.obj("teams" -> Json.arr("t1")))
@@ -644,6 +647,7 @@ class ApiEntityFormatSpec extends EntityFormatSpec {
       val changed = full.copy(
         domain = "other.oto.tools",
         contextPath = "/other",
+        stripContextPath = false,
         routes = Seq.empty,
         backends = Seq.empty,
         flows = Seq.empty,
@@ -653,6 +657,7 @@ class ApiEntityFormatSpec extends EntityFormatSpec {
       Api.diffProtectedFields(full, changed) mustBe Seq(
         "domain",
         "contextPath",
+        "strip_context_path",
         "routes",
         "backends",
         "flows",

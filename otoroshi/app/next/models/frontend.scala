@@ -19,17 +19,23 @@ case class NgFrontend(
     cookies: Map[String, String],
     methods: Seq[String],
     stripPath: Boolean,
-    exact: Boolean
+    exact: Boolean,
+    stripPrefix: String = ""
 ) {
   def json: JsValue = Json.obj(
     "domains"    -> JsArray(domains.map(_.json)),
     "strip_path" -> stripPath,
+    "strip_prefix" -> stripPrefix,
     "exact"      -> exact,
     "headers"    -> headers,
     "cookies"    -> cookies,
     "query"      -> query,
     "methods"    -> methods
   )
+
+  // the prefix removed from the path of the request forwarded to the backend, without its leading and trailing
+  // slashes, as the engine compares it with the relative uri deprived of its leading slash. Empty: nothing to remove
+  lazy val stripPrefixSegments: String = stripPrefix.trim.split("/").filter(_.nonEmpty).mkString("/")
 
   def tunnelUrl: String = domains.head.raw
 }
@@ -55,6 +61,7 @@ object NgFrontend {
             .orElse(obj.select("domains").asOpt[Seq[String]].map(_.map(NgDomainAndPath.apply)))
             .getOrElse(Seq.empty).toSeq,
           stripPath = obj.select("strip_path").asOpt[Boolean].getOrElse(true),
+          stripPrefix = obj.select("strip_prefix").asOpt[String].getOrElse(""),
           exact = obj.select("exact").asOpt[Boolean].getOrElse(false),
           headers = obj.select("headers").asOpt[Map[String, String]].getOrElse(Map.empty),
           cookies = obj.select("cookies").asOpt[Map[String, String]].getOrElse(Map.empty),

@@ -18,6 +18,7 @@ class RouteCompositionEntityFormatSpec extends EntityFormatSpec {
   private val emptyFrontendJson = Json.obj(
     "domains"    -> Json.arr(),
     "strip_path" -> true,
+    "strip_prefix" -> "",
     "exact"      -> false,
     "headers"    -> Json.obj(),
     "cookies"    -> Json.obj(),

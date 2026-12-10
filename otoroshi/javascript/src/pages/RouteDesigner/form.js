@@ -295,6 +295,10 @@ export const schemas = {
         type: 'bool',
         props: { label: 'Strip path' },
       },
+      strip_prefix: {
+        type: 'string',
+        props: { label: 'Strip prefix', placeholder: '/v1' },
+      },
       exact: {
         type: 'bool',
         props: { label: 'Exact match' },
@@ -318,7 +322,7 @@ export const schemas = {
         props: { label: 'Expected query params' },
       },
     },
-    flow: ['domains', 'strip_path', 'exact', 'methods', 'headers', 'query'],
+    flow: ['domains', 'strip_path', 'strip_prefix', 'exact', 'methods', 'headers', 'query'],
   },
   backend: {
     schema: {

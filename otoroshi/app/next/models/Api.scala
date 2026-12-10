@@ -2531,6 +2531,7 @@ case class Api(
                 description: String,
                 domain: String,
                 contextPath: String,
+                stripContextPath: Boolean = false,
                 tags: Seq[String] = Seq.empty,
                 metadata: Map[String, String] = Map.empty,
                 owner: UserRef = UserRef.empty,
@@ -2948,11 +2949,7 @@ case class Api(
             debugFlow = debugFlow,
             exportReporting = exportReporting,
             groups = Seq("virtual_group_for_" + id) ++ groups,
-            frontend = apiRoute.frontend.copy(
-              domains = apiRoute.frontend.domains
-                .map(domain => s"${api.domain}${api.contextPath}${domain.path}")
-                .map(NgDomainAndPath.apply)
-            ),
+            frontend = api.ngFrontendOf(apiRoute),
             backend = backend,
             backendRef = None,
             plugins = api.flows
@@ -2962,6 +2959,21 @@ case class Api(
           )
         )
     }
+  }
+
+  // the frontend of the engine route built from a route of the api. Its paths and its prefix to strip are relative to
+  // the context path of the api. Stripping the context path keeps it from the backend, unless the route strips the
+  // path it matched, the context path included, already
+  def ngFrontendOf(apiRoute: ApiRoute): NgFrontend = {
+    val frontend    = apiRoute.frontend
+    val stripPrefix =
+      if (frontend.stripPrefixSegments.nonEmpty) s"$contextPath/${frontend.stripPrefixSegments}"
+      else if (stripContextPath && !frontend.stripPath) contextPath
+      else ""
+    frontend.copy(
+      domains = frontend.domains.map(path => NgDomainAndPath(s"$domain$contextPath${path.path}")),
+      stripPrefix = stripPrefix
+    )
   }
 
   def apiRouteToNgRoute(routeId: String)(using env: Env): Future[Option[NgRoute]] = {
@@ -3093,6 +3105,7 @@ object Api {
     val diffs = scala.collection.mutable.ListBuffer.empty[String]
     if (oldApi.domain != newApi.domain) diffs += "domain"
     if (oldApi.contextPath != newApi.contextPath) diffs += "contextPath"
+    if (oldApi.stripContextPath != newApi.stripContextPath) diffs += "strip_context_path"
     if (oldApi.routes != newApi.routes) diffs += "routes"
     if (oldApi.backends != newApi.backends) diffs += "backends"
     if (oldApi.flows != newApi.flows) diffs += "flows"
@@ -3447,6 +3460,7 @@ object Api {
       "description"            -> o.description,
       "domain"                 -> o.domain,
       "contextPath"            -> o.contextPath,
+      "strip_context_path"     -> o.stripContextPath,
       "metadata"               -> o.metadata,
       "tags"                   -> JsArray(o.tags.map(JsString.apply)),
       "visibility"             -> o.visibility.json,
@@ -3483,6 +3497,7 @@ object Api {
         description = (json \ "description").asString,
         domain = (json \ "domain").asOpt[String].getOrElse(""),
         contextPath = (json \ "contextPath").asOpt[String].getOrElse(""),
+        stripContextPath = (json \ "strip_context_path").asOpt[Boolean].getOrElse(false),
         metadata = (json \ "metadata").asOpt[Map[String, String]].getOrElse(Map.empty),
         tags = (json \ "tags").asOpt[Seq[String]].getOrElse(Seq.empty[String]).toSeq,
         visibility = (json \ "visibility")

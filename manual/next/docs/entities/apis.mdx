@@ -38,7 +38,7 @@ you design, secure, publish, version, and document your APIs in one place.
 
 When Otoroshi starts or when an API is updated, each API is converted into a set of standard [NgRoute](./routes.md) objects that the proxy engine uses for request matching and forwarding. This conversion happens transparently:
 
-1. Each API route's frontend paths are prefixed with the API's `domain` and `context_path` (e.g., a route with path `/users` on an API with domain `api.example.com` and context path `/v1` becomes `api.example.com/v1/users`)
+1. Each API route's frontend paths are prefixed with the API's `domain` and `context_path` (e.g., a route with path `/users` on an API with domain `api.example.com` and context path `/v1` becomes `api.example.com/v1/users`). By default the backends receive the context path: see [Stripping the context path](#stripping-the-context-path)
 2. Backend references are resolved — either from the API's local backends or from global [stored backends](./backends.md)
 3. The plugin flow referenced by each route is attached as the route's plugin chain
 4. Published [consumer plans](#plans) inject the appropriate security plugins (API key validation, JWT verification, mTLS checks, etc.) into each route automatically. Whatever the plan kind, the caller is turned into an [API key consumer](../topics/api-consumers.md) whose quotas and restrictions are enforced at the end of the access validation phase
@@ -98,6 +98,7 @@ An API is the top-level entity that groups together routes, backends, flows, doc
 | `description` | string | Description of the API |
 | `domain` | string | The domain on which the API is exposed (e.g., `api.mydomain.com`) |
 | `context_path` | string | The base path prefix for all routes in this API (e.g., `/api/v1`) |
+| `strip_context_path` | boolean | Remove the context path from the path forwarded to the backends (default: `false`). See [Stripping the context path](#stripping-the-context-path) |
 | `version` | string | Current version of the API (e.g., `1.0.0`) |
 | `versions` | array of string | List of all versions of this API |
 | `enabled` | boolean | Whether the API is active and serving traffic |
@@ -117,6 +118,18 @@ An API is the top-level entity that groups together routes, backends, flows, doc
 | `deployments` | array of [ApiDeployment](#deployments) | Deployment history |
 | `clients` | array of [ApiClient](#api-clients) | Registered API clients |
 | `testing` | [ApiTesting](#testing) | Testing/draft mode configuration |
+
+## Stripping the context path
+
+The context path is the public prefix of the API, and it is forwarded to the backends by default. When the backends do not know about it, typically when the API is imported from an OpenAPI document with one exact route per path, enable `strip_context_path`:
+
+| Context path | Route path | Backend root | Incoming request | `strip_context_path: false` | `strip_context_path: true` |
+|--------------|------------|--------------|------------------|-----------------------------|----------------------------|
+| `/v1` | `/pet/:petId` (exact) | `/api/v3` | `/v1/pet/42` | `/api/v3/v1/pet/42` | `/api/v3/pet/42` |
+
+It sets the [strip prefix](./routes.md#strip-prefix) of the routes built from the API to the context path. A route that strips the path it matched (`strip_path` without `strip_prefix`) removes the context path with it anyway. The `strip_prefix` of a route of an API is relative to the context path, which it removes too: `/pet` on an API with the context path `/v1` removes `/v1/pet`.
+
+`strip_context_path` is locked in production like the context path: change it in a draft, then deploy.
 
 ## API lifecycle
 
@@ -913,7 +926,7 @@ full history is the stream of `ApiDeploymentEvent` sent to the [data exporters](
 A tool that holds the desired state of its APIs (a GitOps pipeline, a deployment job of a CI, any declarative tool) writes them as code: it marks each API it manages with its own id in `metadata.created_by`, `external=<tool id>`, and every write of such an API through the admin API is a deploy, without any draft. A [remote catalog](../topics/remote-catalogs.md#apis) does the same with `remote_catalog=<catalog id>`.
 
 - The API takes the `state` of the body: it can be created directly in `published`, and its routes are served once the proxy state is synced.
-- The fields locked in production (`domain`, `contextPath`, `routes`, `backends`, `flows`, `documentation`, `testing`) take the content of the body in one write.
+- The fields locked in production (`domain`, `contextPath`, `strip_context_path`, `routes`, `backends`, `flows`, `documentation`, `testing`) take the content of the body in one write.
 - The state transitions are the ones of a deploy: a `published` API cannot go back to `staging`, and a `removed` API has to be reopened in `staging` first.
 - The deployment history and the secret of the testing header stay the ones of the live API, whatever the body holds.
 - A write that changes what is live (one of the locked fields, the `plans`, or the `metadata.deployment_ref` of the body) adds a [deployment](#deployments) owned by the value of `created_by`, and sends its `ApiDeploymentEvent`. The same body written again adds none.
