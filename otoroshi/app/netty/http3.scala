@@ -233,7 +233,8 @@ class Http1RequestHandler(
                   io.netty.handler.codec.http.cookie.ServerCookieEncoder.LAX.encode(cookie)
                 )
             )
-            result.body.contentLength.foreach(l => response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, l.toInt))
+            // a long: bodies of 2 GiB and more would get a negative length as an int
+            result.body.contentLength.foreach(l => response.headers().set(HttpHeaderNames.CONTENT_LENGTH, l.toString))
             result.body.contentType.foreach(l => response.headers().set(HttpHeaderNames.CONTENT_TYPE, l))
             if (keepAlive) {
               if (!req.protocolVersion().isKeepAliveDefault) {

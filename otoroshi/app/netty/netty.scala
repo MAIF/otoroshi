@@ -111,7 +111,8 @@ class ReactorNettyServer(config: ReactorNettyServerConfig, env: Env) {
     // the headers of a result can hold its content type and length too: the ones of its body replace them, like pekko
     // does, a repeated content-length being refused by http2 clients
     bresponse.contentType.foreach(ct => headers.set("Content-Type", ct))
-    bresponse.contentLength.foreach(cl => headers.setInt("Content-Length", cl.toInt))
+    // a long: bodies of 2 GiB and more would get a negative length as an int
+    bresponse.contentLength.foreach(cl => headers.set("Content-Length", cl.toString))
     res
       .status(result.header.status)
       .headers(headers)
