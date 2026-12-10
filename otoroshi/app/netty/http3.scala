@@ -1,11 +1,12 @@
 package otoroshi.netty
 
-import org.apache.pekko.stream.scaladsl.Sink
+import org.apache.pekko.Done
+import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import org.apache.pekko.util.ByteString
 import com.github.blemale.scaffeine.Scaffeine
 import io.netty.buffer.{ByteBuf, Unpooled}
 import io.netty.channel.nio.NioEventLoopGroup
-import io.netty.channel.{ChannelFutureListener, ChannelHandlerContext, ChannelInboundHandlerAdapter}
+import io.netty.channel.{ChannelFuture, ChannelFutureListener, ChannelHandlerContext, ChannelInboundHandlerAdapter}
 import io.netty.handler.codec.http.*
 import io.netty.handler.ssl.util.SelfSignedCertificate
 import io.netty.handler.codec.quic.{BoringSSLContextOption, QuicConnectionPathStats, QuicSslContext, QuicSslContextBuilder}
@@ -23,7 +24,7 @@ import play.api.mvc.{EssentialAction, FlashCookieBaker, SessionCookieBaker}
 import reactor.core.publisher.{Flux, Sinks}
 
 import java.util.concurrent.atomic.AtomicReference
-import scala.concurrent.Await
+import scala.concurrent.{Await, Future, Promise}
 import scala.concurrent.duration.{DurationInt, DurationLong}
 import scala.jdk.CollectionConverters.*
 import scala.util.{Failure, Try}
@@ -78,6 +79,31 @@ class Http1RequestHandler(
     response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, body.readableBytes())
     ctx.writeAndFlush(response)
     ReferenceCountUtil.release(msg)
+  }
+
+  /**
+   * writes the chunks of a response body as they come, and pulls the next chunk only once the previous one is written
+   * to the stream, so the body goes at the pace the client reads it instead of piling up in memory. Each write is
+   * flushed: netty only queues a write without flush made outside the event loop (`lazyExecute`), and runs it whenever
+   * the event loop wakes up for something else, at worst with the last chunk. A chunk that cannot be written (the
+   * client is gone) fails the body with a `ResponseBodyWriteException`, which stops reading the backend
+   */
+  private def writeBody(ctx: ChannelHandlerContext, body: Source[ByteString, ?]): Future[Done] = {
+    body
+      .filter(_.nonEmpty)
+      .mapAsync(1) { chunk =>
+        val written = Promise[Done]()
+        ctx
+          .writeAndFlush(new DefaultHttpContent(Unpooled.wrappedBuffer(chunk.toArray)))
+          .addListener(new ChannelFutureListener {
+            override def operationComplete(future: ChannelFuture): Unit = {
+              if (future.isSuccess) written.trySuccess(Done)
+              else written.tryFailure(new Http1RequestHandler.ResponseBodyWriteException(future.cause()))
+            }
+          })
+        written.future
+      }
+      .runWith(Sink.ignore)
   }
 
   private def appendToBody(chunk: ByteString): Unit = {
@@ -344,12 +370,8 @@ class Http1RequestHandler(
                 ().vfuture
               case e @ HttpEntity.Chunked(_, _) if hasTrailer    => {
                 response.headers().set(HttpHeaderNames.TRANSFER_ENCODING, HttpHeaderValues.CHUNKED)
-                ctx.write(response)
-                e.dataStream
-                  .runWith(Sink.foreach { chunk =>
-                    // val payload = ByteString(s"${Integer.toHexString(chunk.size)}\r\n") ++ chunk ++ ByteString("\r\n")
-                    ctx.write(new DefaultHttpContent(Unpooled.copiedBuffer(chunk.toArray)), ctx.newProgressivePromise())
-                  })
+                ctx.writeAndFlush(response)
+                writeBody(ctx, e.dataStream)
                   .map { _ =>
                     trailerHeadersIdOpt.foreach { trailersId =>
                       otoroshi.netty.NettyRequestAwaitingTrailers.get(trailersId).foreach {
@@ -400,12 +422,8 @@ class Http1RequestHandler(
               }
               case e @ HttpEntity.Chunked(_, _)                  => {
                 response.headers().set(HttpHeaderNames.TRANSFER_ENCODING, HttpHeaderValues.CHUNKED)
-                ctx.write(response)
-                e.dataStream
-                  .runWith(Sink.foreach { chunk =>
-                    // val payload = ByteString(s"${Integer.toHexString(chunk.size)}\r\n") ++ chunk ++ ByteString("\r\n")
-                    ctx.write(new DefaultHttpContent(Unpooled.copiedBuffer(chunk.toArray)), ctx.newProgressivePromise())
-                  })
+                ctx.writeAndFlush(response)
+                writeBody(ctx, e.dataStream)
                   .andThen { case _ =>
                     ctx
                       .writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT)
@@ -416,11 +434,8 @@ class Http1RequestHandler(
                   .map(_ => ())
               }
               case HttpEntity.Streamed(data, _, _) if hasTrailer => {
-                ctx.write(response)
-                data
-                  .runWith(Sink.foreach { chunk =>
-                    ctx.write(new DefaultHttpContent(Unpooled.copiedBuffer(chunk.toArray)), ctx.newProgressivePromise())
-                  })
+                ctx.writeAndFlush(response)
+                writeBody(ctx, data)
                   .map { _ =>
                     trailerHeadersIdOpt.foreach { trailersId =>
                       otoroshi.netty.NettyRequestAwaitingTrailers.get(trailersId).foreach {
@@ -470,11 +485,8 @@ class Http1RequestHandler(
                   .map(_ => ())
               }
               case HttpEntity.Streamed(data, _, _)               => {
-                ctx.write(response)
-                data
-                  .runWith(Sink.foreach { chunk =>
-                    ctx.write(new DefaultHttpContent(Unpooled.copiedBuffer(chunk.toArray)), ctx.newProgressivePromise())
-                  })
+                ctx.writeAndFlush(response)
+                writeBody(ctx, data)
                   .andThen { case e =>
                     ctx
                       .writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT)
@@ -487,7 +499,13 @@ class Http1RequestHandler(
             }
           }
           .andThen {
-            case Failure(exception) => {
+            // the client is gone while the body was being written: the response is already started, there is nothing
+            // to answer, only the stream to close
+            case Failure(exception: Http1RequestHandler.ResponseBodyWriteException) => {
+              if (logger.isDebugEnabled) logger.debug("unable to write the http3 response body", exception)
+              ctx.close()
+            }
+            case Failure(exception)                                             => {
               logger.error("error while handling http3 request", exception)
               directResponse(ctx, msg, HttpResponseStatus.INTERNAL_SERVER_ERROR, ERROR.retainedDuplicate())
             }
@@ -586,6 +604,10 @@ class Http1RequestHandler(
 
 object Http1RequestHandler {
   val HTTP_3_0: HttpVersion = HttpVersion.valueOf("HTTP/3.0")
+
+  /** a chunk of a response body could not be written to the stream: the client is gone, or the stream is closed */
+  final class ResponseBodyWriteException(cause: Throwable)
+      extends RuntimeException("unable to write a chunk of the response body", cause)
 }
 
 object QuicNamedGroups {
