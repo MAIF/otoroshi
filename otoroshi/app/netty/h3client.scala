@@ -8,19 +8,18 @@ import org.apache.pekko.util.ByteString
 import java.nio.charset.StandardCharsets
 import io.netty
 import io.netty.bootstrap.Bootstrap
-import io.netty.buffer.{ByteBufAllocator, Unpooled}
+import io.netty.buffer.{ByteBufAllocator, ByteBufUtil, Unpooled}
 import io.netty.channel.nio.NioEventLoopGroup
 import io.netty.channel.socket.nio.NioDatagramChannel
-import io.netty.channel.{Channel, ChannelHandler, ChannelHandlerContext}
+import io.netty.channel.{Channel, ChannelFuture, ChannelFutureListener, ChannelHandler, ChannelHandlerContext}
 import io.netty.handler.codec.http.cookie.ClientCookieDecoder
 import io.netty.handler.ssl.ApplicationProtocolNegotiator
 import io.netty.handler.ssl.util.InsecureTrustManagerFactory
 import io.netty.handler.codec.http3.*
 import io.netty.handler.codec.quic.*
 import io.netty.util.concurrent.GenericFutureListener
-import io.netty.util.{CharsetUtil, ReferenceCountUtil}
+import io.netty.util.ReferenceCountUtil
 import otoroshi.utils.Base64Codec
-import otoroshi.api.OtoroshiEnvHolder
 import otoroshi.env.Env
 import otoroshi.models.{ClientConfig, Target}
 import otoroshi.ssl.DynamicSSLEngineProvider
@@ -36,6 +35,7 @@ import reactor.core.publisher.{Flux, Sinks}
 import java.io.File
 import java.net.{InetAddress, InetSocketAddress, URI}
 import java.util
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.{Executors, TimeUnit}
 import javax.net.ssl.SSLSessionContext
 import scala.collection.concurrent.TrieMap
@@ -231,10 +231,40 @@ class NettyHttp3Client(val env: Env) {
         var headers: Map[String, Seq[String]] = Map.empty
         var status: Int                       = 0
         var headersReceived: Boolean          = false
+        var inputClosed: Boolean              = false
         val trailerPromise                    = Promise.apply[Map[String, Seq[String]]]()
 
+        // the body is read at the pace of its consumer: the stream does not read on its own (no auto read), it reads
+        // the headers, then the body only while the consumer asks for more chunks than it got. What is not read yet is
+        // held back on the backend side by the flow control of quic, instead of piling up in memory
+        @volatile var context: ChannelHandlerContext = null
+        val requested: AtomicLong                    = new AtomicLong(0L)
+        var emitted: Long                            = 0L
+
         val hotSource = Sinks.many().unicast().onBackpressureBuffer[ByteString]()
-        val hotFlux   = hotSource.asFlux()
+        val hotFlux   = hotSource
+          .asFlux()
+          .doOnRequest { (n: Long) =>
+            requested.getAndUpdate(r => if (Long.MaxValue - r < n) Long.MaxValue else r + n)
+            val ctx = context
+            if (ctx != null) ctx.executor().execute(() => readIfWanted(ctx))
+          }
+          .doOnCancel { () =>
+            // the consumer does not want the rest of the body: closing the stream stops the backend
+            val ctx = context
+            if (ctx != null) ctx.close()
+          }
+
+        // on the event loop only
+        def readIfWanted(ctx: ChannelHandlerContext): Unit = {
+          if (!inputClosed && (!headersReceived || requested.get() > emitted)) ctx.read()
+        }
+
+        override def handlerAdded(ctx: ChannelHandlerContext): Unit = {
+          context = ctx
+          ctx.channel().config().setAutoRead(false)
+          if (ctx.channel().isRegistered && ctx.channel().isActive) ctx.read()
+        }
 
         override def channelRead(ctx: ChannelHandlerContext, frame: Http3UnknownFrame): Unit = {
           if (logger.isDebugEnabled) logger.debug("unknown frame")
@@ -242,12 +272,18 @@ class NettyHttp3Client(val env: Env) {
 
         override def channelActive(ctx: ChannelHandlerContext): Unit = {
           if (logger.isDebugEnabled) logger.debug("channel active")
+          ctx.read()
         }
 
         override def channelInactive(ctx: ChannelHandlerContext): Unit = {
           if (logger.isDebugEnabled) logger.debug("channel inactive")
-          //ctx.close()
-          //hotSource.tryEmitComplete()
+          // the stream is gone before the end of the response (reset, idle timeout, connection lost): whoever waits for
+          // the response or for the rest of its body gets an error instead of waiting forever
+          if (!inputClosed) {
+            val error = new java.io.IOException("the http3 stream was closed before the end of the response")
+            promise.tryFailure(error)
+            hotSource.tryEmitError(error)
+          }
         }
 
         override def handleHttp3Exception(ctx: ChannelHandlerContext, exception: Http3Exception): Unit = {
@@ -264,8 +300,7 @@ class NettyHttp3Client(val env: Env) {
 
         override def channelReadComplete(ctx: ChannelHandlerContext): Unit = {
           if (logger.isDebugEnabled) logger.debug("channelReadComplete")
-          //ctx.close()
-          //hotSource.tryEmitComplete()
+          readIfWanted(ctx)
         }
 
         override def channelRead(ctx: ChannelHandlerContext, frame: Http3HeadersFrame): Unit = {
@@ -295,18 +330,22 @@ class NettyHttp3Client(val env: Env) {
         }
 
         override def channelRead(ctx: ChannelHandlerContext, frame: Http3DataFrame): Unit = {
-          val content = frame.content().toString(CharsetUtil.US_ASCII)
-          val chunk   = ByteString(content)
+          // the bytes as they are: a body is not text, decoding it would rewrite every byte above 0x7f
+          val chunk = ByteString.fromArrayUnsafe(ByteBufUtil.getBytes(frame.content()))
           if (logger.isDebugEnabled) logger.debug(s"got data frame in !!!")
-          hotSource.tryEmitNext(chunk)
           ReferenceCountUtil.release(frame)
+          if (chunk.nonEmpty) {
+            emitted = emitted + 1
+            hotSource.tryEmitNext(chunk)
+          }
         }
 
         override def channelInputClosed(ctx: ChannelHandlerContext): Unit = {
           if (logger.isDebugEnabled) logger.debug("channelInputClosed")
-          // TODO: check if right
-          ctx.close()
+          inputClosed = true
+          // the body is complete before the stream is closed, as closing it fails a body that is not
           hotSource.tryEmitComplete()
+          ctx.close()
         }
       }
     )
@@ -629,8 +668,14 @@ case class NettyHttp3ClientWsRequest(
   }
   //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
   override def execute(): Future[WSResponse] = {
-    val env = OtoroshiEnvHolder.get()
-    stream().map(_.asInstanceOf[NettyHttp3ClientWsResponse].toStrict())(using env.otoroshiExecutionContext)
+    implicit val ec: scala.concurrent.ExecutionContext = client.env.otoroshiExecutionContext
+    // the body is read without blocking a thread: stream() gives the response as soon as its headers are there
+    stream().flatMap { response =>
+      val resp = response.asInstanceOf[NettyHttp3ClientWsResponse]
+      resp.bodyAsSource
+        .runFold(ByteString.empty)(_ ++ _)(using client.env.otoroshiMaterializer)
+        .map(bytes => NettyHttp3ClientStrictWsResponse(resp, bytes))
+    }
   }
   override def stream(): Future[WSResponse] = {
     implicit val ec: scala.concurrent.ExecutionContext = client.env.otoroshiExecutionContext
@@ -663,6 +708,13 @@ case class NettyHttp3ClientWsRequest(
       quicChannel   <- client.getQuicChannel(channel, uri.getHost, thePort, targetOpt)
       streamChannel <- client.http3Channel(quicChannel, promise)
     } yield {
+      // the quic connection only carries this request: it is closed with its stream. The response is given as soon as
+      // its headers are there, so this must not wait for the close (it used to block a thread until the end of the body)
+      streamChannel
+        .closeFuture()
+        .addListener(new ChannelFutureListener {
+          override def operationComplete(future: ChannelFuture): Unit = quicChannel.close()
+        })
       if (client.logger.isDebugEnabled) client.logger.debug("building header frame !")
       val hasBody = body match {
         case EmptyBody => false
@@ -692,35 +744,48 @@ case class NettyHttp3ClientWsRequest(
         realContentType.foreach(ct => frame.headers().add("content-type", ct.value))
         realContentLength.foreach(cl => frame.headers().add("content-length", cl.toString))
         if (client.logger.isDebugEnabled) client.logger.debug(s"sending header frame: ${frame}")
-        streamChannel.write(frame)
+        streamChannel.writeAndFlush(frame)
         if (client.logger.isDebugEnabled) client.logger.debug("sending body chunks")
-        val bodySource: Flux[ByteString] = body match {
-          case EmptyBody          => Flux.empty[ByteString]
-          case InMemoryBody(bs)   => Flux.just(Seq(bs)*)
-          case SourceBody(source) => Flux.from(source.runWith(Sink.asPublisher(false))(using client.env.otoroshiMaterializer))
+        val bodySource: Source[ByteString, ?] = body match {
+          case EmptyBody          => Source.empty[ByteString]
+          case InMemoryBody(bs)   => Source.single(bs)
+          case SourceBody(source) => source
         }
+        // each chunk is flushed, as netty only queues a write without flush made outside the event loop (it runs it
+        // whenever the event loop wakes up for something else, at worst at the end of the body). The next chunk is only
+        // pulled once the previous one is written to the stream, so the body goes at the pace the backend reads it
         bodySource
-          .doOnNext(chunk => {
-            streamChannel.write(new DefaultHttp3DataFrame(Unpooled.copiedBuffer(chunk.toArray)))
-          })
-          .doOnComplete(() => {
-            if (client.logger.isDebugEnabled) client.logger.debug("body send complete !")
-            streamChannel.shutdownOutput()
-          })
-          .subscribe()
+          .filter(_.nonEmpty)
+          .mapAsync(1) { chunk =>
+            val written = Promise[Unit]()
+            streamChannel
+              .writeAndFlush(new DefaultHttp3DataFrame(Unpooled.wrappedBuffer(chunk.toArray)))
+              .addListener(new ChannelFutureListener {
+                override def operationComplete(future: ChannelFuture): Unit = {
+                  if (future.isSuccess) written.trySuccess(())
+                  else written.tryFailure(future.cause())
+                }
+              })
+            written.future
+          }
+          .runWith(Sink.ignore)(using client.env.otoroshiMaterializer)
+          .andThen {
+            case Success(_) =>
+              if (client.logger.isDebugEnabled) client.logger.debug("body send complete !")
+              streamChannel.shutdownOutput()
+            case Failure(e) =>
+              // the body failed or the stream is gone: the stream is closed, and the response fails if not there yet
+              if (client.logger.isDebugEnabled) client.logger.debug("unable to send the http3 request body", e)
+              streamChannel.close()
+          }
       } else {
         if (client.logger.isDebugEnabled) client.logger.debug(s"sending header frame: ${frame}")
         streamChannel
           .writeAndFlush(frame)
           .addListener(QuicStreamChannel.SHUTDOWN_OUTPUT)
       }
-      promise.future.andThen {
-        case e => {
-          streamChannel.closeFuture().sync()
-          quicChannel.close().sync()
-        }
-      }
-    }).flatMap(a => a.map(f => NettyHttp3ClientWsResponse(f, _uri, client.env)))
+      promise.future
+    }).flatten.map(f => NettyHttp3ClientWsResponse(f, _uri, client.env))
   }
 }
 
