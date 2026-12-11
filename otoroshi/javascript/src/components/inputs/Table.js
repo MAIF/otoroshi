@@ -24,6 +24,38 @@ function urlTo(url) {
   window.history.replaceState({}, '', url);
 }
 
+// the messages of a json that could not be read: { "obj": [{ "msg": [...] }], "obj.name": [...] }
+function jsonErrorMessages(json) {
+  const messages = Object.entries(json)
+    .filter(([path]) => path === 'obj' || path.startsWith('obj.') || path.startsWith('obj['))
+    .flatMap(([path, errors]) =>
+      (Array.isArray(errors) ? errors : [])
+        .flatMap((error) => (error && error.msg) || [])
+        .map((msg) => `${path}: ${msg}`)
+    );
+  return messages.length > 0 ? messages.join(', ') : null;
+}
+
+// the update functions of the pages resolve with the json body of the response, also when it is an error:
+// an { error, error_description } object, or the errors of a json that could not be read
+function updateErrorMessage(res) {
+  if (!res || typeof res !== 'object' || Array.isArray(res)) return null;
+  if (res.error) {
+    const description = res.error_description;
+    if (!description) return String(res.error);
+    if (typeof description === 'string') return description;
+    return jsonErrorMessages(description) || JSON.stringify(description);
+  }
+  return jsonErrorMessages(res);
+}
+
+const UPDATE_STATUS_ICONS = {
+  waiting: 'fa-edit',
+  updating: 'fa-spinner fa-spin',
+  success: 'fa-check',
+  failed: 'fa-times',
+};
+
 function LoadingComponent(props) {
   return (
     <div
@@ -286,6 +318,7 @@ class TableComponent extends Component {
     rowsPerPage: this.props.pageSize || 15,
     page: 0,
     exportDropdownOpen: false,
+    updateStatus: 'waiting',
   };
 
   tableRef = React.createRef();
@@ -313,6 +346,7 @@ class TableComponent extends Component {
   componentWillUnmount() {
     window.removeEventListener('resize', this.sizeListener);
     this.unmountShortcuts();
+    clearTimeout(this.updateStatusTimeout);
   }
 
   componentDidCatch(err, info) {
@@ -640,6 +674,44 @@ class TableComponent extends Component {
       e.preventDefault();
     }
     return this.props.updateItem(this.state.currentItem);
+  };
+
+  // the update button shows the progress then the outcome of the update, and the error message in a toast
+  updateItemAndStayWithFeedback = (e) => {
+    if (e && e.preventDefault) {
+      e.preventDefault();
+    }
+    if (this.state.updateStatus === 'updating') {
+      return;
+    }
+    clearTimeout(this.updateStatusTimeout);
+    this.setState({ updateStatus: 'updating' });
+    Promise.resolve()
+      .then(() => this.updateItemAndStay())
+      .then((res) => {
+        const error = updateErrorMessage(res);
+        if (res === undefined) {
+          // the page did not send the update, and said why (see WasmPluginsPage)
+          this.setState({ updateStatus: 'waiting' });
+        } else if (error) {
+          if (window.toast) {
+            window.toast(`Could not update the ${this.props.itemName}`, error, 'error');
+          }
+          this.showUpdateStatus('failed');
+        } else {
+          this.showUpdateStatus('success');
+        }
+      })
+      .catch((err) => {
+        // the fetch of the backoffice already shows the authorization errors and the server errors in a toast
+        console.log('Could not update', err);
+        this.showUpdateStatus('failed');
+      });
+  };
+
+  showUpdateStatus = (updateStatus) => {
+    this.setState({ updateStatus });
+    this.updateStatusTimeout = setTimeout(() => this.setState({ updateStatus: 'waiting' }), 1500);
   };
 
   exportJson = (e) => {
@@ -1300,13 +1372,19 @@ class TableComponent extends Component {
                 </button>
               )} */}
               {this.props.stayAfterSave && !this.props.newForm && (
-                <button type="button" className="btn btn-success" onClick={this.updateItemAndStay}>
-                  <i className="fas fa-edit" /> Update {this.props.itemName}
+                <button
+                  type="button"
+                  className={`btn ${this.state.updateStatus === 'failed' ? 'btn-danger' : 'btn-success'}`}
+                  disabled={this.state.updateStatus === 'updating'}
+                  onClick={this.updateItemAndStayWithFeedback}
+                >
+                  <i className={`fas ${UPDATE_STATUS_ICONS[this.state.updateStatus]}`} /> Update{' '}
+                  {this.props.itemName}
                 </button>
               )}
               {!this.props.stayAfterSave && !this.props.newForm && (
                 <button type="button" className="btn btn-success" onClick={this.updateItem}>
-                  <i className="fas fa-edit" /> Update {this.props.itemName} 2
+                  <i className="fas fa-edit" /> Update {this.props.itemName}
                 </button>
               )}
 
