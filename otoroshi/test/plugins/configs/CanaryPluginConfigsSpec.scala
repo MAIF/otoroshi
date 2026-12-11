@@ -212,6 +212,34 @@ class CanaryPluginConfigsSpec extends PluginConfigFormatSpec {
       readOk(format, Json.obj("targets" -> Json.arr(target))).targets.head.predicate mustBe AlwaysMatch
     }
 
+    // what the backoffice writes for a new canary target: the template of the targets of the route backend
+    "read a target created by the backoffice" in {
+      val target = Json.obj(
+        "hostname"   -> "request.otoroshi.io",
+        "protocol"   -> "HTTP/1.1",
+        "port"       -> 443,
+        "weight"     -> 1,
+        "tls"        -> true,
+        "tls_config" -> Json.obj(
+          "enabled"       -> JsNull,
+          "loose"         -> JsNull,
+          "trust_all"     -> JsNull,
+          "certs"         -> Json.arr(),
+          "trusted_certs" -> Json.arr()
+        ),
+        "ip_address" -> JsNull,
+        "predicate"  -> Json.obj("type" -> "AlwaysMatch")
+      )
+      readOk(format, Json.obj("targets" -> Json.arr(target))).targets mustBe Seq(
+        NgTarget(id = "https://request.otoroshi.io:443", hostname = "request.otoroshi.io", port = 443, tls = true)
+      )
+    }
+
+    "fail to read a target whose predicate has no type" in {
+      val target = Json.obj("id" -> "t", "hostname" -> "foo.oto.tools", "port" -> 80, "predicate" -> Json.obj())
+      readError(format, Json.obj("targets" -> Json.arr(target)))
+    }
+
     "fail to read a target without hostname" in {
       readError(format, Json.obj("targets" -> Json.arr(Json.obj("port" -> 80))))
     }

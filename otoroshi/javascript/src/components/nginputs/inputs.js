@@ -921,7 +921,9 @@ export class NgArrayRenderer extends Component {
     }
 
     const customTemplate =
-      this.props.rawSchema?.props?.v2?.template || this.generateDefaultValue(schema);
+      this.props.rawSchema?.props?.v2?.template ||
+      this.props.rawSchema?.props?.template ||
+      this.generateDefaultValue(schema);
 
     const canDeleteFirstItem = this.props.rawSchema?.props?.shouldKeepFirstItem !== true;
 
