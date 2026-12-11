@@ -235,9 +235,10 @@ class CanaryPluginConfigsSpec extends PluginConfigFormatSpec {
       )
     }
 
-    "fail to read a target whose predicate has no type" in {
+    // what the backoffice wrote for a new canary target before #3010
+    "read a target whose predicate has no type as always match" in {
       val target = Json.obj("id" -> "t", "hostname" -> "foo.oto.tools", "port" -> 80, "predicate" -> Json.obj())
-      readError(format, Json.obj("targets" -> Json.arr(target)))
+      readOk(format, Json.obj("targets" -> Json.arr(target))).targets.head.predicate mustBe AlwaysMatch
     }
 
     "fail to read a target without hostname" in {

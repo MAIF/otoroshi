@@ -571,7 +571,8 @@ object TargetPredicate {
   val format: Format[TargetPredicate] = new Format[TargetPredicate] {
     override def writes(o: TargetPredicate): JsValue = o.toJson
     override def reads(json: JsValue): JsResult[TargetPredicate] = {
-      (json \ "type").as[String] match {
+      // a predicate without type, like the {} the backoffice used to write for a new canary target, always matches
+      (json \ "type").asOpt[String].getOrElse("AlwaysMatch") match {
         // case "RegionMatch" => JsSuccess(RegionMatch(
         //   region = (json \ "region").asOpt[String].getOrElse("local")
         // ))
