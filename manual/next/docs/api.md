@@ -23,7 +23,7 @@ http://otoroshi.oto.tools:8080/apis/openapi.json
 
 ## OpenAPI documentation
 
-You can read the OpenAPI descriptor in a more human friendly fashion using `Swagger UI`. The swagger UI documentation of the Otoroshi admin API is available [here](../api-reference)
+You can read the OpenAPI descriptor in a more human friendly fashion using `Swagger UI`. The swagger UI documentation of the Otoroshi admin API is available [here](/api-reference)
 
 ## Documentation resources
 
