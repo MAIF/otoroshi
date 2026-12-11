@@ -418,9 +418,9 @@ object OpenApiResourcePaths {
           "template",
           s"Build a new $single",
           s"Answers a $single holding the default value of each field, and a new id, ready to be changed and created.",
-          templateParameters,
+          templateParameters ++ Seq(fieldsParameter, prettyParameter),
           Seq(
-            "200" -> response(s"A new $single", json(entity(resource))),
+            "200" -> response(s"A new $single, with its kind", entityContent(resource)),
             "404" -> error(s"The kind of entity does not exist, or has no template")
           ),
           warns = false

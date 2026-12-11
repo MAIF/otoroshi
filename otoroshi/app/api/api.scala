@@ -2693,7 +2693,8 @@ class GenericApiController(ApiAction: ApiAction, DocAction: DocAction, cc: Contr
       if (templ == Json.obj()) {
         NotFound(Json.obj("error" -> "template not found !")).vfuture
       } else {
-        Ok(templ).vfuture
+        // answered like the other read operations: in yaml, or as a kubernetes manifest, when asked
+        result(Results.Ok, templ, ctx.request, resource.some)
       }
     }
   }
