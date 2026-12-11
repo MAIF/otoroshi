@@ -768,6 +768,7 @@ export function ThrottlingStrategy({ value, onChange }) {
               type: 'select',
               label: 'Strategy',
               props: {
+                isClearable: true,
                 defaultValue: 'LegacyThrottlingStrategyConfig',
                 options: [
                   { value: 'LocalTokensBucketStrategyConfig', label: 'Local tokens bucket' },
@@ -1342,7 +1343,7 @@ const ApiKeysConstants = {
     'curlCommandWithBasicAuth',
     '>>>Throttling strategy',
     'throttlingStrategy',
-    ...(apikey && apikey.throttlingStrategy
+    ...(apikey && apikey.throttlingStrategy && apikey.throttlingStrategy.id
       ? []
       : ['>>>Legacy Quotas', 'throttlingQuota', 'dailyQuota', 'monthlyQuota']),
     '>>>Quotas consumption',
@@ -1475,6 +1476,14 @@ export class ServiceApiKeysPage extends Component {
               .then((apk) => ({
                 ...apk,
                 clientName: `${randomFirstName()} ${randomLastName()}'s api-key`,
+                throttlingStrategy: {
+                  "id": "LegacyThrottlingStrategyConfig",
+                  "quota": {
+                    "window": 1000,
+                    "daily": 1000000,
+                    "monthly": 1000000
+                  }
+                },
                 authorizedEntities: this.onRoutes
                   ? [
                       `route_${this.props.params.routeId}`, // just authorize the route
@@ -1712,6 +1721,14 @@ export class ApiKeysPage extends Component {
               .then((apk) => ({
                 ...apk,
                 clientName: `${randomFirstName()} ${randomLastName()}'s api-key`,
+                throttlingStrategy: {
+                  "id": "LegacyThrottlingStrategyConfig",
+                  "quota": {
+                    "window": 1000,
+                    "daily": 1000000,
+                    "monthly": 1000000
+                  }
+                },
                 authorizedEntities: [],
               }))
           }
