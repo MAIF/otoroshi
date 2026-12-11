@@ -12,6 +12,7 @@ import otoroshi.script.{Job, JobContext, JobId, JobInstantiation, JobKind, JobSt
 import otoroshi.security.IdGenerator
 import otoroshi.storage.{BasicStore, RedisLike, RedisLikeStore}
 import otoroshi.utils.cache.types.UnboundedTrieMap
+import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.*
@@ -361,19 +362,22 @@ class RemoteCatalogAdminExtension(val env: Env) extends CoreAdminExtension {
         method = "POST",
         path = "/api/extensions/remote-catalogs/_deploy",
         wantsBody = true,
-        handle = (ctx, req, apikey, optBody) => handleDeploy(optBody, canApiWriteCatalog(req, apikey))
+        handle = (ctx, req, apikey, optBody) =>
+          handleDeploy(optBody, canApiWriteCatalog(req, apikey), apiTrigger(req, apikey))
       ),
       AdminExtensionAdminApiRoute(
         method = "POST",
         path = "/api/extensions/remote-catalogs/_test",
         wantsBody = true,
-        handle = (ctx, req, apikey, optBody) => handleTest(optBody, canApiWriteCatalog(req, apikey))
+        handle = (ctx, req, apikey, optBody) =>
+          handleTest(optBody, canApiWriteCatalog(req, apikey), apiTrigger(req, apikey))
       ),
       AdminExtensionAdminApiRoute(
         method = "POST",
         path = "/api/extensions/remote-catalogs/_undeploy",
         wantsBody = true,
-        handle = (ctx, req, apikey, optBody) => handleUndeploy(optBody, canApiWriteCatalog(req, apikey))
+        handle = (ctx, req, apikey, optBody) =>
+          handleUndeploy(optBody, canApiWriteCatalog(req, apikey), apiTrigger(req, apikey))
       )
     )
   }
@@ -383,19 +387,19 @@ class RemoteCatalogAdminExtension(val env: Env) extends CoreAdminExtension {
       method = "POST",
       path = "/extensions/remote-catalogs/_deploy",
       wantsBody = true,
-      handle = (ctx, req, user, body) => handleDeploy(body, canUserWriteCatalog(user))
+      handle = (ctx, req, user, body) => handleDeploy(body, canUserWriteCatalog(user), uiTrigger(req, user))
     ),
     AdminExtensionBackofficeAuthRoute(
       method = "POST",
       path = "/extensions/remote-catalogs/_test",
       wantsBody = true,
-      handle = (ctx, req, user, body) => handleTest(body, canUserWriteCatalog(user))
+      handle = (ctx, req, user, body) => handleTest(body, canUserWriteCatalog(user), uiTrigger(req, user))
     ),
     AdminExtensionBackofficeAuthRoute(
       method = "POST",
       path = "/extensions/remote-catalogs/_undeploy",
       wantsBody = true,
-      handle = (ctx, req, user, body) => handleUndeploy(body, canUserWriteCatalog(user))
+      handle = (ctx, req, user, body) => handleUndeploy(body, canUserWriteCatalog(user), uiTrigger(req, user))
     )
   )
 
@@ -409,9 +413,19 @@ class RemoteCatalogAdminExtension(val env: Env) extends CoreAdminExtension {
     ApiActionContext(apikey, req.withBody(())).userIsSuperAdmin(using env)
   }
 
+  // the admin api call, its api key and the admin it was made for (the backoffice calls the admin api for its users)
+  private def apiTrigger(req: RequestHeader, apikey: ApiKey): RemoteCatalogTrigger = {
+    val ctx = ApiActionContext(apikey, req.withBody(()))
+    RemoteCatalogTrigger.api(apikey, ctx.user(using env), ctx.from(using env), ctx.ua)
+  }
+
+  private def uiTrigger(req: RequestHeader, user: Option[BackOfficeUser]): RemoteCatalogTrigger =
+    RemoteCatalogTrigger.ui(user, req.theIpAddress(using env), req.theUserAgent)
+
   private def handleDeploy(
       optBody: Option[Source[ByteString, ?]],
-      canWrite: RemoteCatalog => Boolean
+      canWrite: RemoteCatalog => Boolean,
+      trigger: RemoteCatalogTrigger
   ): Future[Result] = {
     implicit val ec: scala.concurrent.ExecutionContext = env.otoroshiExecutionContext
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
@@ -432,7 +446,7 @@ class RemoteCatalogAdminExtension(val env: Env) extends CoreAdminExtension {
                 case Some(catalog) if !canWrite(catalog) =>
                   Json.obj("catalog_id" -> catalogId, "error" -> "You're not authorized here !").vfuture
                 case Some(catalog) =>
-                  engine.deploy(catalog, args).map {
+                  engine.deploy(catalog, args, trigger).map {
                     case Left(err)     => Json.obj("catalog_id" -> catalogId, "error" -> err)
                     case Right(report) => report.json
                   }
@@ -443,7 +457,11 @@ class RemoteCatalogAdminExtension(val env: Env) extends CoreAdminExtension {
     }
   }
 
-  private def handleTest(optBody: Option[Source[ByteString, ?]], canWrite: RemoteCatalog => Boolean): Future[Result] = {
+  private def handleTest(
+      optBody: Option[Source[ByteString, ?]],
+      canWrite: RemoteCatalog => Boolean,
+      trigger: RemoteCatalogTrigger
+  ): Future[Result] = {
     implicit val ec: scala.concurrent.ExecutionContext = env.otoroshiExecutionContext
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
     implicit val ev: otoroshi.env.Env = env
@@ -460,7 +478,7 @@ class RemoteCatalogAdminExtension(val env: Env) extends CoreAdminExtension {
             case Some(catalog) if !canWrite(catalog) =>
               Results.Forbidden(Json.obj("error" -> "You're not authorized here !")).vfuture
             case Some(catalog) =>
-              engine.dryRun(catalog, args).map {
+              engine.dryRun(catalog, args, trigger).map {
                 case Left(err)     => Results.InternalServerError(Json.obj("error" -> err))
                 case Right(report) => Results.Ok(report.json)
               }
@@ -471,7 +489,8 @@ class RemoteCatalogAdminExtension(val env: Env) extends CoreAdminExtension {
 
   private def handleUndeploy(
       optBody: Option[Source[ByteString, ?]],
-      canWrite: RemoteCatalog => Boolean
+      canWrite: RemoteCatalog => Boolean,
+      trigger: RemoteCatalogTrigger
   ): Future[Result] = {
     implicit val ec: scala.concurrent.ExecutionContext = env.otoroshiExecutionContext
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
@@ -491,7 +510,7 @@ class RemoteCatalogAdminExtension(val env: Env) extends CoreAdminExtension {
                 case Some(catalog) if !canWrite(catalog) =>
                   Json.obj("catalog_id" -> catalogId, "error" -> "You're not authorized here !").vfuture
                 case Some(catalog) =>
-                  engine.undeploy(catalog).map {
+                  engine.undeploy(catalog, trigger).map {
                     case Left(err)     => Json.obj("catalog_id" -> catalogId, "error" -> err)
                     case Right(report) => report.json
                   }
@@ -564,7 +583,7 @@ class RemoteCatalogJob(ref: String, config: RemoteCatalogScheduling) extends Job
             logger.error(s"No remote catalog found for ${ref}")
             Future.successful(())
           case Some(catalog) =>
-            ext.engine.deploy(catalog, config.deployArgs).map {
+            ext.engine.deploy(catalog, config.deployArgs, RemoteCatalogTrigger.cron(uniqueId.id)).map {
               case Left(err)     => logger.error(s"Error deploying remote catalog ${ref}: ${err.stringify}")
               case Right(report) =>
                 if (report.results.exists(_.errors.nonEmpty)) {

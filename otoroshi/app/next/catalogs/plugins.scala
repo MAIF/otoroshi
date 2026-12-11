@@ -4,12 +4,26 @@ import org.apache.pekko.stream.Materializer
 import otoroshi.env.Env
 import otoroshi.next.plugins.api.*
 import otoroshi.next.proxy.NgProxyEngineError
+import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.*
 import play.api.mvc.Results
 
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
+
+object RemoteCatalogPlugins {
+  // a call to a route that deploys catalogs: its route, its plugin, and the api key or the user the route identified
+  def trigger(ctx: NgbBackendCallContext, plugin: String)(using env: Env): RemoteCatalogTrigger =
+    RemoteCatalogTrigger.webhook(
+      ctx.route,
+      plugin,
+      ctx.apikey,
+      ctx.user,
+      ctx.rawRequest.theIpAddress,
+      ctx.rawRequest.theUserAgent
+    )
+}
 
 case class RemoteCatalogDeploySingleConfig(json: JsValue = Json.obj()) extends NgPluginConfig {
   lazy val catalogRef: String = json.select("catalog_ref").asOpt[String].getOrElse("")
@@ -79,7 +93,7 @@ class RemoteCatalogDeploySingle extends NgBackendCall {
             .flatMap(bytes => Try(Json.parse(bytes.toArray)).toOption)
             .flatMap(_.asOpt[JsObject])
             .getOrElse(Json.obj())
-          extension.engine.deploy(catalog, args).map {
+          extension.engine.deploy(catalog, args, RemoteCatalogPlugins.trigger(ctx, internalName)).map {
             case Left(err)     =>
               BackendCallResponse(
                 NgPluginHttpResponse.fromResult(Results.InternalServerError(Json.obj("error" -> err))),
@@ -172,7 +186,7 @@ class RemoteCatalogDeployMany extends NgBackendCall {
                 case None          =>
                   Json.obj("catalog_id" -> catalogId, "error" -> "catalog not found").vfuture
                 case Some(catalog) =>
-                  ext.engine.deploy(catalog, args).map {
+                  ext.engine.deploy(catalog, args, RemoteCatalogPlugins.trigger(ctx, internalName)).map {
                     case Left(err)     => Json.obj("catalog_id" -> catalogId, "error" -> err)
                     case Right(report) => report.json
                   }
@@ -301,7 +315,7 @@ class RemoteCatalogDeployWebhook extends NgBackendCall {
                         case Left(err)   =>
                           Json.obj("catalog_id" -> catalog.id, "error" -> err).vfuture
                         case Right(args) =>
-                          ext.engine.deploy(catalog, args).map {
+                          ext.engine.deploy(catalog, args, RemoteCatalogPlugins.trigger(ctx, internalName)).map {
                             case Left(err)     => Json.obj("catalog_id" -> catalog.id, "error" -> err)
                             case Right(report) => report.json
                           }

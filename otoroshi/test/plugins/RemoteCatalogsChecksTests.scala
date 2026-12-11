@@ -2,7 +2,7 @@ package plugins
 
 import functional.PluginsTestSpecBase
 import otoroshi.models.EntityLocation
-import otoroshi.next.catalogs.{DeployReport, RemoteCatalog, RemoteCatalogAdminExtension}
+import otoroshi.next.catalogs.{DeployReport, RemoteCatalog, RemoteCatalogAdminExtension, RemoteCatalogTrigger}
 import otoroshi.next.models.*
 import otoroshi.security.IdGenerator
 import otoroshi.utils.syntax.implicits.*
@@ -105,10 +105,11 @@ class RemoteCatalogsChecksTests(parent: PluginsTestSpecBase) {
     )
     .get
   private val engine  = env.adminExtensions.extension[RemoteCatalogAdminExtension].get.engine
+  private val trigger = RemoteCatalogTrigger(RemoteCatalogTrigger.Api)
 
   // the dry run reports the refusal of the removed api, and accepts the published api and the subscription
   // without writing or minting anything
-  private val dryRun = engine.dryRun(catalog, Json.obj()).futureValue.toOption.get
+  private val dryRun = engine.dryRun(catalog, Json.obj(), trigger).futureValue.toOption.get
   resultOf(dryRun, "apis.otoroshi.io/Api").created mustBe 1
   resultOf(dryRun, "apis.otoroshi.io/Api").errors.mkString must include("invalid_state_transition")
   resultOf(dryRun, "apis.otoroshi.io/ApiSubscription").created mustBe 1
@@ -118,7 +119,7 @@ class RemoteCatalogsChecksTests(parent: PluginsTestSpecBase) {
   apikeysOf(subscriptionId) mustBe empty
 
   // the deploy gives the same results, and does write the api and the subscription with its apikey
-  private val deploy = engine.deploy(catalog, Json.obj()).futureValue.toOption.get
+  private val deploy = engine.deploy(catalog, Json.obj(), trigger).futureValue.toOption.get
   resultOf(deploy, "apis.otoroshi.io/Api").created mustBe 1
   resultOf(deploy, "apis.otoroshi.io/Api").errors.mkString must include("invalid_state_transition")
   resultOf(deploy, "apis.otoroshi.io/ApiSubscription").created mustBe 1
@@ -129,7 +130,7 @@ class RemoteCatalogsChecksTests(parent: PluginsTestSpecBase) {
   apikeysOf(subscriptionId) must have size 1
 
   apikeysOf(subscriptionId).foreach(key => otoroshiApiCall("DELETE", s"/api/apikeys/${key.clientId}").futureValue)
-  engine.undeploy(catalog).futureValue
+  engine.undeploy(catalog, trigger).futureValue
   otoroshiApiCall("DELETE", s"$apisPath/${stagingApi.id}").futureValue
   env.datastores.apiDataStore.delete(removedApi).futureValue
   Files.walk(tempRoot).sorted(java.util.Comparator.reverseOrder()).forEach(Files.delete)
