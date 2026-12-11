@@ -2,7 +2,7 @@ package plugins
 
 import functional.{PluginsTestSpecBase, TargetService}
 import otoroshi.models.EntityLocation
-import otoroshi.next.catalogs.{DeployReport, RemoteCatalog, RemoteCatalogAdminExtension}
+import otoroshi.next.catalogs.{DeployReport, RemoteCatalog, RemoteCatalogAdminExtension, RemoteCatalogTrigger}
 import otoroshi.next.models.*
 import otoroshi.security.IdGenerator
 import otoroshi.utils.syntax.implicits.*
@@ -98,18 +98,19 @@ class RemoteCatalogsApisTests(parent: PluginsTestSpecBase) {
     .get
   private val createdBy = s"remote_catalog=${catalog.id}"
   private val engine    = env.adminExtensions.extension[RemoteCatalogAdminExtension].get.engine
+  private val trigger = RemoteCatalogTrigger(RemoteCatalogTrigger.Api)
 
   private def apiResult(report: DeployReport) =
     report.results
       .find(_.entityKind == "apis.otoroshi.io/Api")
       .getOrElse(fail(s"no result for apis in ${report.json.stringify}"))
 
-  private def dryRun(): DeployReport = engine.dryRun(catalog, Json.obj()).futureValue.toOption.get
+  private def dryRun(): DeployReport = engine.dryRun(catalog, Json.obj(), trigger).futureValue.toOption.get
 
   // the proxy state is synced after the deploy: the catalog finds the api it updates there, and the
   // router serves the routes of the api from it
   private def deploy(): DeployReport = {
-    val report = engine.deploy(catalog, Json.obj()).futureValue.toOption.get
+    val report = engine.deploy(catalog, Json.obj(), trigger).futureValue.toOption.get
     env.proxyState.sync().futureValue
     report
   }
@@ -194,7 +195,7 @@ class RemoteCatalogsApisTests(parent: PluginsTestSpecBase) {
     storedApi() mustBe None
     call("/v2") mustBe 404
   } finally {
-    engine.undeploy(catalog).futureValue
+    engine.undeploy(catalog, trigger).futureValue
     target.stop()
     Files.walk(tempRoot).sorted(java.util.Comparator.reverseOrder()).forEach(Files.delete)
   }
@@ -210,7 +211,7 @@ class RemoteCatalogsApisTests(parent: PluginsTestSpecBase) {
   )
 
   private def deploySubs(): DeployReport = {
-    val report = engine.deploy(subsCatalog, Json.obj()).futureValue.toOption.get
+    val report = engine.deploy(subsCatalog, Json.obj(), trigger).futureValue.toOption.get
     env.proxyState.sync().futureValue
     report
   }
@@ -286,7 +287,7 @@ class RemoteCatalogsApisTests(parent: PluginsTestSpecBase) {
     env.datastores.apiSubscriptionDataStore.findById(subId).futureValue mustBe None
     env.datastores.apiKeyDataStore.findById(clientId).futureValue mustBe None
   } finally {
-    engine.undeploy(subsCatalog).futureValue
+    engine.undeploy(subsCatalog, trigger).futureValue
     Files.walk(subsRoot).sorted(java.util.Comparator.reverseOrder()).forEach(Files.delete)
   }
 
@@ -352,7 +353,7 @@ class RemoteCatalogsApisTests(parent: PluginsTestSpecBase) {
   }
 
   private def deployRefs(): Seq[ApiDeployment] = {
-    val report = engine.deploy(refsCatalog, Json.obj()).futureValue.toOption.get
+    val report = engine.deploy(refsCatalog, Json.obj(), trigger).futureValue.toOption.get
     apiResult(report).errors mustBe empty
     env.proxyState.sync().futureValue
     env.datastores.apiDataStore.findById(refsApiId).futureValue.get.deployments
@@ -395,7 +396,7 @@ class RemoteCatalogsApisTests(parent: PluginsTestSpecBase) {
     }
     deployRefs().map(_.ref) mustBe Seq(Some("r5"), Some("r4"), Some("r3"), Some("r2"), Some("r2"))
   } finally {
-    engine.undeploy(refsCatalog).futureValue
+    engine.undeploy(refsCatalog, trigger).futureValue
     Files.walk(refsRoot).sorted(java.util.Comparator.reverseOrder()).forEach(Files.delete)
   }
 }

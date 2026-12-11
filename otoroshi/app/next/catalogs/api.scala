@@ -3,8 +3,9 @@ package otoroshi.next.catalogs
 import org.joda.time.DateTime
 import otoroshi.api.{Resource, WriteAction}
 import otoroshi.env.Env
-import otoroshi.models.EntityLocation
-import otoroshi.next.models.Api
+import otoroshi.events.{AdminApiEvent, Audit, AuditEvent}
+import otoroshi.models.{ApiKey, BackOfficeUser, EntityLocation, PrivateAppsUser}
+import otoroshi.next.models.{Api, NgRoute}
 import otoroshi.utils.cache.types.UnboundedTrieMap
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
@@ -14,7 +15,7 @@ import play.api.mvc.Results
 import otoroshi.utils.yaml.Yaml
 
 import scala.concurrent.{ExecutionContext, Future}
-import scala.util.Try
+import scala.util.{Failure, Success, Try}
 
 case class RemoteEntity(id: String, kind: String, source: String, syncAt: DateTime, content: JsObject)
 
@@ -209,6 +210,120 @@ case class DeployReport(catalogId: String, results: Seq[ReconcileResult], timest
   )
 }
 
+/**
+ * who or what started a deploy, a dry run or an undeploy of a remote catalog, for the audit trail
+ *
+ * @param source  the admin api (`api`), the backoffice (`ui`), the scheduling of the catalog (`cron`) or a call to a
+ *                route that deploys catalogs (`webhook`)
+ * @param details what helps to find the trigger again: the job of a scheduling, the route and the plugin of a webhook
+ */
+case class RemoteCatalogTrigger(
+    source: String,
+    apiKey: Option[ApiKey] = None,
+    user: Option[JsValue] = None,
+    from: String = "--",
+    ua: String = "--",
+    details: JsObject = Json.obj()
+)
+
+object RemoteCatalogTrigger {
+
+  val Api     = "api"
+  val Ui      = "ui"
+  val Cron    = "cron"
+  val Webhook = "webhook"
+
+  private def userJson(name: String, email: String, profile: JsValue): JsValue =
+    Json.obj("name" -> name, "email" -> email, "profile" -> profile)
+
+  def api(apiKey: ApiKey, user: Option[JsValue], from: String, ua: String): RemoteCatalogTrigger =
+    RemoteCatalogTrigger(Api, apiKey.some, user, from, ua)
+
+  def ui(user: Option[BackOfficeUser], from: String, ua: String): RemoteCatalogTrigger =
+    RemoteCatalogTrigger(Ui, None, user.map(u => userJson(u.name, u.email, u.profile)), from, ua)
+
+  def cron(jobId: String): RemoteCatalogTrigger =
+    RemoteCatalogTrigger(Cron, details = Json.obj("job_id" -> jobId))
+
+  def webhook(
+      route: NgRoute,
+      plugin: String,
+      apiKey: Option[ApiKey],
+      user: Option[PrivateAppsUser],
+      from: String,
+      ua: String
+  ): RemoteCatalogTrigger =
+    RemoteCatalogTrigger(
+      Webhook,
+      apiKey,
+      user.map(u => userJson(u.name, u.email, u.profile)),
+      from,
+      ua,
+      Json.obj("route_id" -> route.id, "route_name" -> route.name, "plugin" -> plugin)
+    )
+}
+
+/**
+ * a deploy, a dry run or an undeploy of a remote catalog: who started it, from where, and what it did to each kind of
+ * entity, or why it failed
+ */
+case class RemoteCatalogDeployEvent(
+    `@id`: String,
+    `@env`: String,
+    action: String,
+    dryRun: Boolean,
+    catalog: RemoteCatalog,
+    trigger: RemoteCatalogTrigger,
+    args: JsObject,
+    outcome: Either[JsValue, DeployReport],
+    `@timestamp`: DateTime = DateTime.now()
+) extends AuditEvent {
+
+  override def `@service`: String   = "Otoroshi"
+  override def `@serviceId`: String = "--"
+
+  override def fromOrigin: Option[String]    = Some(trigger.from)
+  override def fromUserAgent: Option[String] = Some(trigger.ua)
+
+  override def toJson(using _env: Env): JsValue = {
+    val results = outcome.toOption.map(_.results).getOrElse(Seq.empty)
+    Json.obj(
+      "@id"             -> `@id`,
+      "@timestamp"      -> play.api.libs.json.JodaWrites.JodaDateTimeNumberWrites.writes(`@timestamp`),
+      "@type"           -> `@type`,
+      "@product"        -> _env.eventsName,
+      "@serviceId"      -> `@serviceId`,
+      "@service"        -> `@service`,
+      "@env"            -> `@env`,
+      "audit"           -> "RemoteCatalogDeployEvent",
+      "action"          -> action,
+      "dry_run"         -> dryRun,
+      "trigger"         -> trigger.source,
+      "trigger_details" -> trigger.details,
+      "user"            -> trigger.user.getOrElse(JsNull).as[JsValue],
+      "apiKey"          -> trigger.apiKey.map(_.toJson).getOrElse(JsNull).as[JsValue],
+      "from"            -> trigger.from,
+      "catalog"         -> Json.obj(
+        "id"          -> catalog.id,
+        "name"        -> catalog.name,
+        "source_kind" -> catalog.sourceKind
+      ),
+      "args"            -> args,
+      "success"         -> outcome.isRight,
+      "error"           -> outcome.left.toOption.getOrElse(JsNull).as[JsValue],
+      "report"          -> outcome.toOption.map(_.json).getOrElse(JsNull).as[JsValue],
+      "created"         -> results.map(_.created).sum,
+      "updated"         -> results.map(_.updated).sum,
+      "deleted"         -> results.map(_.deleted).sum
+    )
+  }
+}
+
+object RemoteCatalogDeployEvent {
+  val Deploy   = "DEPLOY"
+  val Undeploy = "UNDEPLOY"
+}
+
 class RemoteCatalogEngine(env: Env) {
 
   private val logger            = Logger("otoroshi-remote-catalog-engine")
@@ -218,44 +333,104 @@ class RemoteCatalogEngine(env: Env) {
     env.allResources.resources ++ env.adminExtensions.resources()
   }
 
-  def deploy(catalog: RemoteCatalog, args: JsObject)(using
+  def deploy(catalog: RemoteCatalog, args: JsObject, trigger: RemoteCatalogTrigger)(using
       ec: ExecutionContext,
       ev: Env
-  ): Future[Either[JsValue, DeployReport]] = {
+  ): Future[Either[JsValue, DeployReport]] = audited(RemoteCatalogDeployEvent.Deploy, dryRun = false, catalog, args, trigger) {
     if (deployingCatalogs.contains(catalog.id)) {
       Json.obj("error" -> s"Catalog ${catalog.id} is already being deployed").leftf
     } else {
       deployingCatalogs.put(catalog.id, true)
       logger.info(s"deploying catalog ${catalog.id} / ${catalog.sourceKind}")
-      doFetchAndReconcile(catalog, args, dryRun = false).andThen { case _ =>
+      doFetchAndReconcile(catalog, args, dryRun = false, trigger).andThen { case _ =>
         deployingCatalogs.remove(catalog.id)
       }
     }
   }
 
-  def dryRun(catalog: RemoteCatalog, args: JsObject)(using
+  def dryRun(catalog: RemoteCatalog, args: JsObject, trigger: RemoteCatalogTrigger)(using
       ec: ExecutionContext,
       ev: Env
-  ): Future[Either[JsValue, DeployReport]] = {
-    doFetchAndReconcile(catalog, args, dryRun = true)
+  ): Future[Either[JsValue, DeployReport]] = audited(RemoteCatalogDeployEvent.Deploy, dryRun = true, catalog, args, trigger) {
+    doFetchAndReconcile(catalog, args, dryRun = true, trigger)
   }
 
-  def undeploy(catalog: RemoteCatalog)(using
+  def undeploy(catalog: RemoteCatalog, trigger: RemoteCatalogTrigger)(using
+      ec: ExecutionContext,
+      ev: Env
+  ): Future[Either[JsValue, DeployReport]] =
+    audited(RemoteCatalogDeployEvent.Undeploy, dryRun = false, catalog, Json.obj(), trigger) {
+      if (deployingCatalogs.contains(catalog.id)) {
+        Json.obj("error" -> s"Catalog ${catalog.id} is currently being deployed").leftf
+      } else {
+        deployingCatalogs.put(catalog.id, true)
+        logger.info(s"undeploying catalog ${catalog.id}")
+        doUndeploy(catalog, trigger).andThen { case _ =>
+          deployingCatalogs.remove(catalog.id)
+        }
+      }
+    }
+
+  // every deploy, dry run and undeploy ends with an audit event, whatever its outcome
+  private def audited(
+      action: String,
+      dryRun: Boolean,
+      catalog: RemoteCatalog,
+      args: JsObject,
+      trigger: RemoteCatalogTrigger
+  )(outcome: => Future[Either[JsValue, DeployReport]])(using
       ec: ExecutionContext,
       ev: Env
   ): Future[Either[JsValue, DeployReport]] = {
-    if (deployingCatalogs.contains(catalog.id)) {
-      Json.obj("error" -> s"Catalog ${catalog.id} is currently being deployed").leftf
-    } else {
-      deployingCatalogs.put(catalog.id, true)
-      logger.info(s"undeploying catalog ${catalog.id}")
-      doUndeploy(catalog).andThen { case _ =>
-        deployingCatalogs.remove(catalog.id)
-      }
+    def send(result: Either[JsValue, DeployReport]): Unit = Audit.send(
+      RemoteCatalogDeployEvent(ev.snowflakeGenerator.nextIdStr(), ev.env, action, dryRun, catalog, trigger, args, result)
+    )
+    Try(outcome) match {
+      case Failure(e)      =>
+        send(Left(Json.obj("error" -> e.getMessage)))
+        Future.failed(e)
+      case Success(future) =>
+        future.andThen {
+          case Success(result) => send(result)
+          case Failure(e)      => send(Left(Json.obj("error" -> e.getMessage)))
+        }
     }
   }
 
-  private def doUndeploy(catalog: RemoteCatalog)(using
+  // the entities a catalog writes get the audit events of the ones written through the admin api, with the trigger of
+  // the deploy as their author
+  private def entityAudit(
+      catalog: RemoteCatalog,
+      trigger: RemoteCatalogTrigger,
+      resource: Resource,
+      action: String,
+      verb: String,
+      metadata: JsValue
+  )(using ev: Env): Unit = {
+    Audit.send(
+      AdminApiEvent(
+        ev.snowflakeGenerator.nextIdStr(),
+        ev.env,
+        trigger.apiKey,
+        trigger.user,
+        s"${action}_${resource.singularName.toUpperCase()}",
+        s"Remote catalog ${catalog.id} $verb a ${resource.singularName} (${trigger.source})",
+        trigger.from,
+        trigger.ua,
+        metadata
+      )
+    )
+  }
+
+  private def deletedAudit(catalog: RemoteCatalog, trigger: RemoteCatalogTrigger, resource: Resource, ids: Seq[String])(
+      using ev: Env
+  ): Unit = {
+    ids.foreach { id =>
+      entityAudit(catalog, trigger, resource, "DELETE", "deleted", Json.obj("id" -> id, "remote_catalog" -> catalog.id))
+    }
+  }
+
+  private def doUndeploy(catalog: RemoteCatalog, trigger: RemoteCatalogTrigger)(using
       ec: ExecutionContext,
       ev: Env
   ): Future[Either[JsValue, DeployReport]] = {
@@ -283,6 +458,7 @@ class RemoteCatalogEngine(env: Env) {
                 .getOrElse("")
             }
             resource.access.deleteMany(resource.version.name, idsToDelete).map { _ =>
+              deletedAudit(catalog, trigger, resource, idsToDelete)
               ReconcileResult(resource.groupKind, 0, 0, managedEntities.size, Seq.empty)
             }
           }
@@ -302,7 +478,12 @@ class RemoteCatalogEngine(env: Env) {
       }
   }
 
-  private def doFetchAndReconcile(catalog: RemoteCatalog, args: JsObject, dryRun: Boolean)(using
+  private def doFetchAndReconcile(
+      catalog: RemoteCatalog,
+      args: JsObject,
+      dryRun: Boolean,
+      trigger: RemoteCatalogTrigger
+  )(using
       ec: ExecutionContext,
       ev: Env
   ): Future[Either[JsValue, DeployReport]] = {
@@ -312,12 +493,17 @@ class RemoteCatalogEngine(env: Env) {
       case Some(source) =>
         source.fetch(catalog, args).flatMap {
           case Left(err)       => err.leftf
-          case Right(entities) => reconcile(catalog, entities, dryRun).map(_.right)
+          case Right(entities) => reconcile(catalog, entities, dryRun, trigger).map(_.right)
         }
     }
   }
 
-  private def reconcile(catalog: RemoteCatalog, remoteEntities: Seq[RemoteEntity], dryRun: Boolean)(using
+  private def reconcile(
+      catalog: RemoteCatalog,
+      remoteEntities: Seq[RemoteEntity],
+      dryRun: Boolean,
+      trigger: RemoteCatalogTrigger
+  )(using
       ec: ExecutionContext,
       ev: Env
   ): Future[DeployReport] = {
@@ -340,7 +526,8 @@ class RemoteCatalogEngine(env: Env) {
           allowed,
           entities.map(_.id).toSet,
           refused,
-          dryRun
+          dryRun,
+          trigger
         ).map(result => (entities, result))
       }
       .map { results =>
@@ -363,7 +550,8 @@ class RemoteCatalogEngine(env: Env) {
       entities: Seq[RemoteEntity],
       remoteIds: Set[String],
       refused: Seq[RemoteEntity],
-      dryRun: Boolean
+      dryRun: Boolean,
+      trigger: RemoteCatalogTrigger
   )(using ec: ExecutionContext, ev: Env): Future[ReconcileResult] = {
     val metadataKey = s"remote_catalog=${catalog.id}"
     var created     = 0
@@ -409,8 +597,12 @@ class RemoteCatalogEngine(env: Env) {
                   refusals :+ s"Entity $entityId of kind $kind refused: it already exists in ${loc.tenant.value}/${loc.teams.map(_.value).mkString(",")}, where the catalog does not deploy this kind"
               case Left(err)                       =>
                 errors = errors :+ s"Error upserting entity $entityId of kind $kind: ${err.stringify}"
-              case Right(_) if oldEntity.isDefined => updated += 1
-              case Right(_)                        => created += 1
+              case Right(_) if oldEntity.isDefined =>
+                updated += 1
+                if (!dryRun) entityAudit(catalog, trigger, resource, "UPDATE", "updated", enrichedJson)
+              case Right(_)                        =>
+                created += 1
+                if (!dryRun) entityAudit(catalog, trigger, resource, "CREATE", "created", enrichedJson)
             }.recover { case e: Throwable =>
               errors = errors :+ s"Error upserting entity $entityId of kind $kind: ${e.getMessage}"
             }
@@ -418,7 +610,7 @@ class RemoteCatalogEngine(env: Env) {
         }
       }
       .flatMap { _ =>
-        handleDeletions(catalog, kind, resource, remoteIds, metadataKey, dryRun).map { deletedCount =>
+        handleDeletions(catalog, kind, resource, remoteIds, metadataKey, dryRun, trigger).map { deletedCount =>
           ReconcileResult(kind, created, updated, deletedCount, errors, refusals)
         }
       }
@@ -430,7 +622,8 @@ class RemoteCatalogEngine(env: Env) {
       resource: Resource,
       remoteIds: Set[String],
       metadataKey: String,
-      dryRun: Boolean
+      dryRun: Boolean,
+      trigger: RemoteCatalogTrigger
   )(using ec: ExecutionContext, ev: Env): Future[Int] = {
     Try {
       val allEntities     = resource.access.allJson()
@@ -464,7 +657,10 @@ class RemoteCatalogEngine(env: Env) {
             .orElse(json.select("serviceId").asOpt[String])
             .getOrElse("")
         }
-        resource.access.deleteMany(resource.version.name, idsToDelete).map(_ => toDelete.size)
+        resource.access.deleteMany(resource.version.name, idsToDelete).map { _ =>
+          deletedAudit(catalog, trigger, resource, idsToDelete)
+          toDelete.size
+        }
       }
     }.getOrElse {
       logger.warn(s"Failed to handle deletions for kind $kind, catalog ${catalog.id}")

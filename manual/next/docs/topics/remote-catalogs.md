@@ -640,6 +640,51 @@ All operations return a deploy report with per-entity-kind counts:
 }
 ```
 
+### Audit events
+
+Every deploy, dry-run and undeploy ends with a `RemoteCatalogDeployEvent` audit event, whatever its outcome. The event says:
+
+- who started it: the `user` and the `apiKey`;
+- how it was started (`trigger`):
+  - `api`: the admin api;
+  - `ui`: the backoffice;
+  - `cron`: the scheduling of the catalog;
+  - `webhook`: a call to a route with one of the remote catalog plugins;
+- what started it (`trigger_details`): the job of the scheduling, or the route and the plugin of the call;
+- whether it is a dry-run (`dry_run`), with which args;
+- its deploy report, and the totals of created, updated and deleted entities;
+- or its error.
+
+```json
+{
+  "@type": "AuditEvent",
+  "audit": "RemoteCatalogDeployEvent",
+  "action": "DEPLOY",
+  "dry_run": false,
+  "trigger": "webhook",
+  "trigger_details": {
+    "route_id": "route_xxx",
+    "route_name": "catalog webhook",
+    "plugin": "cp:otoroshi.next.catalogs.RemoteCatalogDeployWebhook"
+  },
+  "user": null,
+  "apiKey": null,
+  "from": "10.0.0.12",
+  "catalog": { "id": "my-catalog", "name": "My catalog", "source_kind": "github" },
+  "args": {},
+  "success": true,
+  "error": null,
+  "report": { "catalog_id": "my-catalog", "results": [ ... ], "timestamp": "..." },
+  "created": 2,
+  "updated": 1,
+  "deleted": 1
+}
+```
+
+The `action` is `DEPLOY` for a deploy and a dry-run, and `UNDEPLOY` for an undeploy.
+
+Each entity a deploy or an undeploy writes also gets the audit event the admin api gives it: an `AdminApiEvent` with the action `CREATE_<KIND>`, `UPDATE_<KIND>` or `DELETE_<KIND>` (`CREATE_ROUTE`, `DELETE_BACKEND`...), the user and the api key that started the deploy, and a message naming the catalog. A dry-run writes nothing, so it gets no entity event.
+
 ## Scheduling
 
 Remote catalogs can be configured to automatically deploy at regular intervals. When scheduling is enabled, a job is registered in the Otoroshi job manager.

@@ -2,7 +2,7 @@ package plugins
 
 import functional.PluginsTestSpecBase
 import otoroshi.models.EntityLocation
-import otoroshi.next.catalogs.{DeployReport, RemoteCatalog, RemoteCatalogAdminExtension}
+import otoroshi.next.catalogs.{DeployReport, RemoteCatalog, RemoteCatalogAdminExtension, RemoteCatalogTrigger}
 import otoroshi.next.models.*
 import otoroshi.security.IdGenerator
 import otoroshi.utils.syntax.implicits.*
@@ -73,6 +73,7 @@ class RemoteCatalogsExternalApisTests(parent: PluginsTestSpecBase) {
     )
     .get
   private val engine         = env.adminExtensions.extension[RemoteCatalogAdminExtension].get.engine
+  private val trigger = RemoteCatalogTrigger(RemoteCatalogTrigger.Api)
 
   private def apiResult(report: DeployReport) =
     report.results
@@ -94,7 +95,7 @@ class RemoteCatalogsExternalApisTests(parent: PluginsTestSpecBase) {
 
   try {
     val refusal = s"Entity $apiId of kind apis.otoroshi.io/Api refused: it is managed by $tool"
-    Seq("dry run" -> engine.dryRun(catalog, Json.obj()), "deploy" -> engine.deploy(catalog, Json.obj())).foreach {
+    Seq("dry run" -> engine.dryRun(catalog, Json.obj(), trigger), "deploy" -> engine.deploy(catalog, Json.obj(), trigger)).foreach {
       case (what, run) =>
         val result = apiResult(run.futureValue.toOption.get)
         withClue(s"$what: ${result.json.stringify}") {
@@ -110,7 +111,7 @@ class RemoteCatalogsExternalApisTests(parent: PluginsTestSpecBase) {
     kept.routes.flatMap(_.frontend.domains.map(_.path)) mustBe Seq("/mine")
 
     // the catalog owns nothing of it
-    engine.undeploy(catalog).futureValue
+    engine.undeploy(catalog, trigger).futureValue
     storedApi().map(_.name) mustBe Some("managed by the tool")
   } finally {
     env.datastores.apiDataStore.delete(apiId).futureValue
