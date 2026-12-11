@@ -31,8 +31,15 @@ openssl req -new -key client-key.pem -out client.csr \
   -subj "/C=FR/ST=Paris/L=Paris/O=Client/OU=Dev/CN=test-client"
 
 # 3. Sign client CSR with CA
+#    The client certificate expires with the CA (Nov 17 10:57:07 2125 GMT).
+#    The tests embed its PEM, and check its serial number and its validity dates,
+#    so re-signing it means updating the plugins tests that use it
+#    (test/plugins/NgHasClientCert*Tests.scala, NgClientCertChainHeaderTests.scala, NgCertificateAsApikeyTests.scala).
+#    `-not_before` / `-not_after` need OpenSSL 3.4 or later.
 openssl x509 -req -in client.csr -CA ca-cert.pem -CAkey ca-key.pem \
-  -CAcreateserial -out client-cert.pem -days 365 -sha256
+  -set_serial 0x0F778EBB4E219C51743105E1B2B28C86516AF71E \
+  -not_before 20251211105707Z -not_after 21251117105707Z \
+  -out client-cert.pem -sha256
 
 # 4. Optional: full chain for client
 cat client-cert.pem ca-cert.pem > client-fullchain.pem
