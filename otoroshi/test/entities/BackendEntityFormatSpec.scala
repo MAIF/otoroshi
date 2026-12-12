@@ -534,8 +534,10 @@ class BackendEntityFormatSpec extends EntityFormatSpec {
       readOk(format, RackMatch("r1").toJson) mustBe AlwaysMatch
     }
 
-    "throw instead of failing on a predicate without type" in {
-      a[JsResultException] must be thrownBy format.reads(Json.obj())
+    "read a predicate without type as always match" in {
+      readOk(format, Json.obj()) mustBe AlwaysMatch
+      readOk(format, Json.obj("type" -> 42)) mustBe AlwaysMatch
+      readOk(format, JsNull) mustBe AlwaysMatch
     }
 
     "expose through json what toJson writes" in {
@@ -1113,9 +1115,10 @@ class BackendEntityFormatSpec extends EntityFormatSpec {
       readError(format, written(format, full) ++ Json.obj("backend" -> Json.obj("targets" -> Json.arr(Json.obj("port" -> 80)))))
     }
 
-    "not read a backend whose target predicate has no type" in {
+    "read a backend whose target predicate has no type with an always match predicate" in {
       val target = minimalTarget.json.as[JsObject] ++ Json.obj("predicate" -> Json.obj())
-      readError(format, written(format, full) ++ Json.obj("backend" -> Json.obj("targets" -> Json.arr(target))))
+      readOk(format, written(format, full) ++ Json.obj("backend" -> Json.obj("targets" -> Json.arr(target)))).backend.targets mustBe
+        Seq(minimalTarget)
     }
 
     "read a json null backend as the empty backend" in {

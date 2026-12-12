@@ -1714,7 +1714,7 @@
     }
   },
   "TargetPredicate": {
-    "description": "Which requests a target can serve, the predicate being chosen by its `type`. The targets whose predicate does not match a request are left out of the load balancing of that request. An unknown type is read as `AlwaysMatch`",
+    "description": "Which requests a target can serve, the predicate being chosen by its `type`. The targets whose predicate does not match a request are left out of the load balancing of that request. An unknown or missing type is read as `AlwaysMatch`",
     "type": "object",
     "oneOf": [
       {
