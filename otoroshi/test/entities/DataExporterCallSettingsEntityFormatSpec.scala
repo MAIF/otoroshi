@@ -7,6 +7,7 @@ import otoroshi.models.*
 import otoroshi.next.analytics.exporter.UserAnalyticsExporterSettings
 import otoroshi.next.models.NgTlsConfig
 import otoroshi.storage.drivers.inmemory.S3Configuration
+import otoroshi.utils.http.MtlsConfig
 import play.api.libs.json.*
 import play.api.libs.ws.DefaultWSCookie
 
@@ -354,12 +355,32 @@ class DataExporterCallSettingsEntityFormatSpec extends EntityFormatSpec {
         "table"          -> "otoroshi_events",
         "pool_size"      -> 5,
         "ssl"            -> false,
+        "ssl_mode"       -> "require",
+        "mtlsConfig"     -> MtlsConfig.default.json,
         "retention_days" -> 0
       )
     }
 
     "round trip settings where every field is set" in {
       roundTrip(format, PostgresExporterSettings(Some("postgres://pg/db"), "pg", 5433, "db", "u", "p", "s", "t", 2, ssl = true, 7))
+      roundTrip(
+        format,
+        PostgresExporterSettings(
+          Some("postgres://pg/db"),
+          "pg",
+          5433,
+          "db",
+          "u",
+          "p",
+          "s",
+          "t",
+          2,
+          ssl = true,
+          7,
+          sslMode = "verify-full",
+          mtlsConfig = MtlsConfig(Seq("client"), Seq("ca"), mtls = true)
+        )
+      )
     }
 
     "read an empty object as the default settings" in {
@@ -389,7 +410,9 @@ class DataExporterCallSettingsEntityFormatSpec extends EntityFormatSpec {
       retentionDays = 90,
       statementTimeoutMs = 1000,
       rollupEnabled = true,
-      excludedProjections = Seq("security", "llm")
+      excludedProjections = Seq("security", "llm"),
+      sslMode = "verify-ca",
+      mtlsConfig = MtlsConfig(Seq("client"), Seq("ca"), mtls = true)
     )
 
     "write the table prefix under its legacy table key too" in {
@@ -411,6 +434,8 @@ class DataExporterCallSettingsEntityFormatSpec extends EntityFormatSpec {
         "table"                -> "otoroshi_analytics_events",
         "pool_size"            -> 10,
         "ssl"                  -> false,
+        "ssl_mode"             -> "require",
+        "mtlsConfig"           -> MtlsConfig.default.json,
         "retention_days"       -> 30,
         "statement_timeout_ms" -> 30000,
         "rollup_enabled"       -> false,

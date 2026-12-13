@@ -15,7 +15,7 @@ object PgStatefulClientConfig {
     obj.select("poolSize").asOpt[Int].getOrElse(10),
     MtlsConfig.read(obj.select("mtlsConfig").asOpt[JsValue])
   )
-  // the signature of the client before it had tls settings, kept for the code that builds one
+  // the apply of the client before it had tls settings, for the code compiled against it
   def apply(uri: String, poolSize: Int): PgStatefulClientConfig = new PgStatefulClientConfig(uri, poolSize)
 }
 
@@ -26,8 +26,18 @@ object PgStatefulClientConfig {
 case class PgStatefulClientConfig(uri: String, poolSize: Int = 10, mtlsConfig: MtlsConfig = MtlsConfig())
     extends StatefulClientConfig[Pool] {
 
-  // the constructor of the client before it had tls settings, kept for the code that builds one
+  // the constructor and the copy of the client before it had tls settings, for the code compiled against them: a default
+  // value is resolved where the code is compiled, so a new field changes the signature of the generated ones. A copy
+  // written by hand replaces the generated one, so the full copy is written too
   def this(uri: String, poolSize: Int) = this(uri, poolSize, MtlsConfig())
+
+  def copy(uri: String, poolSize: Int): PgStatefulClientConfig = new PgStatefulClientConfig(uri, poolSize, mtlsConfig)
+
+  def copy(
+      uri: String = this.uri,
+      poolSize: Int = this.poolSize,
+      mtlsConfig: MtlsConfig = this.mtlsConfig
+  ): PgStatefulClientConfig = new PgStatefulClientConfig(uri, poolSize, mtlsConfig)
 
   private val open = new AtomicBoolean(false)
 

@@ -791,6 +791,98 @@ case class PostgresExporterSettings(
     sslMode: String = PgClientOptions.DefaultSslMode,
     mtlsConfig: MtlsConfig = MtlsConfig()
 ) extends Exporter {
+
+  // the constructor and the copy of the settings before the tls settings, for the code compiled against them: a default
+  // value is resolved where the code is compiled, so a new field changes the signature of the generated ones. A copy
+  // written by hand replaces the generated one, so the full copy is written too
+  def this(
+      uri: Option[String],
+      host: String,
+      port: Int,
+      database: String,
+      user: String,
+      password: String,
+      schema: String,
+      table: String,
+      poolSize: Int,
+      ssl: Boolean,
+      retentionDays: Int
+  ) = this(
+    uri,
+    host,
+    port,
+    database,
+    user,
+    password,
+    schema,
+    table,
+    poolSize,
+    ssl,
+    retentionDays,
+    PgClientOptions.DefaultSslMode,
+    MtlsConfig()
+  )
+
+  def copy(
+      uri: Option[String],
+      host: String,
+      port: Int,
+      database: String,
+      user: String,
+      password: String,
+      schema: String,
+      table: String,
+      poolSize: Int,
+      ssl: Boolean,
+      retentionDays: Int
+  ): PostgresExporterSettings =
+    new PostgresExporterSettings(
+      uri,
+      host,
+      port,
+      database,
+      user,
+      password,
+      schema,
+      table,
+      poolSize,
+      ssl,
+      retentionDays,
+      sslMode,
+      mtlsConfig
+    )
+
+  def copy(
+      uri: Option[String] = this.uri,
+      host: String = this.host,
+      port: Int = this.port,
+      database: String = this.database,
+      user: String = this.user,
+      password: String = this.password,
+      schema: String = this.schema,
+      table: String = this.table,
+      poolSize: Int = this.poolSize,
+      ssl: Boolean = this.ssl,
+      retentionDays: Int = this.retentionDays,
+      sslMode: String = this.sslMode,
+      mtlsConfig: MtlsConfig = this.mtlsConfig
+  ): PostgresExporterSettings =
+    new PostgresExporterSettings(
+      uri,
+      host,
+      port,
+      database,
+      user,
+      password,
+      schema,
+      table,
+      poolSize,
+      ssl,
+      retentionDays,
+      sslMode,
+      mtlsConfig
+    )
+
   override def toJson: JsValue = PostgresExporterSettings.format.writes(this)
 
   /** the connect options of every pool opened on that database */
@@ -799,6 +891,23 @@ case class PostgresExporterSettings(
 }
 
 object PostgresExporterSettings {
+
+  // the apply of the settings before the tls settings, for the code compiled against it
+  def apply(
+      uri: Option[String],
+      host: String,
+      port: Int,
+      database: String,
+      user: String,
+      password: String,
+      schema: String,
+      table: String,
+      poolSize: Int,
+      ssl: Boolean,
+      retentionDays: Int
+  ): PostgresExporterSettings =
+    new PostgresExporterSettings(uri, host, port, database, user, password, schema, table, poolSize, ssl, retentionDays)
+
   val format = new Format[PostgresExporterSettings] {
     override def reads(json: JsValue): JsResult[PostgresExporterSettings] = Try {
       PostgresExporterSettings(

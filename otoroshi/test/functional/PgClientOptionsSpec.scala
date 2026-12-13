@@ -147,6 +147,18 @@ class PgClientOptionsSpec extends AnyWordSpec with Matchers {
       (json \ "mtlsConfig" \ "trustedCerts").as[Seq[String]] mustBe Seq("ca")
       format.reads(json).get mustBe settings
     }
+
+    "still be built and copied with the signatures from before the tls settings" in {
+      val mtls     = MtlsConfig(trustedCerts = Seq("ca"), mtls = true)
+      val built    = UserAnalyticsExporterSettings(None, "db", 5432, "otoroshi", "u", "p", "public", "t", 10, true, 30, 30000, false, Seq.empty)
+      built mustBe UserAnalyticsExporterSettings(host = "db", user = "u", password = "p", tablePrefix = "t", ssl = true)
+      built mustBe new UserAnalyticsExporterSettings(None, "db", 5432, "otoroshi", "u", "p", "public", "t", 10, true, 30, 30000, false, Seq.empty)
+      val settings = built.copy(sslMode = "verify-full", mtlsConfig = mtls)
+      // the copy from before keeps the tls settings
+      val copied   = settings.copy(None, "other", 5432, "otoroshi", "u", "p", "public", "t", 10, true, 30, 30000, false, Seq.empty)
+      copied mustBe settings.copy(host = "other")
+      copied.mtlsConfig mustBe mtls
+    }
   }
 
   "PostgresExporterSettings" should {
@@ -166,6 +178,14 @@ class PgClientOptionsSpec extends AnyWordSpec with Matchers {
         mtlsConfig = MtlsConfig(trustedCerts = Seq("ca"), mtls = true)
       )
       format.reads(format.writes(settings)).get mustBe settings
+    }
+
+    "still be built and copied with the signatures from before the tls settings" in {
+      val built    = PostgresExporterSettings(None, "db", 5432, "otoroshi", "u", "p", "public", "t", 5, true, 0)
+      built mustBe PostgresExporterSettings(host = "db", user = "u", password = "p", schema = "public", table = "t", ssl = true)
+      built mustBe new PostgresExporterSettings(None, "db", 5432, "otoroshi", "u", "p", "public", "t", 5, true, 0)
+      val settings = built.copy(sslMode = "verify-ca", mtlsConfig = MtlsConfig(trustedCerts = Seq("ca"), mtls = true))
+      settings.copy(None, "other", 5432, "otoroshi", "u", "p", "public", "t", 5, true, 0) mustBe settings.copy(host = "other")
     }
   }
 
@@ -190,6 +210,11 @@ class PgClientOptionsSpec extends AnyWordSpec with Matchers {
       built mustBe new PgStatefulClientConfig("postgresql://db/otoroshi", 2)
       built mustBe PgStatefulClientConfig("postgresql://db/otoroshi", 2, MtlsConfig())
       PgStatefulClientConfig("postgresql://db/otoroshi").poolSize mustBe 10
+      // the copy from before keeps the tls settings
+      val mtls  = MtlsConfig(trustedCerts = Seq("ca"), mtls = true)
+      val tls   = PgStatefulClientConfig("postgresql://db/otoroshi", 2, mtls)
+      tls.copy("postgresql://db/other", 3) mustBe PgStatefulClientConfig("postgresql://db/other", 3, mtls)
+      tls.copy(poolSize = 4) mustBe PgStatefulClientConfig("postgresql://db/otoroshi", 4, mtls)
     }
 
     "be another config when its tls settings change" in {

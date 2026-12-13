@@ -42,6 +42,113 @@ case class UserAnalyticsExporterSettings(
     mtlsConfig: MtlsConfig = MtlsConfig()
 ) extends Exporter {
 
+  // the constructor and the copy of the settings before the tls settings, for the extensions compiled against them: a
+  // default value is resolved where the code is compiled, so a new field changes the signature of the generated ones.
+  // A copy written by hand replaces the generated one, so the full copy is written too
+  def this(
+      uri: Option[String],
+      host: String,
+      port: Int,
+      database: String,
+      user: String,
+      password: String,
+      schema: String,
+      tablePrefix: String,
+      poolSize: Int,
+      ssl: Boolean,
+      retentionDays: Int,
+      statementTimeoutMs: Int,
+      rollupEnabled: Boolean,
+      excludedProjections: Seq[String]
+  ) = this(
+    uri,
+    host,
+    port,
+    database,
+    user,
+    password,
+    schema,
+    tablePrefix,
+    poolSize,
+    ssl,
+    retentionDays,
+    statementTimeoutMs,
+    rollupEnabled,
+    excludedProjections,
+    PgClientOptions.DefaultSslMode,
+    MtlsConfig()
+  )
+
+  def copy(
+      uri: Option[String],
+      host: String,
+      port: Int,
+      database: String,
+      user: String,
+      password: String,
+      schema: String,
+      tablePrefix: String,
+      poolSize: Int,
+      ssl: Boolean,
+      retentionDays: Int,
+      statementTimeoutMs: Int,
+      rollupEnabled: Boolean,
+      excludedProjections: Seq[String]
+  ): UserAnalyticsExporterSettings = new UserAnalyticsExporterSettings(
+    uri,
+    host,
+    port,
+    database,
+    user,
+    password,
+    schema,
+    tablePrefix,
+    poolSize,
+    ssl,
+    retentionDays,
+    statementTimeoutMs,
+    rollupEnabled,
+    excludedProjections,
+    sslMode,
+    mtlsConfig
+  )
+
+  def copy(
+      uri: Option[String] = this.uri,
+      host: String = this.host,
+      port: Int = this.port,
+      database: String = this.database,
+      user: String = this.user,
+      password: String = this.password,
+      schema: String = this.schema,
+      tablePrefix: String = this.tablePrefix,
+      poolSize: Int = this.poolSize,
+      ssl: Boolean = this.ssl,
+      retentionDays: Int = this.retentionDays,
+      statementTimeoutMs: Int = this.statementTimeoutMs,
+      rollupEnabled: Boolean = this.rollupEnabled,
+      excludedProjections: Seq[String] = this.excludedProjections,
+      sslMode: String = this.sslMode,
+      mtlsConfig: MtlsConfig = this.mtlsConfig
+  ): UserAnalyticsExporterSettings = new UserAnalyticsExporterSettings(
+    uri,
+    host,
+    port,
+    database,
+    user,
+    password,
+    schema,
+    tablePrefix,
+    poolSize,
+    ssl,
+    retentionDays,
+    statementTimeoutMs,
+    rollupEnabled,
+    excludedProjections,
+    sslMode,
+    mtlsConfig
+  )
+
   override def toJson: JsValue = UserAnalyticsExporterSettings.format.writes(this)
 
   /** the connect options of every pool opened on that database */
@@ -71,6 +178,39 @@ case class UserAnalyticsExporterSettings(
 }
 
 object UserAnalyticsExporterSettings {
+
+  // the apply of the settings before the tls settings, for the extensions compiled against it
+  def apply(
+      uri: Option[String],
+      host: String,
+      port: Int,
+      database: String,
+      user: String,
+      password: String,
+      schema: String,
+      tablePrefix: String,
+      poolSize: Int,
+      ssl: Boolean,
+      retentionDays: Int,
+      statementTimeoutMs: Int,
+      rollupEnabled: Boolean,
+      excludedProjections: Seq[String]
+  ): UserAnalyticsExporterSettings = new UserAnalyticsExporterSettings(
+    uri,
+    host,
+    port,
+    database,
+    user,
+    password,
+    schema,
+    tablePrefix,
+    poolSize,
+    ssl,
+    retentionDays,
+    statementTimeoutMs,
+    rollupEnabled,
+    excludedProjections
+  )
 
   val ActiveMetadataKey: String = "otoroshi:user-analytics:active"
 
