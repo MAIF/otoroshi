@@ -7,6 +7,7 @@ import org.joda.time.DateTime
 import otoroshi.env.Env
 import otoroshi.events.Exporters.*
 import otoroshi.events.*
+import io.vertx.pgclient.PgConnectOptions
 import otoroshi.next.models.NgTlsConfig
 import otoroshi.next.plugins.api.NgPluginCategory
 import otoroshi.next.utils.JsonHelpers
@@ -14,6 +15,8 @@ import otoroshi.next.workflow.{Node, WorkflowAdminExtension}
 import otoroshi.script.*
 import otoroshi.storage.drivers.inmemory.S3Configuration
 import otoroshi.utils.TypedMap
+import otoroshi.utils.http.MtlsConfig
+import otoroshi.utils.pg.PgClientOptions
 import otoroshi.utils.mailer.*
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
@@ -784,9 +787,15 @@ case class PostgresExporterSettings(
     table: String = "otoroshi_events",
     poolSize: Int = 5,
     ssl: Boolean = false,
-    retentionDays: Int = 0
+    retentionDays: Int = 0,
+    sslMode: String = PgClientOptions.DefaultSslMode,
+    mtlsConfig: MtlsConfig = MtlsConfig()
 ) extends Exporter {
   override def toJson: JsValue = PostgresExporterSettings.format.writes(this)
+
+  /** the connect options of every pool opened on that database */
+  def connectOptions(using env: Env): PgConnectOptions =
+    PgClientOptions(uri, host, port, database, user, password, ssl, sslMode, mtlsConfig)
 }
 
 object PostgresExporterSettings {
@@ -803,7 +812,9 @@ object PostgresExporterSettings {
         table = json.select("table").asOptString.getOrElse("otoroshi_events"),
         poolSize = json.select("pool_size").asOptInt.getOrElse(5),
         ssl = json.select("ssl").asOptBoolean.getOrElse(false),
-        retentionDays = json.select("retention_days").asOptInt.getOrElse(0)
+        retentionDays = json.select("retention_days").asOptInt.getOrElse(0),
+        sslMode = PgClientOptions.readSslMode(json.select("ssl_mode").asOptString),
+        mtlsConfig = MtlsConfig.read(json.select("mtlsConfig").asOpt[JsValue])
       )
     } match {
       case Failure(e) => JsError(e.getMessage)
@@ -821,6 +832,8 @@ object PostgresExporterSettings {
       "table"          -> o.table,
       "pool_size"      -> o.poolSize,
       "ssl"            -> o.ssl,
+      "ssl_mode"       -> o.sslMode,
+      "mtlsConfig"     -> o.mtlsConfig.json,
       "retention_days" -> o.retentionDays
     )
   }

@@ -713,8 +713,30 @@
       },
       "ssl": {
         "type": "boolean",
-        "description": "Whether the connection to the database requires tls (`sslmode=require`). Ignored when `uri` is set: the uri tells it",
+        "description": "Whether the connection to the database uses tls, in the mode `ssl_mode`. Ignored when `uri` is set: its `sslmode` parameter tells it",
         "default": false
+      },
+      "ssl_mode": {
+        "type": "string",
+        "enum": [
+          "disable",
+          "allow",
+          "prefer",
+          "require",
+          "verify-ca",
+          "verify-full"
+        ],
+        "description": "What is verified when `ssl` is true: `require` and `verify-ca` check the certificate chain of the server (against the jdk truststore, or the certificates of `mtlsConfig`), `verify-full` its host name too. Unlike libpq, `require` checks the chain. An unknown value is read as `require`. Ignored when `uri` is set: its `sslmode` parameter tells it",
+        "default": "require",
+        "example": "verify-full"
+      },
+      "mtlsConfig": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MtlsConfig"
+          }
+        ],
+        "description": "The tls settings of the connection to the database, with `ssl` or with the `sslmode` of `uri`: when `mtls` is true, the certificates of otoroshi trusted to verify the server (on top of the jdk truststore) and the client certificate presented. The host name is checked according to the ssl mode, `loose` is not used. Without them, the certificate of the server has to be trusted by the jdk truststore"
       },
       "retention_days": {
         "type": "integer",
@@ -757,7 +779,17 @@
       "table_prefix": "otoroshi_analytics_events",
       "table": "otoroshi_analytics_events",
       "pool_size": 10,
-      "ssl": false,
+      "ssl": true,
+      "ssl_mode": "verify-full",
+      "mtlsConfig": {
+        "certs": [],
+        "trustedCerts": [
+          "postgres-ca"
+        ],
+        "mtls": true,
+        "loose": false,
+        "trustAll": false
+      },
       "retention_days": 30,
       "statement_timeout_ms": 30000,
       "rollup_enabled": false,

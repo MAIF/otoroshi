@@ -2,7 +2,7 @@ package otoroshi.next.analytics.exporter
 
 import org.apache.pekko.http.scaladsl.util.FastFuture
 import io.vertx.core.json.JsonObject
-import io.vertx.pgclient.{PgBuilder, PgConnectOptions, SslMode}
+import io.vertx.pgclient.{PgBuilder, PgConnectOptions}
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.{PoolOptions, Tuple => VertxTuple}
 import otoroshi.env.Env
@@ -12,6 +12,8 @@ import otoroshi.models.{DataExporterConfig, Exporter}
 import otoroshi.next.models.RouteApiRef
 import otoroshi.security.IdGenerator
 import otoroshi.storage.drivers.reactivepg.pgimplicits.*
+import otoroshi.utils.http.MtlsConfig
+import otoroshi.utils.pg.PgClientOptions
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.*
@@ -35,10 +37,16 @@ case class UserAnalyticsExporterSettings(
     retentionDays: Int = 30,
     statementTimeoutMs: Int = 30000,
     rollupEnabled: Boolean = false,
-    excludedProjections: Seq[String] = Seq.empty
+    excludedProjections: Seq[String] = Seq.empty,
+    sslMode: String = PgClientOptions.DefaultSslMode,
+    mtlsConfig: MtlsConfig = MtlsConfig()
 ) extends Exporter {
 
   override def toJson: JsValue = UserAnalyticsExporterSettings.format.writes(this)
+
+  /** the connect options of every pool opened on that database */
+  def connectOptions(using env: Env): PgConnectOptions =
+    PgClientOptions(uri, host, port, database, user, password, ssl, sslMode, mtlsConfig)
 
   /**
    * The name every projection derives its table from.
@@ -90,7 +98,9 @@ object UserAnalyticsExporterSettings {
         retentionDays = json.select("retention_days").asOptInt.getOrElse(30),
         statementTimeoutMs = json.select("statement_timeout_ms").asOptInt.getOrElse(30000),
         rollupEnabled = json.select("rollup_enabled").asOptBoolean.getOrElse(false),
-        excludedProjections = json.select("excluded_projections").asOpt[Seq[String]].getOrElse(Seq.empty)
+        excludedProjections = json.select("excluded_projections").asOpt[Seq[String]].getOrElse(Seq.empty),
+        sslMode = PgClientOptions.readSslMode(json.select("ssl_mode").asOptString),
+        mtlsConfig = MtlsConfig.read(json.select("mtlsConfig").asOpt[JsValue])
       )
     } match {
       case Failure(e) => JsError(e.getMessage)
@@ -111,6 +121,8 @@ object UserAnalyticsExporterSettings {
       "table"                -> o.tablePrefix,
       "pool_size"            -> o.poolSize,
       "ssl"                  -> o.ssl,
+      "ssl_mode"             -> o.sslMode,
+      "mtlsConfig"           -> o.mtlsConfig.json,
       "retention_days"       -> o.retentionDays,
       "statement_timeout_ms" -> o.statementTimeoutMs,
       "rollup_enabled"       -> o.rollupEnabled,
@@ -549,19 +561,8 @@ class UserAnalyticsExporter(config: DataExporterConfig)(using ec: ExecutionConte
 
   def pool: Option[Pool] = Option(poolRef.get())
 
-  private def buildConnectOptions(s: UserAnalyticsExporterSettings): PgConnectOptions = {
-    s.uri match {
-      case Some(uri) => PgConnectOptions.fromUri(uri)
-      case None      =>
-        new PgConnectOptions()
-          .setHost(s.host)
-          .setPort(s.port)
-          .setDatabase(s.database)
-          .setUser(s.user)
-          .setPassword(s.password)
-          .applyOnIf(s.ssl)(_.setSslMode(SslMode.REQUIRE))
-    }
-  }
+  /** names the exporter in the logs: several of them can write to tables of the same name */
+  private def exporterName: String = s"exporter '${config.name}' (${config.id})"
 
   /**
    * Core projections first, so an extension can never take over a family the platform already owns.
@@ -577,7 +578,7 @@ class UserAnalyticsExporter(config: DataExporterConfig)(using ec: ExecutionConte
     exporter[UserAnalyticsExporterSettings] match {
       case None    => FastFuture.successful(())
       case Some(s) =>
-        val newPool = PgBuilder.pool().connectingTo(buildConnectOptions(s)).`with`(new PoolOptions().setMaxSize(s.poolSize)).build()
+        val newPool = PgBuilder.pool().connectingTo(s.connectOptions).`with`(new PoolOptions().setMaxSize(s.poolSize)).build()
         poolRef.set(newPool)
         UserAnalyticsExporterRegistry.register(config.id, this)
         if (env.clusterConfig.mode.isOff || env.clusterConfig.mode.isLeader) {
@@ -596,7 +597,10 @@ class UserAnalyticsExporter(config: DataExporterConfig)(using ec: ExecutionConte
               } else FastFuture.successful(())
             }
             .recover { case e: Throwable =>
-              logger.error(s"[user-analytics-exporter] error while migrating schema for ${AnalyticsSchema.fullTable(s)}", e)
+              logger.error(
+                s"[user-analytics-exporter] $exporterName: error while migrating schema for ${AnalyticsSchema.fullTable(s)}",
+                e
+              )
             }
         } else {
           FastFuture.successful(())
@@ -635,7 +639,7 @@ class UserAnalyticsExporter(config: DataExporterConfig)(using ec: ExecutionConte
               .sequence(writes)
               .map(_ => ExportResult.ExportResultSuccess: ExportResult)
               .recover { case e: Throwable =>
-                logger.error(s"[user-analytics-exporter] send failed", e)
+                logger.error(s"[user-analytics-exporter] $exporterName: send failed", e)
                 ExportResult.ExportResultFailure(e.getMessage)
               }
         }
@@ -669,7 +673,7 @@ class UserAnalyticsExporter(config: DataExporterConfig)(using ec: ExecutionConte
       .map(_ => ())
       .recover { case e: Throwable =>
         logger.error(
-          s"[user-analytics-exporter] error inserting ${events.size} event(s) into ${projection.table(s)} for projection '${projection.id}'",
+          s"[user-analytics-exporter] $exporterName: error inserting ${events.size} event(s) into ${projection.table(s)} for projection '${projection.id}'",
           e
         )
         ()

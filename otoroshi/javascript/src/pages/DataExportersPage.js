@@ -1446,6 +1446,78 @@ class CustomExporterForm extends Component {
   }
 }
 
+const certificateChoice = (a) => ({
+  value: a.id,
+  label: (
+    <span>
+      <span className="badge bg-success" style={{ minWidth: 63 }}>
+        {a.certType}
+      </span>{' '}
+      {a.name} - {a.description}
+    </span>
+  ),
+});
+
+// the tls settings of the postgresql clients, shared by the user analytics and postgresql exporters
+const POSTGRES_TLS_FLOW = [
+  'ssl_mode',
+  'mtlsConfig.mtls',
+  'mtlsConfig.trustAll',
+  'mtlsConfig.certs',
+  'mtlsConfig.trustedCerts',
+];
+
+const POSTGRES_TLS_SCHEMA = {
+  ssl_mode: {
+    type: 'select',
+    display: (v) => tryOrFalse(() => v.ssl),
+    props: {
+      label: 'SSL mode',
+      possibleValues: [
+        { label: 'require (verifies the certificate chain)', value: 'require' },
+        { label: 'verify-ca (verifies the certificate chain)', value: 'verify-ca' },
+        {
+          label: 'verify-full (verifies the certificate chain and the host name)',
+          value: 'verify-full',
+        },
+      ],
+      help: 'Unlike libpq, require verifies the certificate chain of the server too: use custom TLS settings to trust a private authority. With a connection URI, its sslmode parameter is used instead.',
+    },
+  },
+  'mtlsConfig.mtls': {
+    type: 'bool',
+    props: {
+      label: 'Custom TLS Settings',
+      help: 'Trust the server certificate with otoroshi certificates, and present a client certificate. Without them, the server certificate has to be trusted by the JVM.',
+    },
+  },
+  'mtlsConfig.trustAll': {
+    type: 'bool',
+    display: (v) => tryOrFalse(() => v.mtlsConfig.mtls),
+    props: { label: 'TrustAll' },
+  },
+  'mtlsConfig.certs': {
+    type: 'array',
+    display: (v) => tryOrFalse(() => v.mtlsConfig.mtls),
+    props: {
+      label: 'Client certificates',
+      placeholder: 'Choose a client certificate',
+      valuesFrom: '/bo/api/proxy/api/certificates',
+      transformer: certificateChoice,
+    },
+  },
+  'mtlsConfig.trustedCerts': {
+    type: 'array',
+    display: (v) => tryOrFalse(() => v.mtlsConfig.mtls && !v.mtlsConfig.trustAll),
+    props: {
+      label: 'Trusted certificates',
+      placeholder: 'Choose a trusted certificate',
+      valuesFrom: '/bo/api/proxy/api/certificates',
+      transformer: certificateChoice,
+    },
+  },
+};
+
 const possibleExporterConfigFormValues = {
   elastic: {
     flow: [
@@ -3081,6 +3153,7 @@ const possibleExporterConfigFormValues = {
       'table_prefix',
       'pool_size',
       'ssl',
+      ...POSTGRES_TLS_FLOW,
       'retention_days',
       'statement_timeout_ms',
       'rollup_enabled',
@@ -3114,7 +3187,8 @@ const possibleExporterConfigFormValues = {
         props: { label: 'Captured events' },
       },
       pool_size: { type: 'number', props: { label: 'Pool size' } },
-      ssl: { type: 'bool', props: { label: 'SSL (REQUIRE mode)' } },
+      ssl: { type: 'bool', props: { label: 'SSL' } },
+      ...POSTGRES_TLS_SCHEMA,
       retention_days: {
         type: 'number',
         props: { label: 'Retention (days)', placeholder: '30' },
@@ -3142,6 +3216,7 @@ const possibleExporterConfigFormValues = {
       'table',
       'pool_size',
       'ssl',
+      ...POSTGRES_TLS_FLOW,
       'retention_days',
     ],
     schema: {
@@ -3187,8 +3262,9 @@ const possibleExporterConfigFormValues = {
       },
       ssl: {
         type: 'bool',
-        props: { label: 'SSL (REQUIRE mode)' },
+        props: { label: 'SSL' },
       },
+      ...POSTGRES_TLS_SCHEMA,
       retention_days: {
         type: 'number',
         props: {

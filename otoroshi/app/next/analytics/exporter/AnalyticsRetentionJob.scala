@@ -1,7 +1,7 @@
 package otoroshi.next.analytics.exporter
 
 import org.apache.pekko.http.scaladsl.util.FastFuture
-import io.vertx.pgclient.{PgBuilder, PgConnectOptions, SslMode}
+import io.vertx.pgclient.PgBuilder
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.PoolOptions
 import otoroshi.env.Env
@@ -60,20 +60,10 @@ class AnalyticsRetentionJob extends Job {
     AnalyticsProjection.installed(env).filter(_.retention)
 
   private def deleteOld(s: UserAnalyticsExporterSettings, projections: Seq[AnalyticsProjection])(using
+      env: Env,
       ec: ExecutionContext
   ): Future[Unit] = {
-    val opts = s.uri match {
-      case Some(uri) => PgConnectOptions.fromUri(uri)
-      case None      =>
-        new PgConnectOptions()
-          .setHost(s.host)
-          .setPort(s.port)
-          .setDatabase(s.database)
-          .setUser(s.user)
-          .setPassword(s.password)
-          .applyOnIf(s.ssl)(_.setSslMode(SslMode.REQUIRE))
-    }
-    val pool = PgBuilder.pool().connectingTo(opts).`with`(new PoolOptions().setMaxSize(1)).build()
+    val pool = PgBuilder.pool().connectingTo(s.connectOptions).`with`(new PoolOptions().setMaxSize(1)).build()
     projections
       .foldLeft(FastFuture.successful(())) { (acc, projection) =>
         val table = projection.table(s)
