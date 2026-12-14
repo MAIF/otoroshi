@@ -500,6 +500,8 @@ class BackOfficeController(
             // read from and a user analytics exporter is active
             "elasticReads"            -> config.elasticReadsConfig.isDefined,
             "userAnalytics"           -> activeAnalytics.isDefined,
+            // the active user analytics exporter, that the pages without data link to
+            "userAnalyticsExporter"   -> activeAnalytics.map(e => JsString(e.id)).getOrElse(JsNull).as[JsValue],
             // the families of events the active user analytics exporter stores: the audit log and the alert log send to
             // their user analytics dashboards when it stores the audit events and the alerts
             "userAnalyticsCaptured"   -> JsArray(

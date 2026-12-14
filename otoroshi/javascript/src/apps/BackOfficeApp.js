@@ -81,7 +81,6 @@ import { RouteTemplatesPage } from '../pages/RouteTemplatesPage';
 import {
   withUserAnalyticsInsteadOfElastic,
   capturedByUserAnalytics,
-  insteadOfElastic,
 } from '../components/UserAnalyticsInsteadOfElastic';
 
 //[REMOVE SERVICEDESC] class ServiceDescriptorsMigrationPopup extends Component {
@@ -189,23 +188,26 @@ class AnonymousReportingEnable extends Component {
 const GlobalAnalyticsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   GlobalAnalyticsPage,
   'analytics-default-overview',
-  () => ({ from: 'now-24h' })
+  () => ({ from: 'now-24h' }),
+  { title: 'Global analytics' }
 );
 const GlobalEventsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   GlobalEventsPage,
   'analytics-default-events',
-  () => ({ from: 'now-1h' })
+  () => ({ from: 'now-1h' }),
+  { title: 'Global events' }
 );
 const GroupStatsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   GroupStatsPage,
   'analytics-default-group',
-  (props) => ({ group: props.params.titem, from: 'now-24h' })
+  (props) => ({ group: props.params.titem, from: 'now-24h' }),
+  { title: 'Group analytics' }
 );
 const GlobalStatusPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   GlobalStatusPage,
   'analytics-default-health',
   () => ({ from: 'now-30d' }),
-  { when: insteadOfElastic('otoroshi.health-checks') }
+  { projection: 'otoroshi.health-checks', title: 'Global status' }
 );
 // the audit log and the alert log read the datastore: they send to their dashboards when the active user analytics
 // exporter stores the audit events and the alerts
@@ -230,7 +232,8 @@ const AlertPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
 const ApiKeyStatsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   ApiKeyStatsPage,
   'analytics-default-apikey',
-  (props) => ({ apikey: props.params.titem, from: 'now-24h' })
+  (props) => ({ apikey: props.params.titem, from: 'now-24h' }),
+  { title: 'ApiKey analytics' }
 );
 
 const SIDEBAR_MODE_KEY = 'otoroshi-sidebar-mode';

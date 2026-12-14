@@ -1,6 +1,7 @@
 import React, { Component } from 'react';
 import { env as fetchEnv } from '../services/BackOfficeServices';
 import { dashboards, restoreDefaults } from '../pages/analytics/service';
+import { AnalyticsSetupHint } from './AnalyticsSetupHint';
 
 // the metadata of a user dashboard that says which default dashboard it was made from
 const DEFAULT_ID_KEY = 'otoroshi-default-id';
@@ -17,7 +18,7 @@ export const insteadOfElastic = (projectionId) => (env) =>
   !env.elasticReads && capturedByUserAnalytics(projectionId)(env);
 
 // the dashboards of the traffic and of the events read the gateway events
-const insteadOfElasticForGatewayEvents = insteadOfElastic('otoroshi.gateway-events');
+const GATEWAY_EVENTS = 'otoroshi.gateway-events';
 
 /**
  * Stands in front of a page that reads elasticsearch. Without elasticsearch to read from, and with an active user
@@ -25,9 +26,14 @@ const insteadOfElasticForGatewayEvents = insteadOfElastic('otoroshi.gateway-even
  * the entity of the page (`filters`, as the query of the dashboard url: `route`, `apikey`, `group`, `from`, ...). When
  * that default dashboard was deleted, it says so and lets a super admin create it again. Otherwise it shows the page.
  *
- * It sends there only when the active exporter stores the gateway events the dashboard shows. `when(env)` replaces that
- * condition (the health dashboard needs the health checks, the audit log and the alert log their events, with or
- * without elasticsearch), and `reason` the reason the error page gives.
+ * It sends there only when the active exporter stores the events the dashboard shows (`projection`, the gateway events
+ * by default, the health checks for the health dashboard). Without elasticsearch and without those events, it shows
+ * why there is nothing to show and how to set up one or the other, instead of the empty page.
+ *
+ * `when(env)` replaces the condition of the redirect for a page that does not read elasticsearch (the audit log and the
+ * alert log read the datastore, and send to their dashboards when the exporter stores their events): such a page is
+ * shown as is otherwise. `reason` is the reason the error page gives. `onSetup` and `onLeave` set and unset what the
+ * page sets around itself (its title, its sidebar) when the setup hint is shown instead of it.
  */
 export class UserAnalyticsInsteadOfElastic extends Component {
   state = { status: 'checking', superAdmin: false, error: null };
@@ -36,14 +42,26 @@ export class UserAnalyticsInsteadOfElastic extends Component {
     this.check();
   }
 
+  componentWillUnmount() {
+    // the route designer mounts its tabs again on each render: the answers that come after are for nobody
+    this.unmounted = true;
+    if (this.state.status === 'setup' && this.props.onLeave) this.props.onLeave();
+  }
+
   check = () => {
     fetchEnv()
       .then((env) => {
-        const redirect = (this.props.when || insteadOfElasticForGatewayEvents)(env);
-        if (!redirect) {
+        if (this.unmounted) return;
+        const projection = this.props.projection || GATEWAY_EVENTS;
+        const redirect = this.props.when ? this.props.when(env) : insteadOfElastic(projection)(env);
+        if (!redirect && !this.props.when && !env.elasticReads) {
+          // the page is not shown: what it sets around itself (title, sidebar) is set here
+          this.setState({ status: 'setup', env }, () => this.props.onSetup && this.props.onSetup());
+        } else if (!redirect) {
           this.setState({ status: 'page' });
         } else {
           return this.findDashboard().then((dashboard) => {
+            if (this.unmounted) return;
             if (dashboard) {
               this.goTo(dashboard);
             } else {
@@ -52,7 +70,7 @@ export class UserAnalyticsInsteadOfElastic extends Component {
           });
         }
       })
-      .catch(() => this.setState({ status: 'page' }));
+      .catch(() => !this.unmounted && this.setState({ status: 'page' }));
   };
 
   findDashboard = () =>
@@ -90,6 +108,14 @@ export class UserAnalyticsInsteadOfElastic extends Component {
     const { status, superAdmin, error } = this.state;
     if (status === 'page') {
       return this.props.children;
+    }
+    if (status === 'setup') {
+      return (
+        <AnalyticsSetupHint
+          env={this.state.env}
+          projection={this.props.projection || GATEWAY_EVENTS}
+        />
+      );
     }
     if (status !== 'missing') {
       return null;
@@ -143,7 +169,8 @@ export class UserAnalyticsInsteadOfElastic extends Component {
 
 /**
  * The page `Page`, behind a [[UserAnalyticsInsteadOfElastic]] sending to the default dashboard `defaultId` with the
- * filters `filtersOf(props)`, `when` and `reason` of `options` when given
+ * filters `filtersOf(props)`, `projection`, `when` and `reason` of `options` when given, and the title `options.title`
+ * when it shows the setup hint instead of the page
  */
 export function withUserAnalyticsInsteadOfElastic(
   Page,
@@ -157,8 +184,10 @@ export function withUserAnalyticsInsteadOfElastic(
         history={props.history}
         defaultId={defaultId}
         filters={filtersOf(props)}
+        projection={options.projection}
         when={options.when}
         reason={options.reason}
+        onSetup={() => options.title && props.setTitle && props.setTitle(options.title)}
       >
         <Page {...props} />
       </UserAnalyticsInsteadOfElastic>

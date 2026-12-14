@@ -75,6 +75,8 @@ These are default dashboards, recognised by their `otoroshi-default-id` metadata
 
 The health dashboard reads the health checks the exporter stores (see [Choose which events are stored](#choose-which-events-are-stored)): while that family is left out, the global status and the **Health** tab of a route stay the pages that read Elasticsearch. The same goes for the gateway events and the other pages.
 
+With neither Elasticsearch to read from nor an active user analytics store keeping their events, these pages have nothing to show: they say so, and explain how to set up one or the other, with links to the exporters to create, the Danger Zone and this documentation. When the active store only leaves the events out, they link to it to tick them.
+
 The audit log (`/audit`) and the alert log (`/alerts`) read the datastore of Otoroshi, not Elasticsearch. When the active user analytics store keeps the audit events, or the alerts, they open the **Audit log**, or the **Alert log**, dashboard instead (`analytics-default-audit`, `analytics-default-alerts`, last 7 days), whether there is Elasticsearch or not. Leave the family out of the exporter to get the page back.
 
 ## Building a dashboard your way
