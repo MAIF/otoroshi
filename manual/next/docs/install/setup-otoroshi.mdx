@@ -184,7 +184,7 @@ A `redis` stateful client takes the same settings in its `mtlsConfig`:
 
 ### When the dedicated redis of the rate limiter is down
 
-With `otoroshi.rate-limiter.distributed-redis.enabled`, the throttling and the quotas of the API keys count on the dedicated redis of the rate limiter, and so do the API keys, plans and plugins that use the `DistributedRedisThrottlingStrategyConfig` or `LuaDistributedRedisThrottlingStrategyConfig` strategies. When that redis cannot be reached, otoroshi switches all of them to the legacy counters of its datastore, logs it once, and keeps serving the calls. Every `retry-every`, one call tries the dedicated redis again, and the first one it answers switches the counting back to it.
+With `otoroshi.rate-limiter.distributed-redis.enabled`, the throttling and the quotas of the API keys count on the dedicated redis of the rate limiter, and so do the API keys, plans and plugins that use the `DistributedRedisThrottlingStrategyConfig` or `LuaDistributedRedisThrottlingStrategyConfig` strategies. A call whose command fails on that redis is counted on the legacy counters of the datastore and served. After `after-failures` failures in a row, otoroshi stops trying the dedicated redis: it switches all of them to the datastore, logs it once, and keeps serving the calls. Every `retry-every`, one call tries the dedicated redis again, and the first one it answers switches the counting back to it.
 
 It is a best effort: a call is counted on one of the two stores, so, once the dedicated redis is back, a consumer gets again the calls it made while it was down. Without the fallback, the calls counted on the dedicated redis fail while it is down, and so does the admin API, whose API key is counted on it too.
 
@@ -196,6 +196,8 @@ export OTOROSHI_RATE_LIMITER_DISTRIBUTED_REDIS_COMMAND_TIMEOUT=1000
 export OTOROSHI_RATE_LIMITER_DISTRIBUTED_REDIS_FALLBACK_ENABLED=true
 # the time between two tries of the dedicated redis while it cannot be reached, 10000 ms by default
 export OTOROSHI_RATE_LIMITER_DISTRIBUTED_REDIS_FALLBACK_RETRY_EVERY=10000
+# the failures in a row of the dedicated redis that switch the counting to the datastore, 3 by default
+export OTOROSHI_RATE_LIMITER_DISTRIBUTED_REDIS_FALLBACK_AFTER_FAILURES=3
 ```
 
 ## Setup your hosts before running

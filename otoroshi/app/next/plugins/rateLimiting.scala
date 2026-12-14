@@ -1454,7 +1454,17 @@ class RateLimiter(_env: Env) {
     .getOptionalWithFileSupport[Long]("otoroshi.rate-limiter.distributed-redis.fallback.retry-every")
     .getOrElse(10000L)
 
+  // the failures in a row of the dedicated redis that switch the counting to the datastore: a failure alone, a latency
+  // spike or a failover of the redis, does not
+  lazy val distributedRedisFailuresBeforeFallback: Int = _env.configuration
+    .getOptionalWithFileSupport[Int]("otoroshi.rate-limiter.distributed-redis.fallback.after-failures")
+    .getOrElse(3)
+    .max(1)
+
   private val logger = play.api.Logger("otoroshi-rate-limiter")
+
+  // the failures in a row of the dedicated redis while the counting is on it
+  private val distributedRedisFailures = new java.util.concurrent.atomic.AtomicInteger(0)
 
   // 0 while the dedicated redis answers. Once one of its commands has failed, the time from which a call tries it again:
   // the calls before count on the legacy counters of the datastore
@@ -1471,10 +1481,14 @@ class RateLimiter(_env: Env) {
     case s => s
   }
 
+  /** whether the throttling and the quotas count on the datastore because the dedicated redis cannot be reached */
+  def distributedRedisDown: Boolean = distributedRedisRetryAt.get() != 0L
+
   /**
-   * Runs `distributed`, a call to the dedicated redis, and `legacy` when it fails. A failure switches every strategy on
-   * the dedicated redis to the legacy counters of the datastore: from then on, one call every `retry-every` tries the
-   * dedicated redis again, the others count on the datastore, and the first one that succeeds switches back
+   * Runs `distributed`, a call to the dedicated redis, and `legacy` when it fails. `after-failures` failures in a row
+   * switch every strategy on the dedicated redis to the legacy counters of the datastore: from then on, one call every
+   * `retry-every` tries the dedicated redis again, the others count on the datastore, and the first one that succeeds
+   * switches back
    */
   def withDistributedRedisFallback[A](distributed: => Future[A], legacy: => Future[A]): Future[A] = {
     if (!distributedRedisFallbackEnabled) {
@@ -1482,15 +1496,24 @@ class RateLimiter(_env: Env) {
     } else {
       val retryAt = distributedRedisRetryAt.get()
       if (retryAt == 0L) {
-        tryDistributedRedis(distributed).recoverWith { case NonFatal(e) =>
-          distributedRedisFailed(e)
-          legacy
+        tryDistributedRedis(distributed).transformWith {
+          case Success(value) =>
+            if (distributedRedisFailures.get() != 0) distributedRedisFailures.set(0)
+            Future.successful(value)
+          case Failure(e)     =>
+            // the call counts on the datastore, the others go on with the dedicated redis until the failures in a row
+            // reach the threshold
+            if (distributedRedisFailures.incrementAndGet() >= distributedRedisFailuresBeforeFallback) {
+              distributedRedisFailed(e)
+            }
+            legacy
         }
       } else {
         val now = System.currentTimeMillis()
         if (now >= retryAt && distributedRedisRetryAt.compareAndSet(retryAt, now + distributedRedisRetryEvery)) {
           tryDistributedRedis(distributed).transformWith {
             case Success(value) =>
+              distributedRedisFailures.set(0)
               if (distributedRedisRetryAt.getAndSet(0L) != 0L) {
                 logger.info("the dedicated redis of the rate limiter answers again, throttling and quotas count on it")
               }
@@ -1511,7 +1534,9 @@ class RateLimiter(_env: Env) {
     try f
     catch { case NonFatal(e) => Future.failed(e) }
 
+  // switches the counting to the datastore, or keeps it there when the try of a dead redis fails
   private def distributedRedisFailed(e: Throwable): Unit = {
+    distributedRedisFailures.set(0)
     if (distributedRedisRetryAt.getAndSet(System.currentTimeMillis() + distributedRedisRetryEvery) == 0L) {
       logger.warn(
         s"the dedicated redis of the rate limiter cannot be reached (${e.getMessage}), throttling and quotas count on the datastore until it answers again"

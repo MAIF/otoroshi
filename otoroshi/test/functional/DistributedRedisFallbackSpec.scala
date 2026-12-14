@@ -105,7 +105,9 @@ trait DistributedRedisSpec extends PluginsTestSpecBase {
 // sbt "testOnly functional.DistributedRedisFallbackSpec"
 class DistributedRedisFallbackSpec extends DistributedRedisSpec with Eventually {
 
-  override def fallbackConfig: String = "otoroshi.rate-limiter.distributed-redis.fallback.retry-every = 1000"
+  override def fallbackConfig: String =
+    """otoroshi.rate-limiter.distributed-redis.fallback.retry-every = 1000
+      |otoroshi.rate-limiter.distributed-redis.fallback.after-failures = 3""".stripMargin
 
   "the distributed rate limiter" should {
 
@@ -141,6 +143,33 @@ class DistributedRedisFallbackSpec extends DistributedRedisSpec with Eventually 
 
       deleteOtoroshiApiKey(apikey).futureValue
       deleteOtoroshiApiKey(lua).futureValue
+      deleteOtoroshiRoute(route).futureValue
+    }
+
+    "switch to the legacy counters only after the failures in a row of the settings" in {
+      val route  = apikeyRoute()
+      val apikey = apikeyOf(route)
+      call(route, apikey) mustBe Status.OK
+      env.rateLimiter.distributedRedisDown mustBe false
+
+      // the calls before the third failure in a row are counted on the legacy counters, without the switch
+      container.stop()
+      call(route, apikey) mustBe Status.OK
+      env.rateLimiter.distributedRedisDown mustBe false
+      call(route, apikey) mustBe Status.OK
+      env.rateLimiter.distributedRedisDown mustBe false
+      call(route, apikey) mustBe Status.OK
+      env.rateLimiter.distributedRedisDown mustBe true
+      legacyCount(apikey.clientId) mustBe 3
+
+      container = redis()
+      container.start()
+      eventually(timeout(Span(60, Seconds)), interval(Span(500, Millis))) {
+        call(route, apikey) mustBe Status.OK
+        env.rateLimiter.distributedRedisDown mustBe false
+      }
+
+      deleteOtoroshiApiKey(apikey).futureValue
       deleteOtoroshiRoute(route).futureValue
     }
   }
