@@ -137,6 +137,7 @@ class UnitTests
       new ElasticWritesAnalyticsSpec(),
       new LettuceSslOptionsSpec(),
       new PgClientOptionsSpec(),
+      new LettuceClientTlsSpec(),
       new VersionSpec(),
       new SamlValidatorSpec(),
       new LdapFilterSpec(),

@@ -156,6 +156,32 @@ export OTOROSHI_REDIS_LETTUCE_SSL_CLIENT_KEY_PASSWORD="..."
 Otoroshi does not trust the redis certificate through the system truststore anymore just because it is configured here: the certificate chain the server presents must be signed by one of the `trustedCerts`. Peer verification can still be turned off entirely with `otoroshi.redis.lettuce.verifyPeers = false`, which is only meant for local testing.
 :::
 
+The other redis instances otoroshi connects to are reached once the datastore is up: the dedicated redis of the distributed rate limiter (`otoroshi.rate-limiter.distributed-redis`) and the `redis` stateful clients. Their TLS settings therefore name otoroshi certificates, by id, rather than PEM material. The uri still says whether TLS is used (`rediss://`, or `redis+tls://` for StartTLS) and what is verified (`verifyPeer=NONE|CA|FULL`, `FULL` by default, which checks the host name too). With `enabled` off, the server certificate is checked against the system truststore.
+
+```sh
+export OTOROSHI_RATE_LIMITER_DISTRIBUTED_REDIS_URIS="rediss://redis-ratelimit.internal:6379"
+export OTOROSHI_RATE_LIMITER_DISTRIBUTED_REDIS_TLS_ENABLED=true
+# the otoroshi certificates the redis certificate is checked against, separated by ;
+export OTOROSHI_RATE_LIMITER_DISTRIBUTED_REDIS_TLS_TRUSTED_CERTS="internal-ca"
+# the otoroshi certificates presented to a redis requiring mTLS, separated by ;
+export OTOROSHI_RATE_LIMITER_DISTRIBUTED_REDIS_TLS_CERTS="otoroshi-redis-client"
+```
+
+A `redis` stateful client takes the same settings in its `mtlsConfig`:
+
+```json
+{
+  "id": "my-redis",
+  "kind": "redis",
+  "uri": "rediss://redis.internal:6379",
+  "mtlsConfig": {
+    "mtls": true,
+    "trustedCerts": ["internal-ca"],
+    "certs": ["otoroshi-redis-client"]
+  }
+}
+```
+
 ## Setup your hosts before running
 
 By default, Otoroshi starts with domain `oto.tools` that automatically targets `127.0.0.1` with no changes to your `/etc/hosts` file. Of course you can change the domain value, you have to add the values in your `/etc/hosts` file according to the setting you put in Otoroshi configuration or define the right ip address at the DNS provider level
