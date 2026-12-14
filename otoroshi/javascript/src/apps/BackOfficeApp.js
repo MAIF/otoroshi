@@ -197,6 +197,11 @@ const GroupStatsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   'analytics-default-group',
   (props) => ({ group: props.params.titem, from: 'now-24h' })
 );
+const GlobalStatusPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  GlobalStatusPage,
+  'analytics-default-health',
+  () => ({ from: 'now-30d' })
+);
 const ApiKeyStatsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   ApiKeyStatsPage,
   'analytics-default-apikey',
@@ -960,7 +965,7 @@ class BackOfficeAppContainer extends Component {
                       />
                       <Route
                         path="/status"
-                        component={(props) => this.decorate(GlobalStatusPage, props)}
+                        component={(props) => this.decorate(GlobalStatusPageOrUserAnalytics, props)}
                       />
                       <Route
                         path="/user-dashboards/show/:titem"

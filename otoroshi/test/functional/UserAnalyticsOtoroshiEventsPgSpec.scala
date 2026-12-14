@@ -8,7 +8,11 @@ import org.scalatest.concurrent.{IntegrationPatience, ScalaFutures}
 import org.testcontainers.containers.wait.strategy.Wait
 import otoroshi.env.Env
 import otoroshi.next.analytics.exporter.*
-import otoroshi.next.analytics.exporter.OtoroshiEventsProjections.{AlertEventProjection, AuditEventProjection}
+import otoroshi.next.analytics.exporter.OtoroshiEventsProjections.{
+  AlertEventProjection,
+  AuditEventProjection,
+  HealthCheckProjection
+}
 import otoroshi.next.analytics.queries.{AnalyticsQuery, Bucketing, Filters, OtoroshiEventsQueries}
 import otoroshi.storage.drivers.reactivepg.pgimplicits.*
 import play.api.libs.json.*
@@ -19,12 +23,12 @@ import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 
 /**
- * The audit events and the alerts of otoroshi stored by the user analytics exporter, and the queries of the audit log
- * and of the alert log, against a real postgresql.
+ * The audit events, the alerts and the health checks of otoroshi stored by the user analytics exporter, and the queries
+ * of the audit log, of the alert log and of the health of the routes, against a real postgresql.
  *
- *   sbt 'testOnly functional.UserAnalyticsAuditAndAlertsPgSpec'
+ *   sbt 'testOnly functional.UserAnalyticsOtoroshiEventsPgSpec'
  */
-class UserAnalyticsAuditAndAlertsPgSpec
+class UserAnalyticsOtoroshiEventsPgSpec
     extends org.scalatest.wordspec.AnyWordSpec
     with org.scalatest.matchers.must.Matchers
     with OptionValues
@@ -129,6 +133,21 @@ class UserAnalyticsAuditAndAlertsPgSpec
     "alertId"          -> "alert_1"
   )
 
+  private def healthCheck(id: String, routeId: String, health: String, duration: Long, secondsAgo: Int): JsObject =
+    Json.obj(
+      "@type"      -> "HealthCheckEvent",
+      "@id"        -> id,
+      "@timestamp" -> at(secondsAgo),
+      "@service"   -> s"the route $routeId",
+      "@serviceId" -> routeId,
+      "@product"   -> "default",
+      "url"        -> s"http://$routeId.backend/health",
+      "duration"   -> duration,
+      "status"     -> (if (health == "RED") 502 else 200),
+      "logicCheck" -> true,
+      "health"     -> health
+    )
+
   private def insert(projection: AnalyticsProjection, events: Seq[JsValue]): Unit = {
     val rows: java.util.List[VertxTuple] = events.map(e => projection.toTuple(projection.strip(e))).asJava
     await(pool.preparedQuery(projection.insertSql(settings)).executeBatch(rows).scala.map(_ => ()))
@@ -149,6 +168,7 @@ class UserAnalyticsAuditAndAlertsPgSpec
       AnalyticsProjection.routeOf(projections, adminApiEvent("a", 0)).value.id mustBe "otoroshi.audit-events"
       AnalyticsProjection.routeOf(projections, alert("b", "CircuitBreakerOpenedAlert", None, 0)).value.id mustBe "otoroshi.alerts"
       AnalyticsProjection.routeOf(projections, analyticsAlert).value.id mustBe "otoroshi.fired-alerts"
+      AnalyticsProjection.routeOf(projections, healthCheck("h", "route_a", "GREEN", 10, 0)).value.id mustBe "otoroshi.health-checks"
     }
 
     "leave out the audit events of the runs of the jobs, and keep their errors" in {
@@ -227,6 +247,54 @@ class UserAnalyticsAuditAndAlertsPgSpec
       Seq("route_a" -> 2L)
       items(OtoroshiEventsQueries.AlertEventsList, lastHour.copy(routeId = Some("route_a")))
         .map(i => (i \ "key").as[String]) mustBe Seq("al_2", "al_1")
+    }
+  }
+
+  "The health of the routes" should {
+
+    "count a check as up when it is GREEN or YELLOW, or without health when it got no error and a status under 500" in {
+      Seq("GREEN" -> true, "YELLOW" -> true, "RED" -> false, "BLACK" -> false).foreach { case (h, up) =>
+        HealthCheckProjection.up(healthCheck("h", "route_a", h, 10, 0)) mustBe up
+      }
+      val withoutHealth = healthCheck("h", "route_a", "GREEN", 10, 0) - "health"
+      HealthCheckProjection.up(withoutHealth) mustBe true
+      HealthCheckProjection.up(withoutHealth ++ Json.obj("status" -> 503)) mustBe false
+      HealthCheckProjection.up(withoutHealth ++ Json.obj("error" -> "timeout")) mustBe false
+    }
+
+    "store the health checks and give the uptime, overall and by route, the least available first" taggedAs Docker in {
+      insert(
+        HealthCheckProjection,
+        Seq(
+          healthCheck("h_1", "route_a", "GREEN", 10, 50),
+          healthCheck("h_2", "route_a", "GREEN", 20, 40),
+          healthCheck("h_3", "route_a", "RED", 30, 30),
+          healthCheck("h_4", "route_a", "YELLOW", 40, 20),
+          healthCheck("h_5", "route_b", "GREEN", 10, 15),
+          healthCheck("h_6", "route_b", "BLACK", 50, 10)
+        )
+      )
+      (run(OtoroshiEventsQueries.HealthUptime) \ "value").as[Double] mustBe (4.0 / 6.0 +- 0.0001)
+      (run(OtoroshiEventsQueries.HealthUptime, lastHour.copy(routeId = Some("route_a"))) \ "value").as[Double] mustBe 0.75
+
+      val routes = items(OtoroshiEventsQueries.HealthUptimeByRoute)
+      routes.map(r => (r \ "key").as[String]) mustBe Seq("route_b", "route_a")
+      (routes.head \ "uptime").as[String] mustBe "50.00 %"
+      (routes.head \ "checks").as[Long] mustBe 2
+      (routes.head \ "last_health").as[String] mustBe "BLACK"
+      (routes(1) \ "route").as[String] mustBe "the route route_a"
+      (routes(1) \ "avg_ms").as[Long] mustBe 25
+    }
+
+    "count the checks by health over time, and list the last ones of a route" taggedAs Docker in {
+      val series = (run(OtoroshiEventsQueries.HealthByStatusTs) \ "series").as[Seq[JsObject]].map { s =>
+        (s \ "name").as[String] -> (s \ "points").as[Seq[JsObject]].map(p => (p \ "value").as[Long]).sum
+      }
+      series mustBe Seq("GREEN" -> 3L, "YELLOW" -> 1L, "RED" -> 1L, "BLACK" -> 1L)
+      val checks = items(OtoroshiEventsQueries.HealthChecksList, lastHour.copy(routeId = Some("route_b")))
+      checks.map(c => (c \ "key").as[String]) mustBe Seq("h_6", "h_5")
+      (checks.head \ "health").as[String] mustBe "BLACK"
+      (checks.head \ "duration_ms").as[String] mustBe "50"
     }
   }
 }

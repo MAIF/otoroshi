@@ -422,7 +422,13 @@ class RouteDesigner extends React.Component {
           {
             path: `${match.url}/health`,
             component: (props) => (
-              <ServiceHealthPage {...props} title={this.state.value?.name} {...match} />
+              <UserAnalyticsInsteadOfElastic
+                history={props.history}
+                defaultId="analytics-default-health"
+                filters={{ route: match.params.routeId, from: 'now-30d' }}
+              >
+                <ServiceHealthPage {...props} title={this.state.value?.name} {...match} />
+              </UserAnalyticsInsteadOfElastic>
             ),
           },
           {

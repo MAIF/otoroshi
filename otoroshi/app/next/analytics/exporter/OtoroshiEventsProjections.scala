@@ -6,8 +6,8 @@ import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.*
 
 /**
- * The audit events and the alerts of otoroshi, stored by the user analytics exporter so that the audit log and the
- * alert log can be read, filtered and charted like the gateway events.
+ * The audit events, the alerts and the health checks of otoroshi, stored by the user analytics exporter so that the
+ * audit log, the alert log and the health of the routes can be read, filtered and charted like the gateway events.
  *
  * They are routed after the projections of the extensions ([[AnalyticsProjection.installed]]): an extension that
  * already stores some of these events in a table of its own keeps them. Like any projection, an exporter can leave them
@@ -19,7 +19,7 @@ import play.api.libs.json.*
 object OtoroshiEventsProjections {
 
   /** the projections, in routing order */
-  val all: Seq[AnalyticsProjection] = Seq(AuditEventProjection, AlertEventProjection)
+  val all: Seq[AnalyticsProjection] = Seq(AuditEventProjection, AlertEventProjection, HealthCheckProjection)
 
   private def ts(event: JsValue): java.time.OffsetDateTime =
     event
@@ -156,6 +156,59 @@ object OtoroshiEventsProjections {
           event.select("alert").asOptString.orNull,
           event.select("message").asOptString.orNull,
           // a json object, not its text: vert.x would store a string bound to a jsonb parameter as a json string
+          new io.vertx.core.json.JsonObject(Json.stringify(event))
+        )).toArray
+      )
+  }
+
+  /**
+   * The health checks of the routes: what the status page and the health of a route read from elasticsearch. A check is
+   * up when its health is `GREEN` or `YELLOW` (`RED`: the backend answered an error, `BLACK`: the check failed), or,
+   * without health, when it got no error and a status under 500
+   */
+  object HealthCheckProjection extends AnalyticsProjection {
+    override val id                                                  = "otoroshi.health-checks"
+    override val name                                                = "Health checks"
+    override val description                                         =
+      "The health checks of the routes. Feeds the health dashboard, the status of the routes."
+    override def accepts(event: JsValue): Boolean                    =
+      event.select("@type").asOptString.contains("HealthCheckEvent")
+    override def table(s: UserAnalyticsExporterSettings): String     = s.prefixedTable("health_checks")
+    override def createTableSql(s: UserAnalyticsExporterSettings)    =
+      s"""
+         |CREATE TABLE IF NOT EXISTS ${table(s)} (
+         |${AnalyticsProjection.commonColumns}
+         |  url             TEXT,
+         |  health          TEXT,
+         |  status          SMALLINT,
+         |  duration_ms     INTEGER,
+         |  up              BOOLEAN     NOT NULL DEFAULT false,
+         |  error           TEXT,
+         |  raw             JSONB       NOT NULL DEFAULT '{}'::jsonb
+         |);
+         |""".stripMargin
+    override def indexStatements(s: UserAnalyticsExporterSettings)   =
+      AnalyticsProjection.commonIndexes(table(s), s"${s.tablePrefix}_hc")
+    override def insertSql(s: UserAnalyticsExporterSettings): String =
+      s"""INSERT INTO ${table(s)} ($commonInsertColumns, url, health, status, duration_ms, up, error, raw)
+         |VALUES ($$1, $$2, $$3, $$4, $$5, $$6, $$7, $$8, $$9, $$10, $$11, $$12, $$13, $$14, $$15, $$16, $$17, $$18, $$19::jsonb)
+         |ON CONFLICT (id) DO NOTHING;""".stripMargin
+
+    def up(event: JsValue): Boolean = event.select("health").asOptString match {
+      case Some(health) => health == "GREEN" || health == "YELLOW"
+      case None         =>
+        event.select("error").asOptString.isEmpty && event.select("status").asOpt[Int].exists(_ < 500)
+    }
+
+    override def toTuple(event: JsValue): VertxTuple =
+      VertxTuple.from(
+        (common(event) ++ Seq(
+          event.select("url").asOptString.orNull,
+          event.select("health").asOptString.orNull,
+          event.select("status").asOpt[Int].map(s => java.lang.Short.valueOf(s.toShort)).orNull,
+          event.select("duration").asOpt[Long].map(d => java.lang.Integer.valueOf(d.toInt)).orNull,
+          java.lang.Boolean.valueOf(up(event)),
+          event.select("error").asOptString.orNull,
           new io.vertx.core.json.JsonObject(Json.stringify(event))
         )).toArray
       )

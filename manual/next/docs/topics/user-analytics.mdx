@@ -50,6 +50,7 @@ On the exporter page, click **Set as active analytics exporter**. From now on, e
 - **Events** — the last events of the gateway, one click on a row shows the event whole
 - **Audit log** — what the admins did: admin API calls, backoffice actions, logins
 - **Alert log** — the alerts raised by Otoroshi: API key secrets rotation, circuit breakers, discarded sessions...
+- **Health** — the health checks of the routes: uptime, health and response time over time, the uptime of each route, the last checks
 
 <Image src="/img/docs/user-dashboards/user-dashboards-home.png" />
 
@@ -57,7 +58,7 @@ That's it. You're live.
 
 ### Without Elasticsearch
 
-The analytics pages of the backoffice read Elasticsearch: the global analytics (`/stats`), the global events (`/events`), the **Analytics** and **Events** tabs of a route, the stats of a service group and of an API key. When the global config has no Elasticsearch to read from (`elasticReadsConfig`) and a user analytics store is active, they open the user analytics dashboard that shows the same thing instead, filtered on their route, group or API key:
+The analytics pages of the backoffice read Elasticsearch: the global analytics (`/stats`), the global events (`/events`), the global status (`/status`), the **Analytics**, **Events** and **Health** tabs of a route, the stats of a service group and of an API key. When the global config has no Elasticsearch to read from (`elasticReadsConfig`) and a user analytics store is active, they open the user analytics dashboard that shows the same thing instead, filtered on their route, group or API key:
 
 | Page | Dashboard | Filters |
 |---|---|---|
@@ -65,12 +66,14 @@ The analytics pages of the backoffice read Elasticsearch: the global analytics (
 | Global events | Events | last hour |
 | Analytics tab of a route | Route analytics | the route, last 24 hours |
 | Events tab of a route | Events | the route, last hour |
+| Global status | Health | last 30 days |
+| Health tab of a route | Health | the route, last 30 days |
 | Stats of a service group | Group analytics | the group, last 24 hours |
 | Stats of an API key | API key analytics | the API key, last 24 hours |
 
-These are default dashboards, recognised by their `otoroshi-default-id` metadata (`analytics-default-overview`, `analytics-default-events`, `analytics-default-route`, `analytics-default-group`, `analytics-default-apikey`): they can be customised like any other. When one of them was deleted, the page says so, and a super admin can create it again from there (`POST /api/analytics/dashboards/_restore-defaults?default_id=...`).
+These are default dashboards, recognised by their `otoroshi-default-id` metadata (`analytics-default-overview`, `analytics-default-events`, `analytics-default-health`, `analytics-default-route`, `analytics-default-group`, `analytics-default-apikey`): they can be customised like any other. When one of them was deleted, the page says so, and a super admin can create it again from there (`POST /api/analytics/dashboards/_restore-defaults?default_id=...`).
 
-The health pages (the global status and the **Health** tab of a route) read the health checks stored in Elasticsearch, which the user analytics store does not keep: they still need Elasticsearch.
+The health dashboard reads the health checks the exporter stores (see [Choose which events are stored](#choose-which-events-are-stored)): it shows nothing while that family is left out.
 
 ## Building a dashboard your way
 
@@ -163,6 +166,17 @@ The query catalogue ships with everything most teams need, day one. Each one can
 | `alert_events_ts` | Number of alerts over time |
 | `alert_events_by_type` | Top kinds of alerts |
 | `alert_events_by_route` | Top routes by alert count |
+
+### Health of the routes
+
+| Query | What it tells you |
+|---|---|
+| `health_uptime` | Share of the health checks that were up |
+| `health_uptime_ts` | Uptime over time |
+| `health_by_status_ts` | `GREEN` / `YELLOW` / `RED` / `BLACK` checks over time |
+| `health_response_time_ts` | Average response time of the health checks over time |
+| `health_uptime_by_route` | Uptime, number of checks, average response time and last health of each route, the least available first. A click on a row filters on the route |
+| `health_checks_list` | The last health checks, newest first (`limit`). A click on a row shows the check whole |
 
 Every query supports the same filters — route, API, API key, group, time window — so you can scope any of them to a specific slice of your traffic. Most timeseries queries also support the **Compare period** overlay for week-over-week or day-over-day visual checks.
 
@@ -285,12 +299,14 @@ Prefix the query id with your extension namespace (`waf.blocked_per_route`, `bil
 
 ### Choose which events are stored
 
-The exporter does not only store gateway events. Each family of events it knows how to store is a *projection*: gateway events, fired alerts, audit events and alerts come with Otoroshi, and admin extensions can add their own (LLM usage, WAF events, MCP calls, ...).
+The exporter does not only store gateway events. Each family of events it knows how to store is a *projection*: gateway events, fired alerts, audit events, alerts and health checks come with Otoroshi, and admin extensions can add their own (LLM usage, WAF events, MCP calls, ...).
 
 - **Audit events** (`otoroshi.audit-events`, table `<prefix>_audit_events`): what goes to the audit log, the admin API calls, the backoffice actions, the logins. The audit events of the runs of the jobs (`JobRunEvent`, `JobStartedEvent`, `JobStoppedEvent`), emitted at each run of each job, are left out; the errors of the jobs (`JobErrorEvent`) are kept.
 - **Alerts** (`otoroshi.alerts`, table `<prefix>_alert_events`): the alerts of Otoroshi, but the ones of the user analytics alert rules, which go to their own alert log.
 
-These two come after the projections of the admin extensions: an extension that stores some of these events in a table of its own keeps them. They carry no tenant, so they land in the `default` tenant.
+- **Health checks** (`otoroshi.health-checks`, table `<prefix>_health_checks`): the health checks of the routes. A check is up when its health is `GREEN` or `YELLOW` (`RED`: the backend answered an error, `BLACK`: the check failed), or, without health, when it got no error and a status under 500.
+
+These three come after the projections of the admin extensions: an extension that stores some of these events in a table of its own keeps them. They carry no tenant, so they land in the `default` tenant.
 
 The **Captured events** section of the exporter config lists every projection available on your instance, with the table it writes to. Turn one off to stop storing its events and save space. Its table is still created and still pruned by the retention job, so the queries, widgets and alerts built on it keep working, they just stop seeing new data. Turning it back on resumes the writes, with no migration.
 

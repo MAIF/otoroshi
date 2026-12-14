@@ -274,6 +274,36 @@ object DefaultDashboards {
         w("alert-routes", "Top routes by alerts", "alert_events_by_route", "bar", 2, 2, params = Json.obj("top_n" -> 10)),
         w("alert-events", "Last alerts", "alert_events_list", "table", 4, 4, params = Json.obj("limit" -> 100))
       )
+    ),
+    // the status page and the health of a route, from the health checks the exporter stores
+    Spec(
+      "analytics-default-health",
+      "Health",
+      "The health checks of the routes, of the route of the route filter when there is one",
+      Seq(
+        w("uptime", "Uptime", "health_uptime", "metric", 1, 1, options = Json.obj("format" -> "percent")),
+        w("uptime-ts", "Uptime over time", "health_uptime_ts", "line", 4, 2, options = Json.obj("format" -> "percent")),
+        w(
+          "health-ts",
+          "Health over time",
+          "health_by_status_ts",
+          "area",
+          2,
+          2,
+          options = Json.obj("stacked" -> true)
+        ),
+        w(
+          "response-time",
+          "Health check response time",
+          "health_response_time_ts",
+          "line",
+          2,
+          2,
+          options = Json.obj("format" -> "ms")
+        ),
+        w("uptime-routes", "Uptime by route", "health_uptime_by_route", "table", 4, 3, params = Json.obj("top_n" -> 100)),
+        w("checks", "Last health checks", "health_checks_list", "table", 4, 3, params = Json.obj("limit" -> 100))
+      )
     )
   )
 

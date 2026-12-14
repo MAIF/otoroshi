@@ -9,6 +9,7 @@ const QUERY_TO_FILTER = {
   requests_by_api: 'api',
   requests_by_apikey: 'apikey',
   alert_events_by_route: 'route',
+  health_uptime_by_route: 'route',
 };
 
 // ============================================================================
