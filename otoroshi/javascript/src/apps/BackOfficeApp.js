@@ -189,13 +189,13 @@ const GlobalAnalyticsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   GlobalAnalyticsPage,
   'analytics-default-overview',
   () => ({ from: 'now-24h' }),
-  { title: 'Global analytics' }
+  { title: 'Analytics' }
 );
 const GlobalEventsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   GlobalEventsPage,
   'analytics-default-events',
   () => ({ from: 'now-1h' }),
-  { title: 'Global events' }
+  { title: 'Events log' }
 );
 const GroupStatsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   GroupStatsPage,
