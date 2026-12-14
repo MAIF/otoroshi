@@ -1282,13 +1282,7 @@ const ApiKeysConstants = {
               e.preventDefault();
               e.stopPropagation();
             }
-            if (window.location.pathname.indexOf('/bo/dashboard/routes') === 0) {
-              window.location = `/bo/dashboard/lines/prod/services/${that.props.params.routeId}/apikeys/edit/${item.clientId}/stats`;
-            } else {
-              window.location = `/bo/dashboard/lines/prod/services/${
-                that.state.service ? that.state.service.id : '-'
-              }/apikeys/edit/${item.clientId}/stats`;
-            }
+            window.location = `/bo/dashboard/apikeys/edit/${item.clientId}/stats`;
           }}
         >
           <i className="fas fa-chart-bar" />

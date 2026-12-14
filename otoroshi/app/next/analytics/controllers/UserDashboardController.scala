@@ -27,8 +27,14 @@ class UserDashboardController(ApiAction: ApiAction, cc: ControllerComponents)(us
 
   def restoreDefaults: Action[AnyContent] = ApiAction.async { ctx =>
     requireSuperAdmin(ctx) {
+      // the default dashboards to restore, all the missing ones without it
+      val defaultIds = ctx.request.queryString
+        .getOrElse("default_id", Seq.empty)
+        .flatMap(_.split(","))
+        .map(_.trim)
+        .filter(_.nonEmpty)
       otoroshi.next.analytics.defaults.DefaultDashboards
-        .restoreAll()
+        .restore(defaultIds)
         .map { created =>
           Ok(Json.obj("created" -> JsArray(created.map(JsString.apply)), "count" -> created.size))
         }

@@ -495,7 +495,9 @@ function formatCell(v) {
 export function TableWidget({ data, options = {}, height, onItemClick }) {
   const items = (data && (data.items || data.rows)) || [];
   const fmt = formatterOf(options);
-  const cols = items.length > 0 ? Object.keys(items[0]).filter((k) => k !== 'key') : [];
+  // `key` and the fields starting with `_` are data for a click on the row, not columns
+  const cols =
+    items.length > 0 ? Object.keys(items[0]).filter((k) => k !== 'key' && !k.startsWith('_')) : [];
   // numbers read down a column only when they line up on the right
   const numeric = cols.filter(
     (c) => c === 'value' || items.every((row) => row[c] == null || typeof row[c] === 'number')

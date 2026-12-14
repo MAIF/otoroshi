@@ -465,6 +465,7 @@ class BackOfficeController(
         users              <- env.datastores.simpleAdminDataStore.findAll()
         refusedOpt         <- env.datastores.rawDataStore.get(s"${env.storageRoot}:backoffice:anonymous-reporting-refused")
         preferences        <- env.datastores.adminPreferencesDatastore.getPreferencesOrSetDefault(ctx.user.email)
+        activeAnalytics    <- otoroshi.next.analytics.exporter.UserAnalyticsExporterSettings.findActiveAnalyticsExporter
         //[REMOVE SERVICEDESC] serviceDescriptors <- env.datastores.serviceDescriptorDataStore.count()
       } yield {
         val reporting                 = AnonymousReportingJobConfig.fromEnv(env)
@@ -495,6 +496,10 @@ class BackOfficeController(
             "scriptingEnabled"        -> env.scriptingEnabled,
             "otoroshiLogo"            -> env.otoroshiLogo,
             "clusterRole"             -> env.clusterConfig.mode.name,
+            // the pages that read elasticsearch send to the user analytics dashboards when there is no elasticsearch to
+            // read from and a user analytics exporter is active
+            "elasticReads"            -> config.elasticReadsConfig.isDefined,
+            "userAnalytics"           -> activeAnalytics.isDefined,
             "snowMonkeyRunning"       -> config.snowMonkeyConfig.enabled,
             "changePassword"          -> changePassword,
             "mailgun"                 -> config.mailerSettings.isDefined,

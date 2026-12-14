@@ -50,7 +50,18 @@ export class WidgetWrapper extends Component {
   }
 
   handleItemClick = (item) => {
-    if (!item || !this.props.onDrillDown) return;
+    if (!item) return;
+    // a row of the events list shows the stored event whole, as the events pages do
+    if (this.props.widget && this.props.widget.query === 'events_list') {
+      if (item._raw) {
+        window.newAlert(
+          <pre style={{ height: 400, overflow: 'auto' }}>{JSON.stringify(item._raw, null, 2)}</pre>,
+          'Event'
+        );
+      }
+      return;
+    }
+    if (!this.props.onDrillDown) return;
     const filterKey = QUERY_TO_FILTER[this.props.widget && this.props.widget.query];
     if (!filterKey) return;
     const value = item.key != null ? item.key : item.value;

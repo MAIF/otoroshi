@@ -25,6 +25,7 @@ import PageTitle from '../../components/PageTitle';
 import { Dropdown } from '../../components/Dropdown';
 import { YAMLExportButton } from '../../components/exporters/YAMLButton';
 import { JsonExportButton } from '../../components/exporters/JSONButton';
+import { UserAnalyticsInsteadOfElastic } from '../../components/UserAnalyticsInsteadOfElastic';
 
 function DuplicateModalContent({ value }) {
   return (
@@ -427,7 +428,13 @@ class RouteDesigner extends React.Component {
           {
             path: `${match.url}/analytics`,
             component: (props) => (
-              <ServiceAnalyticsPage {...props} title={this.state.value?.name} {...match} />
+              <UserAnalyticsInsteadOfElastic
+                history={props.history}
+                defaultId="analytics-default-route"
+                filters={{ route: match.params.routeId, from: 'now-24h' }}
+              >
+                <ServiceAnalyticsPage {...props} title={this.state.value?.name} {...match} />
+              </UserAnalyticsInsteadOfElastic>
             ),
           },
           {
@@ -451,7 +458,13 @@ class RouteDesigner extends React.Component {
           {
             path: `${match.url}/events`,
             component: (props) => (
-              <ServiceEventsPage {...props} title={this.state.value?.name} {...match} />
+              <UserAnalyticsInsteadOfElastic
+                history={props.history}
+                defaultId="analytics-default-events"
+                filters={{ route: match.params.routeId, from: 'now-1h' }}
+              >
+                <ServiceEventsPage {...props} title={this.state.value?.name} {...match} />
+              </UserAnalyticsInsteadOfElastic>
             ),
           },
           {

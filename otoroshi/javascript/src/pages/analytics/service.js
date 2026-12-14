@@ -37,10 +37,14 @@ export const setActiveExporter = (id) =>
 export const migrateLegacy = (payload) =>
   fetchJson(`${analyticsBase}/_migrate`, { method: 'POST', body: payload }).then((r) => r.json());
 
-export const restoreDefaults = () =>
-  fetchJson(`${analyticsBase}/dashboards/_restore-defaults`, { method: 'POST' }).then((r) =>
-    r.json()
-  );
+// the default dashboards that were deleted, only the one of `defaultId` when it is given
+export const restoreDefaults = (defaultId) =>
+  fetchJson(
+    `${analyticsBase}/dashboards/_restore-defaults${
+      defaultId ? `?default_id=${encodeURIComponent(defaultId)}` : ''
+    }`,
+    { method: 'POST' }
+  ).then((r) => r.json());
 
 // CRUD dashboards goes through the generic Resource router.
 export const dashboards = apisClient('analytics.otoroshi.io', 'v1', 'user-dashboards');

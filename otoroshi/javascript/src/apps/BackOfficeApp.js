@@ -78,6 +78,7 @@ import { NgFormPlayground } from '../components/nginputs';
 import { NgSelectRenderer } from '../components/nginputs';
 import Loader from '../components/Loader';
 import { RouteTemplatesPage } from '../pages/RouteTemplatesPage';
+import { withUserAnalyticsInsteadOfElastic } from '../components/UserAnalyticsInsteadOfElastic';
 
 //[REMOVE SERVICEDESC] class ServiceDescriptorsMigrationPopup extends Component {
 //[REMOVE SERVICEDESC] render() {
@@ -179,6 +180,28 @@ class AnonymousReportingEnable extends Component {
     );
   }
 }
+
+// the pages that read elasticsearch, or the user analytics dashboards that show the same without elasticsearch
+const GlobalAnalyticsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  GlobalAnalyticsPage,
+  'analytics-default-overview',
+  () => ({ from: 'now-24h' })
+);
+const GlobalEventsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  GlobalEventsPage,
+  'analytics-default-events',
+  () => ({ from: 'now-1h' })
+);
+const GroupStatsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  GroupStatsPage,
+  'analytics-default-group',
+  (props) => ({ group: props.params.titem, from: 'now-24h' })
+);
+const ApiKeyStatsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  ApiKeyStatsPage,
+  'analytics-default-apikey',
+  (props) => ({ apikey: props.params.titem, from: 'now-24h' })
+);
 
 const SIDEBAR_MODE_KEY = 'otoroshi-sidebar-mode';
 
@@ -594,6 +617,10 @@ class BackOfficeAppContainer extends Component {
                         )}
                       />
                       <Route
+                        path="/apikeys/:taction/:titem/stats"
+                        component={(props) => this.decorate(ApiKeyStatsPageOrUserAnalytics, props)}
+                      />
+                      <Route
                         path="/apikeys/:taction/:titem"
                         component={(props) =>
                           this.decorate(ApiKeysPage, {
@@ -829,7 +856,7 @@ class BackOfficeAppContainer extends Component {
 
                       <Route
                         path="/groups/:taction/:titem/stats"
-                        component={(props) => this.decorate(GroupStatsPage, props)}
+                        component={(props) => this.decorate(GroupStatsPageOrUserAnalytics, props)}
                       />
                       <Route
                         path="/groups/:taction/:titem"
@@ -929,7 +956,7 @@ class BackOfficeAppContainer extends Component {
                       />
                       <Route
                         path="/stats"
-                        component={(props) => this.decorate(GlobalAnalyticsPage, props)}
+                        component={(props) => this.decorate(GlobalAnalyticsPageOrUserAnalytics, props)}
                       />
                       <Route
                         path="/status"
@@ -969,7 +996,7 @@ class BackOfficeAppContainer extends Component {
                       />
                       <Route
                         path="/events"
-                        component={(props) => this.decorate(GlobalEventsPage, props)}
+                        component={(props) => this.decorate(GlobalEventsPageOrUserAnalytics, props)}
                       />
                       <Route
                         path="/node/eventstream"

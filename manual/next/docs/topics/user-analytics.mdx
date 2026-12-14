@@ -46,10 +46,29 @@ On the exporter page, click **Set as active analytics exporter**. From now on, e
 - **Errors** — error rate, top failing routes, status classes over time
 - **APIs & Routes** — top consumers, traffic per API, domain breakdown
 - **Consumers** — top API keys, top users, top countries
+- **Route analytics**, **API key analytics**, **Group analytics** — the traffic of the route, API key or group picked in the filters
+- **Events** — the last events of the gateway, one click on a row shows the event whole
 
 <Image src="/img/docs/user-dashboards/user-dashboards-home.png" />
 
 That's it. You're live.
+
+### Without Elasticsearch
+
+The analytics pages of the backoffice read Elasticsearch: the global analytics (`/stats`), the global events (`/events`), the **Analytics** and **Events** tabs of a route, the stats of a service group and of an API key. When the global config has no Elasticsearch to read from (`elasticReadsConfig`) and a user analytics store is active, they open the user analytics dashboard that shows the same thing instead, filtered on their route, group or API key:
+
+| Page | Dashboard | Filters |
+|---|---|---|
+| Global analytics | Global Overview | last 24 hours |
+| Global events | Events | last hour |
+| Analytics tab of a route | Route analytics | the route, last 24 hours |
+| Events tab of a route | Events | the route, last hour |
+| Stats of a service group | Group analytics | the group, last 24 hours |
+| Stats of an API key | API key analytics | the API key, last 24 hours |
+
+These are default dashboards, recognised by their `otoroshi-default-id` metadata (`analytics-default-overview`, `analytics-default-events`, `analytics-default-route`, `analytics-default-group`, `analytics-default-apikey`): they can be customised like any other. When one of them was deleted, the page says so, and a super admin can create it again from there (`POST /api/analytics/dashboards/_restore-defaults?default_id=...`).
+
+The health pages (the global status and the **Health** tab of a route) read the health checks stored in Elasticsearch, which the user analytics store does not keep: they still need Elasticsearch.
 
 ## Building a dashboard your way
 
@@ -123,6 +142,12 @@ The query catalogue ships with everything most teams need, day one. Each one can
 | `requests_by_user` | Top end-users (when authenticated via private apps) |
 | `requests_by_domain` | Top hostnames hitting your gateway |
 | `requests_by_country` | Geographic breakdown |
+
+### Events
+
+| Query | What it tells you |
+|---|---|
+| `events_list` | The last events, newest first (`limit`, 100 by default, 1000 at most), drawn as a table. A click on a row shows the stored event whole |
 
 Every query supports the same filters — route, API, API key, group, time window — so you can scope any of them to a specific slice of your traffic. Most timeseries queries also support the **Compare period** overlay for week-over-week or day-over-day visual checks.
 
