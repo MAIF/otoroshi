@@ -508,7 +508,8 @@ function compareRows(col, numericCol, desc) {
   };
 }
 
-const TABLE_PAGE_SIZES = [10, 25, 50, 100];
+// the height of a row before the first one is measured
+const TABLE_ROW_HEIGHT = 31;
 
 const TABLE_TOOLBAR = {
   display: 'flex',
@@ -532,7 +533,9 @@ export function TableWidget({ data, options = {}, height, onItemClick }) {
   // the sorted column and its direction, none for the order of the query
   const [sort, setSort] = React.useState(null);
   const [page, setPage] = React.useState(0);
-  const [pageSize, setPageSize] = React.useState(options.pageSize || 25);
+  // a page holds the rows the widget has room for: the table never scrolls, it pages
+  const [pageSize, setPageSize] = React.useState(10);
+  const body = React.useRef(null);
   const items = (data && (data.items || data.rows)) || [];
   const fmt = formatterOf(options);
   // `key` and the fields starting with `_` are data for a click on the row, not columns
@@ -557,6 +560,25 @@ export function TableWidget({ data, options = {}, height, onItemClick }) {
   const current = Math.min(page, pages - 1);
   const rows = sorted.slice(current * pageSize, (current + 1) * pageSize);
 
+  // the rows that fit under the header, measured again when the widget is resized
+  React.useEffect(() => {
+    const el = body.current;
+    if (!el) return undefined;
+    const fit = () => {
+      const head = el.querySelector('thead');
+      const row = el.querySelector('tbody tr');
+      const rowHeight = (row && row.getBoundingClientRect().height) || TABLE_ROW_HEIGHT;
+      const available = el.clientHeight - (head ? head.getBoundingClientRect().height : 0);
+      const size = Math.max(1, Math.floor(available / rowHeight));
+      setPageSize((previous) => (previous === size ? previous : size));
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [items.length > 0]);
+
   // ascending, descending, then the order of the query again
   const toggleSort = (c) => {
     setSort((s) => (!s || s.col !== c ? { col: c, desc: false } : !s.desc ? { col: c, desc: true } : null));
@@ -579,11 +601,13 @@ export function TableWidget({ data, options = {}, height, onItemClick }) {
           }}
           style={{ maxWidth: 260 }}
         />
-        <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-          {needle ? `${found.length} / ${items.length}` : items.length} rows
-        </span>
+        {needle && (
+          <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+            {found.length} / {items.length} rows
+          </span>
+        )}
       </div>
-      <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+      <div ref={body} style={{ flex: 1, minHeight: 0, overflowX: 'auto', overflowY: 'hidden' }}>
         <table className={`table table-sm${onItemClick ? ' table-hover' : ''}`} style={TABLE_THEME}>
           <thead>
             <tr>
@@ -621,21 +645,12 @@ export function TableWidget({ data, options = {}, height, onItemClick }) {
         </table>
       </div>
       <div style={TABLE_FOOTER}>
-        <select
-          className="form-select form-select-sm"
-          value={pageSize}
-          onChange={(e) => {
-            setPageSize(Number(e.target.value));
-            setPage(0);
-          }}
-          style={{ width: 'auto' }}
-        >
-          {TABLE_PAGE_SIZES.map((size) => (
-            <option key={size} value={size}>
-              {size} / page
-            </option>
-          ))}
-        </select>
+        {sorted.length > 0 && (
+          <span>
+            {current * pageSize + 1}–{Math.min((current + 1) * pageSize, sorted.length)} of{' '}
+            {sorted.length}
+          </span>
+        )}
         <button
           type="button"
           className="btn btn-sm btn-secondary"
