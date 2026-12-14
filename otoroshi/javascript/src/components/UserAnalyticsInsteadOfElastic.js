@@ -5,11 +5,21 @@ import { dashboards, restoreDefaults } from '../pages/analytics/service';
 // the metadata of a user dashboard that says which default dashboard it was made from
 const DEFAULT_ID_KEY = 'otoroshi-default-id';
 
+// without elasticsearch to read from, and with an active user analytics exporter
+const withoutElastic = (env) => !env.elasticReads && env.userAnalytics;
+
+/** when the active user analytics exporter stores the events of the projection `projectionId` */
+export const capturedByUserAnalytics = (projectionId) => (env) =>
+  !!env.userAnalytics && (env.userAnalyticsCaptured || []).includes(projectionId);
+
 /**
  * Stands in front of a page that reads elasticsearch. Without elasticsearch to read from, and with an active user
  * analytics exporter, it sends to the default user analytics dashboard that shows the same thing, with the filters of
  * the entity of the page (`filters`, as the query of the dashboard url: `route`, `apikey`, `group`, `from`, ...). When
  * that default dashboard was deleted, it says so and lets a super admin create it again. Otherwise it shows the page.
+ *
+ * `when(env)` replaces the condition of the redirect (the audit log and the alert log send to their dashboards when the
+ * exporter stores their events), and `reason` the reason the error page gives.
  */
 export class UserAnalyticsInsteadOfElastic extends Component {
   state = { status: 'checking', superAdmin: false, error: null };
@@ -21,8 +31,9 @@ export class UserAnalyticsInsteadOfElastic extends Component {
   check = () => {
     fetchEnv()
       .then((env) => {
-        if (env.elasticReads || !env.userAnalytics) {
-          this.setState({ status: 'elastic' });
+        const redirect = (this.props.when || withoutElastic)(env);
+        if (!redirect) {
+          this.setState({ status: 'page' });
         } else {
           return this.findDashboard().then((dashboard) => {
             if (dashboard) {
@@ -33,7 +44,7 @@ export class UserAnalyticsInsteadOfElastic extends Component {
           });
         }
       })
-      .catch(() => this.setState({ status: 'elastic' }));
+      .catch(() => this.setState({ status: 'page' }));
   };
 
   findDashboard = () =>
@@ -69,7 +80,7 @@ export class UserAnalyticsInsteadOfElastic extends Component {
 
   render() {
     const { status, superAdmin, error } = this.state;
-    if (status === 'elastic') {
+    if (status === 'page') {
       return this.props.children;
     }
     if (status !== 'missing') {
@@ -91,9 +102,9 @@ export class UserAnalyticsInsteadOfElastic extends Component {
             The analytics dashboard of this page was deleted
           </h4>
           <p className="mt-3">
-            There is no elasticsearch to read the analytics from, so this page shows the{' '}
-            <code>{this.props.defaultId}</code> user analytics dashboard instead. That default
-            dashboard does not exist anymore.
+            {this.props.reason || 'There is no elasticsearch to read the analytics from'}, so this
+            page shows the <code>{this.props.defaultId}</code> user analytics dashboard instead. That
+            default dashboard does not exist anymore.
           </p>
           {superAdmin ? (
             <p>Create it again to see the analytics of this page.</p>
@@ -124,15 +135,22 @@ export class UserAnalyticsInsteadOfElastic extends Component {
 
 /**
  * The page `Page`, behind a [[UserAnalyticsInsteadOfElastic]] sending to the default dashboard `defaultId` with the
- * filters `filtersOf(props)`
+ * filters `filtersOf(props)`, `when` and `reason` of `options` when given
  */
-export function withUserAnalyticsInsteadOfElastic(Page, defaultId, filtersOf = () => ({})) {
+export function withUserAnalyticsInsteadOfElastic(
+  Page,
+  defaultId,
+  filtersOf = () => ({}),
+  options = {}
+) {
   return function PageOrUserAnalytics(props) {
     return (
       <UserAnalyticsInsteadOfElastic
         history={props.history}
         defaultId={defaultId}
         filters={filtersOf(props)}
+        when={options.when}
+        reason={options.reason}
       >
         <Page {...props} />
       </UserAnalyticsInsteadOfElastic>

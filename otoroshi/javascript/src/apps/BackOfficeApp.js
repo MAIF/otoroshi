@@ -78,7 +78,10 @@ import { NgFormPlayground } from '../components/nginputs';
 import { NgSelectRenderer } from '../components/nginputs';
 import Loader from '../components/Loader';
 import { RouteTemplatesPage } from '../pages/RouteTemplatesPage';
-import { withUserAnalyticsInsteadOfElastic } from '../components/UserAnalyticsInsteadOfElastic';
+import {
+  withUserAnalyticsInsteadOfElastic,
+  capturedByUserAnalytics,
+} from '../components/UserAnalyticsInsteadOfElastic';
 
 //[REMOVE SERVICEDESC] class ServiceDescriptorsMigrationPopup extends Component {
 //[REMOVE SERVICEDESC] render() {
@@ -201,6 +204,26 @@ const GlobalStatusPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   GlobalStatusPage,
   'analytics-default-health',
   () => ({ from: 'now-30d' })
+);
+// the audit log and the alert log read the datastore: they send to their dashboards when the active user analytics
+// exporter stores the audit events and the alerts
+const AuditPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  AuditPage,
+  'analytics-default-audit',
+  () => ({ from: 'now-7d' }),
+  {
+    when: capturedByUserAnalytics('otoroshi.audit-events'),
+    reason: 'The user analytics store the audit events',
+  }
+);
+const AlertPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  AlertPage,
+  'analytics-default-alerts',
+  () => ({ from: 'now-7d' }),
+  {
+    when: capturedByUserAnalytics('otoroshi.alerts'),
+    reason: 'The user analytics store the alerts',
+  }
 );
 const ApiKeyStatsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   ApiKeyStatsPage,
@@ -950,10 +973,13 @@ class BackOfficeAppContainer extends Component {
                         path="/eureka-servers"
                         component={(props) => this.decorate(EurekaServersPage, props)}
                       />
-                      <Route path="/audit" component={(props) => this.decorate(AuditPage, props)} />
+                      <Route
+                        path="/audit"
+                        component={(props) => this.decorate(AuditPageOrUserAnalytics, props)}
+                      />
                       <Route
                         path="/alerts"
-                        component={(props) => this.decorate(AlertPage, props)}
+                        component={(props) => this.decorate(AlertPageOrUserAnalytics, props)}
                       />
                       <Route
                         path="/loggers"

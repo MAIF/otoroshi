@@ -75,6 +75,8 @@ These are default dashboards, recognised by their `otoroshi-default-id` metadata
 
 The health dashboard reads the health checks the exporter stores (see [Choose which events are stored](#choose-which-events-are-stored)): it shows nothing while that family is left out.
 
+The audit log (`/audit`) and the alert log (`/alerts`) read the datastore of Otoroshi, not Elasticsearch. When the active user analytics store keeps the audit events, or the alerts, they open the **Audit log**, or the **Alert log**, dashboard instead (`analytics-default-audit`, `analytics-default-alerts`, last 7 days), whether there is Elasticsearch or not. Leave the family out of the exporter to get the page back.
+
 ## Building a dashboard your way
 
 Click **Edit mode** on any dashboard to unlock the editing toolbar. From here you can:

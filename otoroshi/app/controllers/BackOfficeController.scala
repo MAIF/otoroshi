@@ -500,6 +500,19 @@ class BackOfficeController(
             // read from and a user analytics exporter is active
             "elasticReads"            -> config.elasticReadsConfig.isDefined,
             "userAnalytics"           -> activeAnalytics.isDefined,
+            // the families of events the active user analytics exporter stores: the audit log and the alert log send to
+            // their user analytics dashboards when it stores the audit events and the alerts
+            "userAnalyticsCaptured"   -> JsArray(
+              activeAnalytics
+                .map(_.config)
+                .collect { case settings: otoroshi.next.analytics.exporter.UserAnalyticsExporterSettings =>
+                  otoroshi.next.analytics.exporter.AnalyticsProjection
+                    .installed(env)
+                    .filter(settings.captures)
+                    .map(p => JsString(p.id))
+                }
+                .getOrElse(Seq.empty)
+            ),
             "snowMonkeyRunning"       -> config.snowMonkeyConfig.enabled,
             "changePassword"          -> changePassword,
             "mailgun"                 -> config.mailerSettings.isDefined,
