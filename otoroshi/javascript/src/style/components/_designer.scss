@@ -333,6 +333,17 @@
         margin-bottom: -4px;
     }
 
+    .plugin-flags-toggle {
+        cursor: pointer;
+        user-select: none;
+    }
+
+    .plugin-flags-toggle .fa-chevron-down,
+    .plugin-flags-toggle .fa-chevron-right {
+        min-width: 10px;
+        font-size: .7rem;
+    }
+
     .plugin-flags-details {
         display: flex;
         flex-direction: column;

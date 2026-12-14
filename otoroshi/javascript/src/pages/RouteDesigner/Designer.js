@@ -32,7 +32,7 @@ import camelCase from 'lodash/camelCase';
 import isFunction from 'lodash/isFunction';
 
 import { getPluginsPatterns, getOwnTemplates } from './patterns';
-import { PluginFlagIcons, PluginFlagsDetails } from './PluginFlags';
+import { PluginFlagIcons, PluginFlagsSection } from './PluginFlags';
 import { EurekaTargetForm } from './EurekaTargetForm';
 import { ExternalEurekaTargetForm } from './ExternalEurekaTargetForm';
 import { MarkdownInput } from '../../components/nginputs/MarkdownInput';
@@ -2672,12 +2672,7 @@ export const Description = ({ text, steps, legacy, flags = [] }) => {
           ))}
         </div>
       )}
-      {flags.length > 0 && (
-        <div className="steps pb-2" style={{ paddingLeft: 12, paddingRight: 12 }}>
-          Flags
-          <PluginFlagsDetails flags={flags} />
-        </div>
-      )}
+      <PluginFlagsSection flags={flags} />
       {legacy && (
         <div className="steps" style={{ paddingBottom: 10, paddingLeft: 12 }}>
           This plugin is a{' '}
