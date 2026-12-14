@@ -570,9 +570,11 @@ Writes events to a PostgreSQL database.
 | `password` | string | Password |
 | `schema` | string | Schema name |
 | `table` | string | Table name |
-| `poolSize` | number | Connection pool size |
-| `ssl` | boolean | Enable SSL |
-| `retentionDays` | number | Number of days to keep events. If absent, 0 or negative, no cleanup is performed. When set, events older than the specified number of days are automatically deleted (checked at most once per hour). |
+| `pool_size` | number | Connection pool size |
+| `ssl` | boolean | Enable SSL. Ignored with `uri`: its `sslmode` parameter tells it |
+| `ssl_mode` | string | What is checked when `ssl` is enabled: `require` and `verify-ca` check the certificate chain of the server, `verify-full` its host name too (default `require`) |
+| `mtlsConfig` | object | Custom TLS settings (`mtls`, `trustedCerts`, `certs`, `trustAll`): the Otoroshi certificates trusted to verify the server, on top of the JDK truststore, and the client certificate to present |
+| `retention_days` | number | Number of days to keep events. If absent, 0 or negative, no cleanup is performed. When set, events older than the specified number of days are automatically deleted (checked at most once per hour). |
 
 ### Workflow
 

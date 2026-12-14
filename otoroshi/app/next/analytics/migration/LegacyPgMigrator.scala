@@ -1,7 +1,7 @@
 package otoroshi.next.analytics.migration
 
 import org.apache.pekko.http.scaladsl.util.FastFuture
-import io.vertx.pgclient.{PgBuilder, PgConnectOptions, SslMode}
+import io.vertx.pgclient.PgBuilder
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.{PoolOptions, Row, Tuple => VertxTuple}
 import otoroshi.env.Env
@@ -57,20 +57,6 @@ object LegacyPgMigrator {
       case JsError(errs)   => Left(errs.toString)
     }
 
-  private def buildConnectOptions(s: PostgresExporterSettings): PgConnectOptions = {
-    s.uri match {
-      case Some(uri) => PgConnectOptions.fromUri(uri)
-      case None      =>
-        new PgConnectOptions()
-          .setHost(s.host)
-          .setPort(s.port)
-          .setDatabase(s.database)
-          .setUser(s.user)
-          .setPassword(s.password)
-          .applyOnIf(s.ssl)(_.setSslMode(SslMode.REQUIRE))
-    }
-  }
-
   private def parseEvent(row: Row): Option[JsValue] = {
     Try {
       val obj = row.getJsonObject("event")
@@ -93,7 +79,7 @@ object LegacyPgMigrator {
       ec: ExecutionContext
   ): Future[Either[String, MigrationResult]] = {
     val sourceTable = s"${source.schema}.${source.table}"
-    val sourcePool  = PgBuilder.pool().connectingTo(buildConnectOptions(source)).`with`(new PoolOptions().setMaxSize(2)).build()
+    val sourcePool  = PgBuilder.pool().connectingTo(source.connectOptions).`with`(new PoolOptions().setMaxSize(2)).build()
 
     val targetFut
         : Future[Either[String, (String, Pool, otoroshi.next.analytics.exporter.UserAnalyticsExporterSettings)]] =

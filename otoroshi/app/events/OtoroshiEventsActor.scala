@@ -2365,7 +2365,7 @@ object Exporters {
       extends DefaultDataExporter(config)(using ec, env) {
 
     import otoroshi.storage.drivers.reactivepg.pgimplicits.*
-    import io.vertx.pgclient.{PgBuilder, PgConnectOptions, SslMode}
+    import io.vertx.pgclient.PgBuilder
     import io.vertx.sqlclient.Pool
     import io.vertx.sqlclient.{PoolOptions, Tuple => VertxTuple}
     import io.vertx.core.json.JsonObject
@@ -2373,20 +2373,6 @@ object Exporters {
 
     private val poolRef        = new AtomicReference[Pool](null)
     private val lastCleanupRef = new AtomicReference[Long](0L)
-
-    private def buildConnectOptions(settings: PostgresExporterSettings): PgConnectOptions = {
-      settings.uri match {
-        case Some(uri) => PgConnectOptions.fromUri(uri)
-        case None      =>
-          new PgConnectOptions()
-            .setHost(settings.host)
-            .setPort(settings.port)
-            .setDatabase(settings.database)
-            .setUser(settings.user)
-            .setPassword(settings.password)
-            .applyOnIf(settings.ssl)(_.setSslMode(SslMode.REQUIRE))
-      }
-    }
 
     private def initTable(pool: Pool, settings: PostgresExporterSettings): Future[Unit] = {
       pool
@@ -2413,7 +2399,7 @@ object Exporters {
     override def start(): Future[Unit] = {
       exporter[PostgresExporterSettings]
         .map { settings =>
-          val pool = PgBuilder.pool().connectingTo(buildConnectOptions(settings)).`with`(new PoolOptions().setMaxSize(settings.poolSize)).build()
+          val pool = PgBuilder.pool().connectingTo(settings.connectOptions).`with`(new PoolOptions().setMaxSize(settings.poolSize)).build()
           poolRef.set(pool)
           initTable(pool, settings).recover { case e: Throwable =>
             logger.error(

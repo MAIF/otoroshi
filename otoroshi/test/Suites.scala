@@ -136,6 +136,7 @@ class UnitTests
       new JsonPathSpec(),
       new ElasticWritesAnalyticsSpec(),
       new LettuceSslOptionsSpec(),
+      new PgClientOptionsSpec(),
       new VersionSpec(),
       new SamlValidatorSpec(),
       new LdapFilterSpec(),

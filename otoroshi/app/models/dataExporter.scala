@@ -7,6 +7,7 @@ import org.joda.time.DateTime
 import otoroshi.env.Env
 import otoroshi.events.Exporters.*
 import otoroshi.events.*
+import io.vertx.pgclient.PgConnectOptions
 import otoroshi.next.models.NgTlsConfig
 import otoroshi.next.plugins.api.NgPluginCategory
 import otoroshi.next.utils.JsonHelpers
@@ -14,6 +15,8 @@ import otoroshi.next.workflow.{Node, WorkflowAdminExtension}
 import otoroshi.script.*
 import otoroshi.storage.drivers.inmemory.S3Configuration
 import otoroshi.utils.TypedMap
+import otoroshi.utils.http.MtlsConfig
+import otoroshi.utils.pg.PgClientOptions
 import otoroshi.utils.mailer.*
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
@@ -784,12 +787,127 @@ case class PostgresExporterSettings(
     table: String = "otoroshi_events",
     poolSize: Int = 5,
     ssl: Boolean = false,
-    retentionDays: Int = 0
+    retentionDays: Int = 0,
+    sslMode: String = PgClientOptions.DefaultSslMode,
+    mtlsConfig: MtlsConfig = MtlsConfig()
 ) extends Exporter {
+
+  // the constructor and the copy of the settings before the tls settings, for the code compiled against them: a default
+  // value is resolved where the code is compiled, so a new field changes the signature of the generated ones. A copy
+  // written by hand replaces the generated one, so the full copy is written too
+  def this(
+      uri: Option[String],
+      host: String,
+      port: Int,
+      database: String,
+      user: String,
+      password: String,
+      schema: String,
+      table: String,
+      poolSize: Int,
+      ssl: Boolean,
+      retentionDays: Int
+  ) = this(
+    uri,
+    host,
+    port,
+    database,
+    user,
+    password,
+    schema,
+    table,
+    poolSize,
+    ssl,
+    retentionDays,
+    PgClientOptions.DefaultSslMode,
+    MtlsConfig()
+  )
+
+  def copy(
+      uri: Option[String],
+      host: String,
+      port: Int,
+      database: String,
+      user: String,
+      password: String,
+      schema: String,
+      table: String,
+      poolSize: Int,
+      ssl: Boolean,
+      retentionDays: Int
+  ): PostgresExporterSettings =
+    new PostgresExporterSettings(
+      uri,
+      host,
+      port,
+      database,
+      user,
+      password,
+      schema,
+      table,
+      poolSize,
+      ssl,
+      retentionDays,
+      sslMode,
+      mtlsConfig
+    )
+
+  def copy(
+      uri: Option[String] = this.uri,
+      host: String = this.host,
+      port: Int = this.port,
+      database: String = this.database,
+      user: String = this.user,
+      password: String = this.password,
+      schema: String = this.schema,
+      table: String = this.table,
+      poolSize: Int = this.poolSize,
+      ssl: Boolean = this.ssl,
+      retentionDays: Int = this.retentionDays,
+      sslMode: String = this.sslMode,
+      mtlsConfig: MtlsConfig = this.mtlsConfig
+  ): PostgresExporterSettings =
+    new PostgresExporterSettings(
+      uri,
+      host,
+      port,
+      database,
+      user,
+      password,
+      schema,
+      table,
+      poolSize,
+      ssl,
+      retentionDays,
+      sslMode,
+      mtlsConfig
+    )
+
   override def toJson: JsValue = PostgresExporterSettings.format.writes(this)
+
+  /** the connect options of every pool opened on that database */
+  def connectOptions(using env: Env): PgConnectOptions =
+    PgClientOptions(uri, host, port, database, user, password, ssl, sslMode, mtlsConfig)
 }
 
 object PostgresExporterSettings {
+
+  // the apply of the settings before the tls settings, for the code compiled against it
+  def apply(
+      uri: Option[String],
+      host: String,
+      port: Int,
+      database: String,
+      user: String,
+      password: String,
+      schema: String,
+      table: String,
+      poolSize: Int,
+      ssl: Boolean,
+      retentionDays: Int
+  ): PostgresExporterSettings =
+    new PostgresExporterSettings(uri, host, port, database, user, password, schema, table, poolSize, ssl, retentionDays)
+
   val format = new Format[PostgresExporterSettings] {
     override def reads(json: JsValue): JsResult[PostgresExporterSettings] = Try {
       PostgresExporterSettings(
@@ -803,7 +921,9 @@ object PostgresExporterSettings {
         table = json.select("table").asOptString.getOrElse("otoroshi_events"),
         poolSize = json.select("pool_size").asOptInt.getOrElse(5),
         ssl = json.select("ssl").asOptBoolean.getOrElse(false),
-        retentionDays = json.select("retention_days").asOptInt.getOrElse(0)
+        retentionDays = json.select("retention_days").asOptInt.getOrElse(0),
+        sslMode = PgClientOptions.readSslMode(json.select("ssl_mode").asOptString),
+        mtlsConfig = MtlsConfig.read(json.select("mtlsConfig").asOpt[JsValue])
       )
     } match {
       case Failure(e) => JsError(e.getMessage)
@@ -821,6 +941,8 @@ object PostgresExporterSettings {
       "table"          -> o.table,
       "pool_size"      -> o.poolSize,
       "ssl"            -> o.ssl,
+      "ssl_mode"       -> o.sslMode,
+      "mtlsConfig"     -> o.mtlsConfig.json,
       "retention_days" -> o.retentionDays
     )
   }

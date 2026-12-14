@@ -32,6 +32,8 @@ User Analytics ships with a dedicated PostgreSQL data exporter, a curated catalo
 
 Go to **Data Exporters → Add → User Analytics (PostgreSQL)**, fill in your PG connection (host, db, user, password — or a connection URI), set a retention window, save. Otoroshi creates the schema, the indexes and the alert log table automatically.
 
+If your server requires TLS, turn on **SSL** and pick a mode: `require` and `verify-ca` check the certificate chain of the server, `verify-full` its host name too (unlike libpq, `require` checks the chain). A certificate signed by a public authority is trusted out of the box. For a private authority (a managed database, a company PKI), import its certificate in Otoroshi, then select it in the **Trusted certificates** of the **Custom TLS Settings**, where you can also pick a client certificate if the server asks for one. With a connection URI, the mode is the one of its `sslmode` parameter.
+
 ### 2. Mark it as the active store
 
 On the exporter page, click **Set as active analytics exporter**. From now on, every gateway event Otoroshi processes flows into your store. Five default dashboards are seeded for you to start exploring immediately.

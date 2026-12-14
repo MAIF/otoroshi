@@ -1,7 +1,7 @@
 package otoroshi.next.analytics.controllers
 
 import org.apache.pekko.http.scaladsl.util.FastFuture
-import io.vertx.pgclient.{PgBuilder, PgConnectOptions, SslMode}
+import io.vertx.pgclient.{PgBuilder, PgConnectOptions}
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.PoolOptions
 import otoroshi.actions.{ApiAction, ApiActionContext}
@@ -162,18 +162,7 @@ class AnalyticsController(ApiAction: ApiAction, cc: ControllerComponents)(using 
         case Right(s) if s.uri.exists(uri => Try(PgConnectOptions.fromUri(uri)).isFailure) =>
           BadRequest(Json.obj("ok" -> false, "error" -> "the uri is not a postgresql connection uri")).future
         case Right(s)  =>
-          val opts = s.uri match {
-            case Some(uri) => PgConnectOptions.fromUri(uri)
-            case None      =>
-              new PgConnectOptions()
-                .setHost(s.host)
-                .setPort(s.port)
-                .setDatabase(s.database)
-                .setUser(s.user)
-                .setPassword(s.password)
-                .applyOnIf(s.ssl)(_.setSslMode(SslMode.REQUIRE))
-          }
-          val pool = PgBuilder.pool().connectingTo(opts).`with`(new PoolOptions().setMaxSize(1)).build()
+          val pool = PgBuilder.pool().connectingTo(s.connectOptions).`with`(new PoolOptions().setMaxSize(1)).build()
           pool
             .query("SELECT 1")
             .executeAsync()
