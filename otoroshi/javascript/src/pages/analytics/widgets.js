@@ -521,7 +521,7 @@ const TABLE_TOOLBAR = {
 const TABLE_FOOTER = {
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'flex-end',
+  justifyContent: 'flex-start',
   gap: 6,
   marginTop: 4,
   color: 'var(--text-muted)',
