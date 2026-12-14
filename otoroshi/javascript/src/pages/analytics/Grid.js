@@ -1,6 +1,7 @@
 import React, { Component } from 'react';
 import { renderWidget } from './widgets';
 import { runQuery, buildFiltersPayload } from './service';
+import { showEvent } from './EventPopup';
 
 // Maps each drillable query to the filter key it sets when clicked.
 const QUERY_TO_FILTER = {
@@ -55,10 +56,7 @@ export class WidgetWrapper extends Component {
     if (!item) return;
     // a row of a list of events shows the stored event whole, as the events pages do
     if (item._raw) {
-      window.newAlert(
-        <pre style={{ height: 400, overflow: 'auto' }}>{JSON.stringify(item._raw, null, 2)}</pre>,
-        'Event'
-      );
+      showEvent(item._raw);
       return;
     }
     if (!this.props.onDrillDown) return;
