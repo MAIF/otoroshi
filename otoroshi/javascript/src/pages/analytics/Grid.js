@@ -8,6 +8,7 @@ const QUERY_TO_FILTER = {
   top_error_routes: 'route',
   requests_by_api: 'api',
   requests_by_apikey: 'apikey',
+  alert_events_by_route: 'route',
 };
 
 // ============================================================================
@@ -51,14 +52,12 @@ export class WidgetWrapper extends Component {
 
   handleItemClick = (item) => {
     if (!item) return;
-    // a row of the events list shows the stored event whole, as the events pages do
-    if (this.props.widget && this.props.widget.query === 'events_list') {
-      if (item._raw) {
-        window.newAlert(
-          <pre style={{ height: 400, overflow: 'auto' }}>{JSON.stringify(item._raw, null, 2)}</pre>,
-          'Event'
-        );
-      }
+    // a row of a list of events shows the stored event whole, as the events pages do
+    if (item._raw) {
+      window.newAlert(
+        <pre style={{ height: 400, overflow: 'auto' }}>{JSON.stringify(item._raw, null, 2)}</pre>,
+        'Event'
+      );
       return;
     }
     if (!this.props.onDrillDown) return;

@@ -567,7 +567,7 @@
           "name": "default_id",
           "in": "query",
           "required": false,
-          "description": "The `otoroshi-default-id` of the default dashboards to create again, separated by commas (`analytics-default-overview`, `analytics-default-performance`, `analytics-default-errors`, `analytics-default-apis-routes`, `analytics-default-consumers`, `analytics-default-route`, `analytics-default-apikey`, `analytics-default-group`, `analytics-default-events`). All the missing ones without it",
+          "description": "The `otoroshi-default-id` of the default dashboards to create again, separated by commas (`analytics-default-overview`, `analytics-default-performance`, `analytics-default-errors`, `analytics-default-apis-routes`, `analytics-default-consumers`, `analytics-default-route`, `analytics-default-apikey`, `analytics-default-group`, `analytics-default-events`, `analytics-default-audit`, `analytics-default-alerts`). All the missing ones without it",
           "schema": {
             "type": "string"
           },

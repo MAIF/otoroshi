@@ -48,6 +48,8 @@ On the exporter page, click **Set as active analytics exporter**. From now on, e
 - **Consumers** — top API keys, top users, top countries
 - **Route analytics**, **API key analytics**, **Group analytics** — the traffic of the route, API key or group picked in the filters
 - **Events** — the last events of the gateway, one click on a row shows the event whole
+- **Audit log** — what the admins did: admin API calls, backoffice actions, logins
+- **Alert log** — the alerts raised by Otoroshi: API key secrets rotation, circuit breakers, discarded sessions...
 
 <Image src="/img/docs/user-dashboards/user-dashboards-home.png" />
 
@@ -148,6 +150,19 @@ The query catalogue ships with everything most teams need, day one. Each one can
 | Query | What it tells you |
 |---|---|
 | `events_list` | The last events, newest first (`limit`, 100 by default, 1000 at most), drawn as a table. A click on a row shows the stored event whole |
+
+### Audit log and alert log
+
+| Query | What it tells you |
+|---|---|
+| `audit_events_list` | The last audit events, newest first (`limit`): kind, action, message, user, API key, IP. A click on a row shows the event whole |
+| `audit_events_ts` | Number of audit events over time |
+| `audit_events_by_type` | Top kinds of audit events (`AdminApiEvent`, `BackOfficeEvent`, ...) |
+| `audit_events_by_user` | Top users by audit event count |
+| `alert_events_list` | The last alerts, newest first (`limit`): kind, message, route, API key, user. A click on a row shows the alert whole |
+| `alert_events_ts` | Number of alerts over time |
+| `alert_events_by_type` | Top kinds of alerts |
+| `alert_events_by_route` | Top routes by alert count |
 
 Every query supports the same filters — route, API, API key, group, time window — so you can scope any of them to a specific slice of your traffic. Most timeseries queries also support the **Compare period** overlay for week-over-week or day-over-day visual checks.
 
@@ -270,7 +285,12 @@ Prefix the query id with your extension namespace (`waf.blocked_per_route`, `bil
 
 ### Choose which events are stored
 
-The exporter does not only store gateway events. Each family of events it knows how to store is a *projection*: gateway events and fired alerts come with Otoroshi, and admin extensions can add their own (LLM usage, WAF events, MCP calls, ...).
+The exporter does not only store gateway events. Each family of events it knows how to store is a *projection*: gateway events, fired alerts, audit events and alerts come with Otoroshi, and admin extensions can add their own (LLM usage, WAF events, MCP calls, ...).
+
+- **Audit events** (`otoroshi.audit-events`, table `<prefix>_audit_events`): what goes to the audit log, the admin API calls, the backoffice actions, the logins. The audit events of the runs of the jobs (`JobRunEvent`, `JobStartedEvent`, `JobStoppedEvent`), emitted at each run of each job, are left out; the errors of the jobs (`JobErrorEvent`) are kept.
+- **Alerts** (`otoroshi.alerts`, table `<prefix>_alert_events`): the alerts of Otoroshi, but the ones of the user analytics alert rules, which go to their own alert log.
+
+These two come after the projections of the admin extensions: an extension that stores some of these events in a table of its own keeps them. They carry no tenant, so they land in the `default` tenant.
 
 The **Captured events** section of the exporter config lists every projection available on your instance, with the table it writes to. Turn one off to stop storing its events and save space. Its table is still created and still pruned by the retention job, so the queries, widgets and alerts built on it keep working, they just stop seeing new data. Turning it back on resumes the writes, with no migration.
 

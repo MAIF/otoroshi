@@ -251,6 +251,29 @@ object DefaultDashboards {
         w("rps", "Requests per second", "requests_per_second", "line", 4, 2, options = Json.obj("format" -> "rps")),
         w("events", "Last events", "events_list", "table", 4, 4, params = Json.obj("limit" -> 100))
       )
+    ),
+    // the audit log and the alert log, from the audit events and the alerts the exporter stores
+    Spec(
+      "analytics-default-audit",
+      "Audit log",
+      "What the admins did: admin api calls, backoffice actions, logins",
+      Seq(
+        w("audit-ts", "Audit events over time", "audit_events_ts", "line", 4, 2, options = Json.obj("format" -> "count")),
+        w("audit-types", "Top audit event types", "audit_events_by_type", "bar", 2, 2, params = Json.obj("top_n" -> 10)),
+        w("audit-users", "Top audited users", "audit_events_by_user", "bar", 2, 2, params = Json.obj("top_n" -> 10)),
+        w("audit-events", "Last audit events", "audit_events_list", "table", 4, 4, params = Json.obj("limit" -> 100))
+      )
+    ),
+    Spec(
+      "analytics-default-alerts",
+      "Alert log",
+      "The alerts raised by otoroshi: api key secrets rotation, circuit breakers, discarded sessions...",
+      Seq(
+        w("alerts-ts", "Alerts over time", "alert_events_ts", "line", 4, 2, options = Json.obj("format" -> "count")),
+        w("alert-types", "Top alert types", "alert_events_by_type", "bar", 2, 2, params = Json.obj("top_n" -> 10)),
+        w("alert-routes", "Top routes by alerts", "alert_events_by_route", "bar", 2, 2, params = Json.obj("top_n" -> 10)),
+        w("alert-events", "Last alerts", "alert_events_list", "table", 4, 4, params = Json.obj("limit" -> 100))
+      )
     )
   )
 

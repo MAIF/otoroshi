@@ -119,11 +119,21 @@ object AnalyticsProjection {
   def resolve(extras: Seq[AnalyticsProjection], core: Seq[AnalyticsProjection] = core): Seq[AnalyticsProjection] =
     core ++ extras.filterNot(p => core.exists(_.id == p.id))
 
-  /** Core projections plus every installed extension's, in routing order. */
-  def installed(env: Env): Seq[AnalyticsProjection] = resolve(
+  /**
+   * Core projections plus every installed extension's, then the audit events and the alerts of otoroshi, in routing
+   * order. The audit events and the alerts come after the extensions: an extension that already stores some of them in
+   * a table of its own keeps them.
+   */
+  def installed(env: Env): Seq[AnalyticsProjection] = ordered(
     try env.adminExtensions.analyticsProjections()
     catch { case _: Throwable => Seq.empty[AnalyticsProjection] }
   )
+
+  /** The projections in routing order: core, the extensions' `extras`, then the audit events and the alerts. */
+  def ordered(extras: Seq[AnalyticsProjection]): Seq[AnalyticsProjection] = {
+    val resolved = resolve(extras)
+    resolved ++ OtoroshiEventsProjections.all.filterNot(p => resolved.exists(_.id == p.id))
+  }
 
   def routeOf(projections: Seq[AnalyticsProjection], event: JsValue): Option[AnalyticsProjection] =
     projections.find(_.accepts(event))

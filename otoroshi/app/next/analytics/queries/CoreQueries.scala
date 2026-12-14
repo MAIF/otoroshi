@@ -61,7 +61,7 @@ object QueryHelpers {
 object CoreQueries {
   def all: Seq[AnalyticsQuery] =
     ScalarQueries.all ++ PieQueries.all ++ TopNQueries.all ++ TimeseriesQueries.all ++ HeatmapQueries.all ++
-    TableQueries.all
+    TableQueries.all ++ OtoroshiEventsQueries.all
 }
 
 // ============================================================================
