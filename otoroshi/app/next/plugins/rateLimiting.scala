@@ -24,6 +24,7 @@ import com.github.blemale.scaffeine.Scaffeine
 
 import scala.concurrent.duration.{DurationInt, DurationLong, FiniteDuration}
 import scala.concurrent.{ExecutionContext, Future}
+import scala.util.control.NonFatal
 import scala.util.{Failure, Success, Try}
 
 case class RateLimiterDistributedRedisSettings(enabled: Boolean, uris: Seq[String])
@@ -1230,8 +1231,88 @@ trait ThrottlingStrategy {
   def config: ThrottlingStrategyConfig
 }
 
+/**
+ * A distributed strategy, on the dedicated redis of the rate limiter, that counts on the legacy counters of the
+ * datastore while that redis cannot be reached, and on that redis again once it answers. Best effort: a call is counted
+ * on one of them, so a consumer gets again, on the other one, the calls it made during the outage.
+ * See [[RateLimiter.withDistributedRedisFallback]]
+ */
+class DistributedRedisFallbackThrottlingStrategy(
+    val distributed: ThrottlingStrategy,
+    val legacy: ThrottlingStrategy,
+    rateLimiter: RateLimiter
+) extends ThrottlingStrategy {
+
+  def client(): otoroshi.storage.RedisLike = distributed.client()
+  def config: ThrottlingStrategyConfig     = distributed.config
+
+  override def throttlingKey(name: String)(using env: Env): String   = distributed.throttlingKey(name)
+  override def dailyQuotaKey(name: String)(using env: Env): String   = distributed.dailyQuotaKey(name)
+  override def monthlyQuotaKey(name: String)(using env: Env): String = distributed.monthlyQuotaKey(name)
+  override def totalCallsKey(name: String)(using env: Env): String   = distributed.totalCallsKey(name)
+
+  override def check(key: String, allowedQuotas: AllowedQuota)(using
+      env: Env,
+      ec: ExecutionContext
+  ): Future[ThrottlingResult] =
+    rateLimiter.withDistributedRedisFallback(
+      distributed.check(key, allowedQuotas),
+      legacy.check(key, allowedQuotas)
+    )
+
+  override def checkAndIncrement(key: String, increment: Long, allowedQuotas: AllowedQuota, expirationSeconds: Int)(
+      using
+      env: Env,
+      ec: ExecutionContext
+  ): Future[ThrottlingResult] =
+    rateLimiter.withDistributedRedisFallback(
+      distributed.checkAndIncrement(key, increment, allowedQuotas, expirationSeconds),
+      legacy.checkAndIncrement(key, increment, allowedQuotas, expirationSeconds)
+    )
+
+  override def incrementCounters(key: String, increment: Long, allowedQuotas: AllowedQuota, expirationSeconds: Int)(
+      using
+      env: Env,
+      ec: ExecutionContext
+  ): Future[QuotaState] =
+    rateLimiter.withDistributedRedisFallback(
+      distributed.incrementCounters(key, increment, allowedQuotas, expirationSeconds),
+      legacy.incrementCounters(key, increment, allowedQuotas, expirationSeconds)
+    )
+
+  override def incrementDailyAndMonthly(key: String, increment: Long)(using
+      env: Env,
+      ec: ExecutionContext
+  ): Future[(Long, Long)] =
+    rateLimiter.withDistributedRedisFallback(
+      distributed.incrementDailyAndMonthly(key, increment),
+      legacy.incrementDailyAndMonthly(key, increment)
+    )
+
+  override def quotas(key: String, allowedQuotas: AllowedQuota, expirationSeconds: Int)(using
+      ec: ExecutionContext,
+      env: Env
+  ): Future[QuotaState] =
+    rateLimiter.withDistributedRedisFallback(
+      distributed.quotas(key, allowedQuotas, expirationSeconds),
+      legacy.quotas(key, allowedQuotas, expirationSeconds)
+    )
+
+  override def reset(key: String, allowedQuotas: AllowedQuota, expirationSeconds: Int)(using
+      env: Env,
+      ec: ExecutionContext
+  ): Future[QuotaState] =
+    rateLimiter.withDistributedRedisFallback(
+      distributed.reset(key, allowedQuotas, expirationSeconds),
+      legacy.reset(key, allowedQuotas, expirationSeconds)
+    )
+}
+
 object ThrottlingStrategy {
-  def apply(config: ThrottlingStrategyConfig, key: String)(using env: Env): ThrottlingStrategy = {
+  def apply(config: ThrottlingStrategyConfig, key: String)(using env: Env): ThrottlingStrategy =
+    env.rateLimiter.withLegacyFallback(key, strategyOf(config, key))
+
+  private def strategyOf(config: ThrottlingStrategyConfig, key: String)(using env: Env): ThrottlingStrategy = {
     val conf = config.json
 
     config.id match {
@@ -1279,6 +1360,9 @@ object ThrottlingStrategy {
   }
 
   def default(clientId: String)(using env: Env): ThrottlingStrategy =
+    env.rateLimiter.withLegacyFallback(clientId, defaultStrategyOf(clientId))
+
+  private def defaultStrategyOf(clientId: String)(using env: Env): ThrottlingStrategy =
     if (env.rateLimiter.distributedRedisSettings.enabled) {
       DistributedRedisThrottlingStrategy(
         clientId,
@@ -1354,8 +1438,120 @@ class RateLimiter(_env: Env) {
     )
   }
 
-  private def distributedRedis(uris: Seq[String]): otoroshi.storage.RedisLike = {
-    val tls = distributedRedisTls
+  // lettuce waits for a command of the dedicated redis up to the timeout of its uri, 60 seconds by default, so a redis that
+  // does not answer would hold each call that long
+  lazy val distributedRedisCommandTimeout: Long = _env.configuration
+    .getOptionalWithFileSupport[Long]("otoroshi.rate-limiter.distributed-redis.command-timeout")
+    .getOrElse(1000L)
+
+  // whether the throttling and the quotas count on the datastore while the dedicated redis cannot be reached
+  lazy val distributedRedisFallbackEnabled: Boolean = _env.configuration
+    .getOptionalWithFileSupport[Boolean]("otoroshi.rate-limiter.distributed-redis.fallback.enabled")
+    .getOrElse(true)
+
+  // the time between two tries of the dedicated redis while it cannot be reached
+  lazy val distributedRedisRetryEvery: Long = _env.configuration
+    .getOptionalWithFileSupport[Long]("otoroshi.rate-limiter.distributed-redis.fallback.retry-every")
+    .getOrElse(10000L)
+
+  // the failures in a row of the dedicated redis that switch the counting to the datastore: a failure alone, a latency
+  // spike or a failover of the redis, does not
+  lazy val distributedRedisFailuresBeforeFallback: Int = _env.configuration
+    .getOptionalWithFileSupport[Int]("otoroshi.rate-limiter.distributed-redis.fallback.after-failures")
+    .getOrElse(3)
+    .max(1)
+
+  private val logger = play.api.Logger("otoroshi-rate-limiter")
+
+  // the failures in a row of the dedicated redis while the counting is on it
+  private val distributedRedisFailures = new java.util.concurrent.atomic.AtomicInteger(0)
+
+  // 0 while the dedicated redis answers. Once one of its commands has failed, the time from which a call tries it again:
+  // the calls before count on the legacy counters of the datastore
+  private val distributedRedisRetryAt = new java.util.concurrent.atomic.AtomicLong(0L)
+
+  /**
+   * The strategy itself, or, for a distributed strategy on the dedicated redis, the strategy that counts on the legacy
+   * counters of the datastore while that redis cannot be reached
+   */
+  def withLegacyFallback(key: String, strategy: ThrottlingStrategy): ThrottlingStrategy = strategy match {
+    case s @ (_: DistributedRedisThrottlingStrategy | _: LuaDistributedRedisThrottlingStrategy)
+        if distributedRedisSettings.uris.nonEmpty =>
+      new DistributedRedisFallbackThrottlingStrategy(s, LegacyThrottlingStrategy(key, LegacyThrottlingStrategyConfig(), _env), this)
+    case s => s
+  }
+
+  /** whether the throttling and the quotas count on the datastore because the dedicated redis cannot be reached */
+  def distributedRedisDown: Boolean = distributedRedisRetryAt.get() != 0L
+
+  /**
+   * Runs `distributed`, a call to the dedicated redis, and `legacy` when it fails. `after-failures` failures in a row
+   * switch every strategy on the dedicated redis to the legacy counters of the datastore: from then on, one call every
+   * `retry-every` tries the dedicated redis again, the others count on the datastore, and the first one that succeeds
+   * switches back
+   */
+  def withDistributedRedisFallback[A](distributed: => Future[A], legacy: => Future[A]): Future[A] = {
+    if (!distributedRedisFallbackEnabled) {
+      distributed
+    } else {
+      val retryAt = distributedRedisRetryAt.get()
+      if (retryAt == 0L) {
+        tryDistributedRedis(distributed).transformWith {
+          case Success(value) =>
+            if (distributedRedisFailures.get() != 0) distributedRedisFailures.set(0)
+            Future.successful(value)
+          case Failure(e)     =>
+            // the call counts on the datastore, the others go on with the dedicated redis until the failures in a row
+            // reach the threshold
+            if (distributedRedisFailures.incrementAndGet() >= distributedRedisFailuresBeforeFallback) {
+              distributedRedisFailed(e)
+            }
+            legacy
+        }
+      } else {
+        val now = System.currentTimeMillis()
+        if (now >= retryAt && distributedRedisRetryAt.compareAndSet(retryAt, now + distributedRedisRetryEvery)) {
+          tryDistributedRedis(distributed).transformWith {
+            case Success(value) =>
+              distributedRedisFailures.set(0)
+              if (distributedRedisRetryAt.getAndSet(0L) != 0L) {
+                logger.info("the dedicated redis of the rate limiter answers again, throttling and quotas count on it")
+              }
+              Future.successful(value)
+            case Failure(e)     =>
+              distributedRedisFailed(e)
+              legacy
+          }
+        } else {
+          legacy
+        }
+      }
+    }
+  }
+
+  // the commands of the redis client can throw instead of failing their future, when it cannot connect
+  private def tryDistributedRedis[A](f: => Future[A]): Future[A] =
+    try f
+    catch { case NonFatal(e) => Future.failed(e) }
+
+  // switches the counting to the datastore, or keeps it there when the try of a dead redis fails
+  private def distributedRedisFailed(e: Throwable): Unit = {
+    distributedRedisFailures.set(0)
+    if (distributedRedisRetryAt.getAndSet(System.currentTimeMillis() + distributedRedisRetryEvery) == 0L) {
+      logger.warn(
+        s"the dedicated redis of the rate limiter cannot be reached (${e.getMessage}), throttling and quotas count on the datastore until it answers again"
+      )
+    }
+  }
+
+  // the uris get the command timeout of the settings, unless they give one
+  private def withCommandTimeout(uri: String): String =
+    if ("[?&]timeout=".r.findFirstIn(uri).isDefined) uri
+    else s"$uri${if (uri.contains("?")) "&" else "?"}timeout=${distributedRedisCommandTimeout}ms"
+
+  private def distributedRedis(rawUris: Seq[String]): otoroshi.storage.RedisLike = {
+    val uris = rawUris.map(withCommandTimeout)
+    val tls  = distributedRedisTls
     if (uris.length == 1) {
       if (tls.mtls) {
         _env.statefulClientsManager.client(
