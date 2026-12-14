@@ -192,6 +192,7 @@ class BrotliResponseCompressor extends NgRequestTransformer {
   private val configReads: Reads[NgBrotliConfig] = NgBrotliConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

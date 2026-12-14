@@ -127,6 +127,7 @@ object NgCorazaWAF {
 class NgCorazaWAF extends NgRequestTransformer {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess, NgStep.TransformRequest, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.AccessControl, NgPluginCategory.Custom("WAF"))
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true
@@ -239,6 +240,7 @@ class NgCorazaWAF extends NgRequestTransformer {
 class NgIncomingRequestValidatorCorazaWAF extends NgIncomingRequestValidator {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.AccessControl)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true

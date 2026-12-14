@@ -114,6 +114,7 @@ object OpenFGAValidator {
 class OpenFGAValidator extends NgAccessValidator {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Security)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean            = true

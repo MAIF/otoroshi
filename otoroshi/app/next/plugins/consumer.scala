@@ -65,6 +65,7 @@ class MandatoryConsumerPreset extends NgPresetPlugin {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Custom("Presets"))
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
   override def defaultConfigObject: Option[NgPluginConfig] = Some(MandatoryConsumerPresetConfig.default)
   override def noJsForm: Boolean                           = true
   override def configFlow: Seq[String]                     = MandatoryConsumerPresetConfig.configFlow

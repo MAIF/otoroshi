@@ -184,6 +184,7 @@ class WebsocketTypeValidator extends NgWebsocketValidatorPlugin {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Websocket)
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.CpuIntensive)
 
   override def onResponseFlow: Boolean = false
   override def onRequestFlow: Boolean  = true
@@ -276,6 +277,7 @@ class WebsocketJsonFormatValidator extends NgWebsocketValidatorPlugin {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Websocket)
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.CpuIntensive)
 
   override def onResponseFlow: Boolean = false
   override def onRequestFlow: Boolean  = true
@@ -449,6 +451,7 @@ class JqWebsocketMessageTransformer extends NgWebsocketPlugin {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Websocket)
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.CpuIntensive)
 
   override def onRequestFlow: Boolean                                        = true
   override def onResponseFlow: Boolean                                       = true
@@ -521,6 +524,7 @@ class WasmWebsocketTransformer extends NgWebsocketPlugin {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Websocket, NgPluginCategory.Wasm)
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.CpuIntensive)
 
   override def onRequestFlow: Boolean                                        = true
   override def onResponseFlow: Boolean                                       = true
@@ -687,6 +691,7 @@ class WorkflowWebsocketTransformer extends NgWebsocketPlugin {
   override def visibility: NgPluginVisibility                                = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]                             = Seq(NgPluginCategory.Websocket, NgPluginCategory.Custom("Workflow"))
   override def steps: Seq[NgStep]                                            = Seq(NgStep.TransformRequest, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]                                      = Seq(NgPluginFlag.CpuIntensive)
   override def onRequestFlow: Boolean                                        = true
   override def onResponseFlow: Boolean                                       = true
   override def rejectStrategy(ctx: NgWebsocketPluginContext): RejectStrategy = RejectStrategy.Drop
@@ -830,6 +835,7 @@ class WebsocketMirrorBackend extends NgWebsocketBackendPlugin {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Websocket)
   override def steps: Seq[NgStep]                          = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ExternalCalls)
   override def defaultConfigObject: Option[NgPluginConfig] = Some(WebsocketMirrorBackendConfig())
   override def noJsForm: Boolean                           = true
   override def configFlow: Seq[String]                     = WebsocketMirrorBackendConfig.configFlow

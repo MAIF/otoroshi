@@ -638,6 +638,7 @@ class NgJwtApikeyExtractor extends ApikeyExtractorPlugin {
   override def description: Option[String]                 =
     "This plugin extracts an apikey from a JWT token claim holding its client id. The apikey is built from the plan settings when it does not exist yet, and persisted when create_if_missing is on. It only identifies the consumer: pair it with the 'Api consumer enforcer' plugin to enforce its quotas, like a published plan does".some
   override def defaultConfigObject: Option[NgPluginConfig] = NgJwtApikeyExtractorConfig("none").some
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
 
   override def access(ctx: NgAccessContext)(using env: Env, ec: ExecutionContext): Future[NgAccess] = {
     val config =
@@ -732,6 +733,7 @@ class NgExpressionApikeyExtractor extends ApikeyExtractorPlugin {
   override def description: Option[String]                 =
     "This plugin builds a consumer identity from an expression, the caller ip address by default, and turns it into an apikey. It gives a public access the quotas and throttling of its plan without asking the caller for any credential. It only identifies the consumer: pair it with the 'Api consumer enforcer' plugin to enforce its quotas, like a published plan does".some
   override def defaultConfigObject: Option[NgPluginConfig] = NgExpressionApikeyExtractorConfig().some
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.DatastoreAccess)
 
   override def access(ctx: NgAccessContext)(using env: Env, ec: ExecutionContext): Future[NgAccess] = {
     val config   = ctx
@@ -906,6 +908,7 @@ class NgClientCertApikeyExtractor extends ApikeyExtractorPlugin {
   override def description: Option[String]                 =
     "This plugin validates the client certificate, then turns it into an apikey. With trusted_ca_refs, the chain of the certificate has to lead to one of those certificates of the store, whatever the trust store of the handshake. The subject and issuer DN patterns are then checked: every non-empty list has to match with dn_match 'all', one of them with 'any' (the default). The apikey is built from the plan settings when it does not exist yet. It only identifies the consumer: pair it with the 'Api consumer enforcer' plugin to enforce its quotas, like a published plan does".some
   override def defaultConfigObject: Option[NgPluginConfig] = NgClientCertApikeyExtractorConfig().some
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.DatastoreAccess)
 
   private def matches(config: NgClientCertApikeyExtractorConfig, subject: DN, issuer: DN): Boolean =
     NgClientCertApikeyExtractor.matches(config, subject, issuer)
@@ -1078,6 +1081,7 @@ class NgOidcApikeyExtractor extends ApikeyExtractorPlugin {
     "This plugin verifies the request jwt token against the OIDC settings of an auth. module, checks its issuer and its audience when they are configured, then extracts an apikey from a claim holding its client id. Without an expected issuer nor accepted audiences, any token signed with the keys of the auth. module is accepted, the ones issued for other clients, other apis or other tenants of the same authorization server included. The apikey is built from the plan settings when it does not exist yet. It only identifies the consumer: pair it with the 'Api consumer enforcer' plugin to enforce its quotas, like a published plan does".some
   override def defaultConfigObject: Option[NgPluginConfig] = NgOidcApikeyExtractorConfig().some
   override def isAccessAsync: Boolean                      = true
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
 
   override def noJsForm: Boolean              = true
   override def configFlow: Seq[String]        = NgOidcApikeyExtractorConfig.configFlow
@@ -1241,6 +1245,7 @@ class NgOidcApikeyExtractor extends ApikeyExtractorPlugin {
 class NgApiConsumerEnforcer extends NgAccessValidator {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

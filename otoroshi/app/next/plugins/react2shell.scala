@@ -58,6 +58,7 @@ class React2SShellDetector extends NgRequestTransformer {
 
   override def defaultConfigObject: Option[NgPluginConfig] = React2SShellDetectorConfig().some
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
 

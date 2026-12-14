@@ -95,6 +95,7 @@ class NgIzanamiV1Proxy extends NgRequestTransformer {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Integrations)
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ExternalCalls)
 
   private def getFeatures(ctx: NgTransformerRequestContext, config: NgIzanamiV1ProxyConfig)(using
       env: Env,
@@ -349,6 +350,7 @@ class NgIzanamiV1Canary extends NgRequestTransformer {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Integrations)
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformRequest, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState)
 
   private val cookieJar = new UnboundedTrieMap[String, WSCookie]()
 
@@ -550,6 +552,7 @@ class IzanamiV2Proxy extends NgBackendCall {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Integrations)
   override def steps: Seq[NgStep]                          = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ResponseBodyInMemory)
 
   private def applyExpressionLangage(value: String, ctx: NgbBackendCallContext)(using env: Env): String = {
     GlobalExpressionLanguage.apply(

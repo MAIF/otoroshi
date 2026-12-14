@@ -1001,6 +1001,7 @@ class HttpSignatureVerifyRequest extends NgAccessValidator with NgRequestTransfo
   private val logger = Logger("otoroshi-plugins-httpsig-verify-request")
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess, NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.AccessControl)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true
@@ -1388,6 +1389,7 @@ class HttpSignatureSignResponse extends NgRequestTransformer {
   private val logger = Logger("otoroshi-plugins-httpsig-sign-response")
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Security)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true

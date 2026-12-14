@@ -72,6 +72,7 @@ class CanaryMode extends NgPreRouting with NgRequestTransformer {
   private val configReads: Reads[NgCanarySettings] = NgCanarySettings.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.PreRoute, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.TrafficControl, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -205,6 +206,7 @@ class TimeControlledCanaryMode extends NgPreRouting with NgRequestTransformer {
   private val configReads = TimeControlledCanaryModeConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.PreRoute, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.TrafficControl, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

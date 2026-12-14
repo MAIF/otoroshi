@@ -241,6 +241,7 @@ class NgResponseCache extends NgRequestTransformer {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Other)
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.DatastoreAccess)
 
   override def multiInstance: Boolean            = true
   override def core: Boolean                     = true

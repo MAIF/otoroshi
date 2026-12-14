@@ -307,6 +307,65 @@
         display: none;
     }
 
+    .plugin-flag-icons {
+        display: inline-flex;
+        gap: 5px;
+        font-size: .65rem;
+        opacity: .75;
+        text-transform: none;
+        letter-spacing: normal;
+        vertical-align: middle;
+    }
+
+    .plugin-flag-icons i {
+        cursor: help;
+    }
+
+    .dot-with-flags {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .node-flag-icons {
+        font-size: .55rem;
+        margin-top: 4px;
+        margin-bottom: -4px;
+    }
+
+    .plugin-flags-toggle {
+        cursor: pointer;
+        user-select: none;
+    }
+
+    .plugin-flags-toggle .fa-chevron-down,
+    .plugin-flags-toggle .fa-chevron-right {
+        min-width: 10px;
+        font-size: .7rem;
+    }
+
+    .plugin-flags-details {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 6px;
+    }
+
+    .plugin-flag-detail {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        font-size: .8rem;
+    }
+
+    .plugin-flag-badge {
+        white-space: nowrap;
+    }
+
+    .plugin-flag-description {
+        color: var(--color_level2);
+    }
+
     .form-description {
         background-color: var(--bg-color_level2);
         color: var(--color_level2);

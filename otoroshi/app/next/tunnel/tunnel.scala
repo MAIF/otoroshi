@@ -76,6 +76,7 @@ class TunnelPlugin extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Integrations)
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
 
   override def callBackend(
       ctx: NgbBackendCallContext,

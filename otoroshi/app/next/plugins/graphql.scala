@@ -124,6 +124,7 @@ class GraphQLQuery extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Integrations)
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
 
   def applyJq(payload: JsValue, filter: String): Either[JsValue, JsValue] = {
     val request  = ImmutableJqRequest
@@ -269,6 +270,7 @@ class GraphQLBackend extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Integrations)
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.ExternalCalls, NgPluginFlag.CpuIntensive)
 
   case object MapCoercionViolation extends ValueCoercionViolation("Exception : map value can't be parsed")
 
@@ -1250,6 +1252,7 @@ class GraphQLProxy extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Integrations)
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.LocalState, NgPluginFlag.CpuIntensive)
 
   private val cache       = Scaffeine().maximumSize(1000).expireAfterWrite(5.minutes).build[String, Schema[Unit, Any]]()
   private val inlinecache =

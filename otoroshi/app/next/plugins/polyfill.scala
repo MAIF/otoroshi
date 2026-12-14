@@ -43,6 +43,7 @@ class PolyfillIoReplacer extends NgRequestTransformer {
 
   override def defaultConfigObject: Option[NgPluginConfig] = None
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
 
@@ -108,6 +109,7 @@ class PolyfillIoDetector extends NgRequestTransformer {
 
   override def defaultConfigObject: Option[NgPluginConfig] = None
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
 

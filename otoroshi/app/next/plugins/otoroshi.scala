@@ -418,6 +418,7 @@ class OtoroshiInfos extends NgRequestTransformer {
   private val logger = Logger("otoroshi-next-plugins-otoroshi-infos")
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Security, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -572,6 +573,7 @@ object PossibleCerts {
 class OtoroshiOCSPResponderEndpoint extends NgBackendCall {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Custom("Otoroshi internals"))
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true
@@ -697,6 +699,7 @@ class OtoroshiJWKSEndpoint extends NgBackendCall {
 class OtoroshiHealthEndpoint extends NgBackendCall {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Custom("Otoroshi internals"))
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true

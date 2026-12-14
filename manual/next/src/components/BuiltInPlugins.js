@@ -22,6 +22,7 @@ function renderMarkdown(text) {
 function PluginCard({ plugin }) {
   const [expanded, setExpanded] = useState(false);
   const hasConfig = plugin.default_config && Object.keys(plugin.default_config).length > 0;
+  const flags = plugin.plugin_flags || [];
 
   return (
     <div
@@ -36,6 +37,16 @@ function PluginCard({ plugin }) {
           <span key={i} className={styles.step}>{step}</span>
         ))}
       </div>
+
+      {flags.length > 0 && (
+        <div className={styles.flags}>
+          {flags.map((flag) => (
+            <span key={flag.name} className={styles.flag} title={flag.description}>
+              {flag.label}
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className={expanded ? styles.pluginDescription : styles.pluginDescriptionClamped}>
         {renderMarkdown(plugin.description)}
@@ -59,6 +70,19 @@ function PluginCard({ plugin }) {
             </div>
           )}
 
+          {flags.length > 0 && (
+            <div className={styles.detailSection}>
+              <div className={styles.detailLabel}>Flags</div>
+              <ul className={styles.flagDetails}>
+                {flags.map((flag) => (
+                  <li key={flag.name}>
+                    <strong>{flag.label}</strong>: {renderMarkdown(flag.description)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {hasConfig && (
             <div className={styles.detailSection}>
               <div className={styles.detailLabel}>Default configuration</div>
@@ -77,6 +101,7 @@ export default function BuiltInPlugins() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [stepFilter, setStepFilter] = useState('');
+  const [flagFilter, setFlagFilter] = useState('');
 
   const allCategories = useMemo(() => {
     const cats = new Set();
@@ -88,6 +113,12 @@ export default function BuiltInPlugins() {
     const steps = new Set();
     pluginsData.forEach(p => (p.plugin_steps || []).forEach(s => steps.add(s)));
     return Array.from(steps).sort();
+  }, []);
+
+  const allFlags = useMemo(() => {
+    const flags = new Map();
+    pluginsData.forEach(p => (p.plugin_flags || []).forEach(f => flags.set(f.name, f.label)));
+    return Array.from(flags.entries()).sort((a, b) => a[1].localeCompare(b[1]));
   }, []);
 
   const filtered = useMemo(() => {
@@ -102,9 +133,12 @@ export default function BuiltInPlugins() {
       if (stepFilter && !(p.plugin_steps || []).includes(stepFilter)) {
         return false;
       }
+      if (flagFilter && !(p.plugin_flags || []).some(f => f.name === flagFilter)) {
+        return false;
+      }
       return true;
     });
-  }, [search, categoryFilter, stepFilter]);
+  }, [search, categoryFilter, stepFilter, flagFilter]);
 
   return (
     <div>
@@ -136,6 +170,18 @@ export default function BuiltInPlugins() {
             <option key={s} value={s}>{s}</option>
           ))}
         </select>
+        {allFlags.length > 0 && (
+          <select
+            className={styles.selectFilter}
+            value={flagFilter}
+            onChange={e => setFlagFilter(e.target.value)}
+          >
+            <option value="">All flags</option>
+            {allFlags.map(([name, label]) => (
+              <option key={name} value={name}>{label}</option>
+            ))}
+          </select>
+        )}
         <div className={styles.resultCount}>
           {filtered.length} plugin{filtered.length !== 1 ? 's' : ''}
         </div>

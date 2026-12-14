@@ -134,6 +134,7 @@ class JsonSchemaRequestValidator extends NgRequestTransformer {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Security)
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.CpuIntensive)
 
   override def transformsResponse: Boolean = false
   override def transformsError: Boolean    = false
@@ -194,6 +195,7 @@ class JsonSchemaResponseValidator extends NgRequestTransformer {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Security)
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
 
   override def transformsRequest: Boolean = false
   override def transformsError: Boolean   = false

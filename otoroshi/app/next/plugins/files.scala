@@ -92,6 +92,7 @@ class StaticBackend extends NgBackendCall {
   private val fileUtilsRef = new AtomicReference[FileUtils]()
 
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Other)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -160,6 +161,7 @@ class S3Backend extends NgBackendCall {
   private val fileUtilsRef = new AtomicReference[FileUtils]()
 
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Other)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

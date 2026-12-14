@@ -7,6 +7,7 @@ import otoroshi.models.RedirectionSettings
 import otoroshi.next.plugins.api.{
   NgPluginCategory,
   NgPluginConfig,
+  NgPluginFlag,
   NgPluginVisibility,
   NgPreRouting,
   NgPreRoutingContext,
@@ -65,6 +66,7 @@ class Redirection extends NgPreRouting {
   private val configReads: Reads[NgRedirectionSettings] = NgRedirectionSettings.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.TrafficControl, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

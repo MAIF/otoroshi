@@ -86,6 +86,7 @@ class NgBiscuitExtractor extends NgPreRouting {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.AccessControl)
   override def steps: Seq[NgStep]                          = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.DatastoreAccess)
 
   // TODO: check if it's a bug, first letter is missing in parsed rule (lient_id instead of client_id)
   // val ruleTuple = Parser.rule("client_id($id) <- client_id(#authority, $id) @ []").get()

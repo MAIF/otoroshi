@@ -59,6 +59,7 @@ class WorkflowBackend extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Custom("Workflow"))
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.CpuIntensive)
   override def noJsForm: Boolean                 = true
   override def configFlow: Seq[String]           = WorkflowBackendConfig.configFlow
   override def configSchema: Option[JsObject]    = WorkflowBackendConfig.configSchema
@@ -154,6 +155,7 @@ class WorkflowBackend extends NgBackendCall {
 class WorkflowRequestTransformer extends NgRequestTransformer {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Custom("Workflow"))
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -227,6 +229,7 @@ class WorkflowRequestTransformer extends NgRequestTransformer {
 class WorkflowResponseTransformer extends NgRequestTransformer {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Custom("Workflow"))
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -301,6 +304,7 @@ class WorkflowResponseTransformer extends NgRequestTransformer {
 class WorkflowAccessValidator extends NgAccessValidator {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Custom("Workflow"))
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true
@@ -379,6 +383,7 @@ class WorkflowResumeBackend extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Custom("Workflow"))
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.DatastoreAccess, NgPluginFlag.CpuIntensive)
   override def noJsForm: Boolean                 = true
   override def configFlow: Seq[String]           = WorkflowBackendConfig.configFlow
   override def configSchema: Option[JsObject]    = WorkflowBackendConfig.configSchema

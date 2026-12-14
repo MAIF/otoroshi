@@ -99,6 +99,7 @@ class GrpcWebProxyPlugin extends NgRequestTransformer {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Custom, NgPluginCategory.Transformations)
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformRequest, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ResponseBodyInMemory)
 
   override def transformRequest(
       ctx: NgTransformerRequestContext

@@ -70,6 +70,7 @@ class NgDiscoverySelfRegistrationSink extends NgRequestSink {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.ServiceDiscovery)
   override def steps: Seq[NgStep]                          = Seq(NgStep.Sink)
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.DatastoreAccess)
 
   override def matches(ctx: NgRequestSinkContext)(using env: Env, ec: ExecutionContext): Boolean = {
     val config = NgDiscoverySelfRegistrationConfig(ctx.config)
@@ -102,6 +103,7 @@ class NgDiscoverySelfRegistrationTransformer extends NgRequestTransformer {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.ServiceDiscovery)
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.DatastoreAccess)
 
   override def transformRequest(
       ctx: NgTransformerRequestContext
@@ -132,6 +134,7 @@ class NgDiscoveryTargetsSelector extends NgPreRouting {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.ServiceDiscovery)
   override def steps: Seq[NgStep]                          = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.DatastoreAccess)
 
   override def preRoute(
       ctx: NgPreRoutingContext

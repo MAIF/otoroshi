@@ -45,6 +45,7 @@ class NgGenericAllowedList extends NgAccessValidator {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.AccessControl)
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExpressionLanguage)
   override def defaultConfigObject: Option[NgPluginConfig] = NgGenericListConfig().some
   override def description: Option[String]                 =
     "This plugin checks let requests pass based on an el expression".some
@@ -111,6 +112,7 @@ class NgGenericBlockList extends NgAccessValidator {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.AccessControl)
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExpressionLanguage)
   override def multiInstance: Boolean                      = true
   override def defaultConfigObject: Option[NgPluginConfig] = NgGenericListConfig().some
   override def description: Option[String]                 =

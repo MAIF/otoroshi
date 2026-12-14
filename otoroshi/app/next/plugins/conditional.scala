@@ -179,6 +179,7 @@ class ConditionalPlugin
       NgStep.TransformResponse,
       NgStep.CallBackend
     )
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Other)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

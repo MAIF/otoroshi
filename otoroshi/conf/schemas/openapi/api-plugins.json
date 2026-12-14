@@ -19,6 +19,32 @@
     ],
     "example": "ValidateAccess"
   },
+  "NgPluginFlag": {
+    "type": "object",
+    "description": "Something a plugin may do that is worth knowing before adding it to a route, possibly only with some configuration. The flags of otoroshi are `ExpressionLanguage` (values of its configuration can use the expression language), `RequestBodyInMemory` and `ResponseBodyInMemory` (it can load the whole body of the request or of the response in memory), `ExternalCalls` (it can call another service than the backend of the route), `DatastoreAccess` (it can read or write the datastore on each call), `LocalState` (it keeps a state in the memory of an instance, not shared in a cluster) and `CpuIntensive` (it can do heavy work on each call). A plugin can define flags of its own",
+    "properties": {
+      "name": {
+        "type": "string",
+        "description": "The identifier of the flag",
+        "example": "RequestBodyInMemory"
+      },
+      "label": {
+        "type": "string",
+        "description": "The readable name of the flag",
+        "example": "Request body in memory"
+      },
+      "description": {
+        "type": "string",
+        "description": "What the flag means for a route that uses the plugin",
+        "example": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+      }
+    },
+    "example": {
+      "name": "ExpressionLanguage",
+      "label": "Expression language",
+      "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+    }
+  },
   "PluginDescription": {
     "type": "object",
     "description": "A plugin of the proxy engine that can be added to a route",
@@ -117,6 +143,20 @@
           "ValidateAccess"
         ]
       },
+      "plugin_flags": {
+        "type": "array",
+        "description": "What the plugin may do that is worth knowing before adding it to a route: the cost it adds to a call, what it depends on, how it behaves in a cluster. Empty when the plugin declares none",
+        "items": {
+          "$ref": "#/components/schemas/NgPluginFlag"
+        },
+        "example": [
+          {
+            "name": "DatastoreAccess",
+            "label": "Datastore access",
+            "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
+          }
+        ]
+      },
       "plugin_tags": {
         "type": "array",
         "description": "Free tags the plugin declares, empty for the plugins shipped with otoroshi",
@@ -179,6 +219,13 @@
         "MatchRoute",
         "ValidateAccess",
         "TransformRequest"
+      ],
+      "plugin_flags": [
+        {
+          "name": "DatastoreAccess",
+          "label": "Datastore access",
+          "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
+        }
       ],
       "plugin_tags": [],
       "plugin_multi_inst": true,

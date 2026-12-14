@@ -51,6 +51,7 @@ class NgMaxMindGeolocationInfoExtractor extends NgPreRouting {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Other)
   override def steps: Seq[NgStep]                          = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState)
 
   override def preRoute(
       ctx: NgPreRoutingContext
@@ -127,6 +128,7 @@ class NgIpStackGeolocationInfoExtractor extends NgPreRouting {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Other)
   override def steps: Seq[NgStep]                          = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState)
 
   override def preRoute(
       ctx: NgPreRoutingContext

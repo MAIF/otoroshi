@@ -60,6 +60,7 @@ class XmlToJsonRequest extends NgRequestTransformer with JsonTransform {
   private val configReads: Format[JsonTransformConfig] = JsonTransformConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -110,6 +111,7 @@ class JsonToXmlRequest extends NgRequestTransformer with JsonTransform {
   private val configReads: Format[JsonTransformConfig] = JsonTransformConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -156,6 +158,7 @@ class XmlToJsonResponse extends NgRequestTransformer with JsonTransform {
   private val configReads: Format[JsonTransformConfig] = JsonTransformConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -203,6 +206,7 @@ class JsonToXmlResponse extends NgRequestTransformer with JsonTransform {
   private val configReads: Format[JsonTransformConfig] = JsonTransformConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -297,6 +301,7 @@ class SOAPAction extends NgBackendCall {
 
   override def useDelegates: Boolean             = false
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Integrations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

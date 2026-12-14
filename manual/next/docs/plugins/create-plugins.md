@@ -37,7 +37,7 @@ Every plugin must:
 
 1. Extend one or more plugin traits (`NgAccessValidator`, `NgRequestTransformer`, `NgBackendCall`, etc.)
 2. Declare its `name`, `description`, `visibility`, `categories`, and `steps`
-3. Optionally provide a default configuration via `defaultConfigObject`
+3. Optionally provide a default configuration via `defaultConfigObject`, and declare its [flags](#declaring-plugin-flags)
 4. Implement the relevant methods for the chosen trait(s)
 
 ## Writing an access validator
@@ -336,6 +336,22 @@ class CustomNotFoundSink extends NgRequestSink {
 }
 ```
 
+## Declaring plugin flags
+
+The [flags](./plugins-system.md#plugin-flags) of a plugin tell the users what it may do that is worth knowing before adding it to a route: use the expression language, load a body in memory, call another service, access the datastore on each call, keep a local state, or cost a lot of CPU. The route designer and the documentation show them. A plugin declares none by default: override `flags` to declare the ones that apply, even when the plugin does it only with some configuration.
+
+```scala
+class BodySigner extends NgRequestTransformer {
+  // ...
+  override def steps: Seq[NgStep]       = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag] = Seq(
+    NgPluginFlag.RequestBodyInMemory,
+    NgPluginFlag.ExternalCalls,
+    NgPluginFlag.Custom("Hsm", "HSM", "The plugin signs the body of each request with the HSM of the company")
+  )
+}
+```
+
 ## Plugin configuration
 
 ### Config object pattern
@@ -505,7 +521,7 @@ In the Otoroshi UI, your plugin will appear in the plugin selector with its `nam
 * Set `transformsRequest = false` or `transformsResponse = false` if you only transform one direction.
 * Set `transformsError = false` if you don't handle error responses.
 * Use `cachedConfig` instead of `rawConfig` to avoid re-parsing JSON configuration on every request.
-* For body transformation, use streaming (`Source[ByteString, _]`) instead of materializing the entire body into memory when possible.
+* For body transformation, use streaming (`Source[ByteString, _]`) instead of materializing the entire body into memory when possible. When the plugin has to load the body, declare the `RequestBodyInMemory` or `ResponseBodyInMemory` [flag](#declaring-plugin-flags) so that users know it.
 
 ## Full examples
 

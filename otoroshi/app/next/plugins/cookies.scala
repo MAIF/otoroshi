@@ -148,6 +148,7 @@ object AdditionalCookieInConfig {
 class AdditionalCookieIn extends NgRequestTransformer {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Custom("Cookies"))
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -180,6 +181,7 @@ class AdditionalCookieIn extends NgRequestTransformer {
 class AdditionalCookieOut extends NgRequestTransformer {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Custom("Cookies"))
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -306,6 +308,7 @@ class RemoveCookiesOut extends NgRequestTransformer {
 class MissingCookieIn extends NgRequestTransformer {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Custom("Cookies"))
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -342,6 +345,7 @@ class MissingCookieIn extends NgRequestTransformer {
 class MissingCookieOut extends NgRequestTransformer {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Custom("Cookies"))
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

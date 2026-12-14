@@ -37,6 +37,7 @@ Every plugin must declare the following metadata through the `NgNamedPlugin` tra
 | `visibility` | `NgPluginVisibility` | `NgUserLand` (visible in UI) or `NgInternal` (hidden, used internally) |
 | `categories` | `Seq[NgPluginCategory]` | One or more categories for organizing plugins in the UI |
 | `steps` | `Seq[NgStep]` | Which lifecycle steps this plugin participates in |
+| `flags` | `Seq[NgPluginFlag]` | What the plugin may do that is worth knowing before adding it to a route, see [plugin flags](#plugin-flags) (default: none) |
 | `defaultConfigObject` | `Option[NgPluginConfig]` | Default configuration object. Return `None` if the plugin has no configuration |
 | `multiInstance` | `Boolean` | Whether the plugin can be added multiple times to the same route (default: `true`) |
 | `noJsForm` | `Boolean` | If `true`, the UI will not generate a form from the config schema (default: `false`) |
@@ -48,6 +49,22 @@ Every plugin must declare the following metadata through the `NgNamedPlugin` tra
 Categories help organize plugins in the Otoroshi UI:
 
 `AccessControl`, `Authentication`, `Classic`, `Custom`, `Experimental`, `Headers`, `Integrations`, `Logging`, `Monitoring`, `Other`, `Security`, `ServiceDiscovery`, `TrafficControl`, `Transformations`, `Tunnel`, `Wasm`, `Websocket`
+
+## Plugin flags
+
+Flags tell what a plugin may do that is worth knowing before adding it to a route: the cost it adds to a call, what it depends on, how it behaves in a cluster. The [built-in plugins](./built-in-plugins.mdx) page and the route designer of the backoffice show them. A flag tells what the plugin **may** do: depending on its configuration, a flagged plugin does not always do it.
+
+| Flag | Meaning |
+|------|---------|
+| `ExpressionLanguage` | Some values of the configuration of the plugin can use the [expression language](../topics/expression-language.mdx) of Otoroshi, evaluated on each call |
+| `RequestBodyInMemory` | The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read |
+| `ResponseBodyInMemory` | The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read |
+| `ExternalCalls` | The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service |
+| `DatastoreAccess` | The plugin can read or write the datastore of Otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call |
+| `LocalState` | The plugin keeps a state in the memory of the Otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently |
+| `CpuIntensive` | The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers |
+
+A plugin declares its flags by overriding `flags`, and can define flags of its own with `NgPluginFlag.Custom(name, label, description)`. The plugin catalog of the admin API (`GET /api/plugins/all`) returns them in `plugin_flags`.
 
 ## Plugin types reference
 

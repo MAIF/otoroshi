@@ -67,6 +67,7 @@ class DaikokuProxyPlugin extends NgPresetPlugin {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Custom("Presets"))
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def defaultConfigObject: Option[NgPluginConfig] = Some(ExposeDaikokuPresetConfig.default)
   override def noJsForm: Boolean                           = false
 

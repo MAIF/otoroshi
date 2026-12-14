@@ -51,6 +51,7 @@ class NgLegacyApikeyCall extends NgAccessValidator with NgRequestTransformer wit
   private val configReads: Reads[NgLegacyApikeyCallConfig] = NgLegacyApikeyCallConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.MatchRoute, NgStep.ValidateAccess, NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -119,6 +120,7 @@ class ApikeyCalls extends NgAccessValidator with NgRequestTransformer with NgRou
   private val configReads: Reads[NgApikeyCallsConfig] = NgApikeyCallsConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.MatchRoute, NgStep.ValidateAccess, NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -813,6 +815,7 @@ class ApikeyAuthModule extends NgPreRouting {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.AccessControl)
   override def steps: Seq[NgStep]                          = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.DatastoreAccess)
   override def multiInstance: Boolean                      = true
   override def defaultConfigObject: Option[NgPluginConfig] = ApikeyAuthModuleConfig().some
   override def description: Option[String]                 =

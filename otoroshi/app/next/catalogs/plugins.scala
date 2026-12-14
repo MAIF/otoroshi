@@ -65,6 +65,7 @@ class RemoteCatalogDeploySingle extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Custom("Remote Catalogs"))
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def noJsForm: Boolean                 = true
   override def configFlow: Seq[String]           = RemoteCatalogDeploySingleConfig.configFlow
   override def configSchema: Option[JsObject]    = RemoteCatalogDeploySingleConfig.configSchema
@@ -150,6 +151,7 @@ class RemoteCatalogDeployMany extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Custom("Remote Catalogs"))
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def noJsForm: Boolean                 = true
   override def configFlow: Seq[String]           = RemoteCatalogDeployManyConfig.configFlow
   override def configSchema: Option[JsObject]    = RemoteCatalogDeployManyConfig.configSchema
@@ -260,6 +262,7 @@ class RemoteCatalogDeployWebhook extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Custom("Remote Catalogs"))
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def noJsForm: Boolean                 = true
   override def configFlow: Seq[String]           = RemoteCatalogDeployWebhookConfig.configFlow
   override def configSchema: Option[JsObject]    = RemoteCatalogDeployWebhookConfig.configSchema

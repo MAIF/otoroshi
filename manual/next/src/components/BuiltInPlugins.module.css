@@ -129,6 +129,35 @@
   white-space: nowrap;
 }
 
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.6rem;
+}
+
+.flag {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 4px;
+  border: 1px solid #f9b000;
+  color: var(--ifm-font-color-base);
+  white-space: nowrap;
+  cursor: help;
+}
+
+.flagDetails {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  margin: 0.15rem 0 0 0;
+  padding-left: 1.1rem;
+}
+
+.flagDetails li {
+  margin-bottom: 0.3rem;
+}
+
 .pluginDescription {
   font-size: 0.85rem;
   opacity: 0.75;
