@@ -81,6 +81,7 @@ import { RouteTemplatesPage } from '../pages/RouteTemplatesPage';
 import {
   withUserAnalyticsInsteadOfElastic,
   capturedByUserAnalytics,
+  insteadOfElastic,
 } from '../components/UserAnalyticsInsteadOfElastic';
 
 //[REMOVE SERVICEDESC] class ServiceDescriptorsMigrationPopup extends Component {
@@ -203,7 +204,8 @@ const GroupStatsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
 const GlobalStatusPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
   GlobalStatusPage,
   'analytics-default-health',
-  () => ({ from: 'now-30d' })
+  () => ({ from: 'now-30d' }),
+  { when: insteadOfElastic('otoroshi.health-checks') }
 );
 // the audit log and the alert log read the datastore: they send to their dashboards when the active user analytics
 // exporter stores the audit events and the alerts

@@ -58,7 +58,7 @@ That's it. You're live.
 
 ### Without Elasticsearch
 
-The analytics pages of the backoffice read Elasticsearch: the global analytics (`/stats`), the global events (`/events`), the global status (`/status`), the **Analytics**, **Events** and **Health** tabs of a route, the stats of a service group and of an API key. When the global config has no Elasticsearch to read from (`elasticReadsConfig`) and a user analytics store is active, they open the user analytics dashboard that shows the same thing instead, filtered on their route, group or API key:
+The analytics pages of the backoffice read Elasticsearch: the global analytics (`/stats`), the global events (`/events`), the global status (`/status`), the **Analytics**, **Events** and **Health** tabs of a route, the stats of a service group and of an API key. When the global config has no Elasticsearch to read from (`elasticReadsConfig`) and the active user analytics store keeps the events the dashboard shows (the gateway events, the health checks for the health dashboard), they open the user analytics dashboard that shows the same thing instead, filtered on their route, group or API key. Without an active user analytics store, or with those events left out of it, they stay the pages that read Elasticsearch:
 
 | Page | Dashboard | Filters |
 |---|---|---|
@@ -73,7 +73,7 @@ The analytics pages of the backoffice read Elasticsearch: the global analytics (
 
 These are default dashboards, recognised by their `otoroshi-default-id` metadata (`analytics-default-overview`, `analytics-default-events`, `analytics-default-health`, `analytics-default-route`, `analytics-default-group`, `analytics-default-apikey`): they can be customised like any other. When one of them was deleted, the page says so, and a super admin can create it again from there (`POST /api/analytics/dashboards/_restore-defaults?default_id=...`).
 
-The health dashboard reads the health checks the exporter stores (see [Choose which events are stored](#choose-which-events-are-stored)): it shows nothing while that family is left out.
+The health dashboard reads the health checks the exporter stores (see [Choose which events are stored](#choose-which-events-are-stored)): while that family is left out, the global status and the **Health** tab of a route stay the pages that read Elasticsearch. The same goes for the gateway events and the other pages.
 
 The audit log (`/audit`) and the alert log (`/alerts`) read the datastore of Otoroshi, not Elasticsearch. When the active user analytics store keeps the audit events, or the alerts, they open the **Audit log**, or the **Alert log**, dashboard instead (`analytics-default-audit`, `analytics-default-alerts`, last 7 days), whether there is Elasticsearch or not. Leave the family out of the exporter to get the page back.
 

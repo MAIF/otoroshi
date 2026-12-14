@@ -5,12 +5,19 @@ import { dashboards, restoreDefaults } from '../pages/analytics/service';
 // the metadata of a user dashboard that says which default dashboard it was made from
 const DEFAULT_ID_KEY = 'otoroshi-default-id';
 
-// without elasticsearch to read from, and with an active user analytics exporter
-const withoutElastic = (env) => !env.elasticReads && env.userAnalytics;
-
 /** when the active user analytics exporter stores the events of the projection `projectionId` */
 export const capturedByUserAnalytics = (projectionId) => (env) =>
   !!env.userAnalytics && (env.userAnalyticsCaptured || []).includes(projectionId);
+
+/**
+ * without elasticsearch to read from, when the active user analytics exporter stores the events of the projection
+ * `projectionId`, the ones the dashboard shows: without them the page that reads elasticsearch stays
+ */
+export const insteadOfElastic = (projectionId) => (env) =>
+  !env.elasticReads && capturedByUserAnalytics(projectionId)(env);
+
+// the dashboards of the traffic and of the events read the gateway events
+const insteadOfElasticForGatewayEvents = insteadOfElastic('otoroshi.gateway-events');
 
 /**
  * Stands in front of a page that reads elasticsearch. Without elasticsearch to read from, and with an active user
@@ -18,8 +25,9 @@ export const capturedByUserAnalytics = (projectionId) => (env) =>
  * the entity of the page (`filters`, as the query of the dashboard url: `route`, `apikey`, `group`, `from`, ...). When
  * that default dashboard was deleted, it says so and lets a super admin create it again. Otherwise it shows the page.
  *
- * `when(env)` replaces the condition of the redirect (the audit log and the alert log send to their dashboards when the
- * exporter stores their events), and `reason` the reason the error page gives.
+ * It sends there only when the active exporter stores the gateway events the dashboard shows. `when(env)` replaces that
+ * condition (the health dashboard needs the health checks, the audit log and the alert log their events, with or
+ * without elasticsearch), and `reason` the reason the error page gives.
  */
 export class UserAnalyticsInsteadOfElastic extends Component {
   state = { status: 'checking', superAdmin: false, error: null };
@@ -31,7 +39,7 @@ export class UserAnalyticsInsteadOfElastic extends Component {
   check = () => {
     fetchEnv()
       .then((env) => {
-        const redirect = (this.props.when || withoutElastic)(env);
+        const redirect = (this.props.when || insteadOfElasticForGatewayEvents)(env);
         if (!redirect) {
           this.setState({ status: 'page' });
         } else {

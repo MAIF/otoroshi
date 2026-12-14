@@ -25,7 +25,10 @@ import PageTitle from '../../components/PageTitle';
 import { Dropdown } from '../../components/Dropdown';
 import { YAMLExportButton } from '../../components/exporters/YAMLButton';
 import { JsonExportButton } from '../../components/exporters/JSONButton';
-import { UserAnalyticsInsteadOfElastic } from '../../components/UserAnalyticsInsteadOfElastic';
+import {
+  UserAnalyticsInsteadOfElastic,
+  insteadOfElastic,
+} from '../../components/UserAnalyticsInsteadOfElastic';
 
 function DuplicateModalContent({ value }) {
   return (
@@ -426,6 +429,7 @@ class RouteDesigner extends React.Component {
                 history={props.history}
                 defaultId="analytics-default-health"
                 filters={{ route: match.params.routeId, from: 'now-30d' }}
+                when={insteadOfElastic('otoroshi.health-checks')}
               >
                 <ServiceHealthPage {...props} title={this.state.value?.name} {...match} />
               </UserAnalyticsInsteadOfElastic>
