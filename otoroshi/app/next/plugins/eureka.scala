@@ -585,13 +585,13 @@ class EurekaTarget extends NgPreRouting {
       ctx: NgPreRoutingContext
   )(using env: Env, ec: ExecutionContext): Future[Either[NgPreRoutingError, Done]] = {
     val rawConfig = ctx.cachedConfig(internalName)(EurekaTargetConfig.format)
-    val pluginId  = ctx.route.id
 
     rawConfig match {
       case Some(config) =>
         (config.eurekaServer, config.eurekaApp) match {
           case (Some(eurekaServer), Some(eurekaApp)) =>
-            val key = s"${env.storageRoot}:plugins:${pluginId}:eureka-server-$eurekaServer:apps:$eurekaApp:*"
+            // the instances EurekaServerSink registers for the route of the eureka server
+            val key = s"${env.storageRoot}:plugins:eureka-server-$eurekaServer:apps:$eurekaApp:*"
             EurekaTarget.cache.getIfPresent(key) match {
               case None       =>
                 env.datastores.rawDataStore
@@ -691,6 +691,24 @@ class ExternalEurekaTarget extends NgPreRouting {
   override def defaultConfigObject: Option[NgPluginConfig] = ExternalEurekaTargetConfig().some
   override def multiInstance: Boolean                      = false
 
+  // the eureka server did not answer the instances of the app
+  private def fetchError(
+      ctx: NgPreRoutingContext
+  )(using env: Env, ec: ExecutionContext): Future[Either[NgPreRoutingError, Done]] =
+    Errors
+      .craftResponseResult(
+        "An error occured",
+        Results.BadRequest,
+        ctx.request,
+        None,
+        Some("errors.eureka.config"),
+        duration = ctx.report.getDurationNow(),
+        overhead = ctx.report.getOverheadInNow(),
+        attrs = ctx.attrs,
+        maybeRoute = ctx.route.some
+      )
+      .map(r => Left(NgPreRoutingErrorWithResult(r)))
+
   override def preRoute(
       ctx: NgPreRoutingContext
   )(using env: Env, ec: ExecutionContext): Future[Either[NgPreRoutingError, Done]] = {
@@ -709,7 +727,7 @@ class ExternalEurekaTarget extends NgPreRouting {
                   .url(s"$serviceUrlDefaultZone/apps/$eurekaApp")
                   .withHttpHeaders(Seq("Accept" -> "application/json")*)
                   .get()
-                  .flatMap { res =>
+                  .flatMap[Either[NgPreRoutingError, Done]] { res =>
                     if (res.status == 200) {
                       val instances = (res.body[String].parseJson
                         .as[JsObject] \ "application" \ "instance")
@@ -723,20 +741,10 @@ class ExternalEurekaTarget extends NgPreRouting {
 
                       Done.right.vfuture
                     } else {
-                      Errors
-                        .craftResponseResult(
-                          "An error occured",
-                          Results.BadRequest,
-                          ctx.request,
-                          None,
-                          Some("errors.eureka.config"),
-                          duration = ctx.report.getDurationNow(),
-                          overhead = ctx.report.getOverheadInNow(),
-                          attrs = ctx.attrs
-                        )
+                      fetchError(ctx)
                     }
                   }
-                Done.right.vfuture
+                  .recoverWith { case _ => fetchError(ctx) }
               case Some(apps) =>
                 ctx.attrs.put(otoroshi.plugins.Keys.PreExtractedRequestTargetsKey -> apps)
                 Done.right.vfuture
