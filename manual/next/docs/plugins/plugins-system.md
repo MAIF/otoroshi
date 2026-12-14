@@ -60,7 +60,7 @@ Flags tell what a plugin may do that is worth knowing before adding it to a rout
 | `RequestBodyInMemory` | The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read |
 | `ResponseBodyInMemory` | The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read |
 | `ExternalCalls` | The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service |
-| `DatastoreAccess` | The plugin can read or write the datastore of Otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore |
+| `DatastoreAccess` | The plugin can read or write the datastore of Otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call |
 | `LocalState` | The plugin keeps a state in the memory of the Otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently |
 | `CpuIntensive` | The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers |
 

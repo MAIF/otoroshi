@@ -43,7 +43,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -96,7 +96,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -182,7 +182,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -551,7 +551,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -865,7 +865,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "LocalState",
@@ -899,7 +899,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -996,7 +996,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -1094,7 +1094,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -1191,7 +1191,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -1332,7 +1332,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -1438,7 +1438,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "LocalState",
@@ -1498,7 +1498,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -1820,7 +1820,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -2172,7 +2172,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -2504,7 +2504,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -2533,7 +2533,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -3766,7 +3766,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "CpuIntensive",
@@ -4342,7 +4342,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -4469,7 +4469,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -4578,7 +4578,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -4763,7 +4763,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -4864,7 +4864,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -4963,7 +4963,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -5004,7 +5004,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -5044,7 +5044,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -5160,7 +5160,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -5205,7 +5205,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -5245,7 +5245,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -6369,7 +6369,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "LocalState",
@@ -6716,7 +6716,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "LocalState",
@@ -6798,7 +6798,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "LocalState",
@@ -7007,7 +7007,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -7118,7 +7118,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -7507,7 +7507,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -7579,7 +7579,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "LocalState",
@@ -7656,7 +7656,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "LocalState",
@@ -7735,7 +7735,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "LocalState",
@@ -7963,7 +7963,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "LocalState",
@@ -8242,7 +8242,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -8447,7 +8447,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -9510,7 +9510,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -9685,7 +9685,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -10401,7 +10401,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "CpuIntensive",
@@ -10558,7 +10558,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -10911,7 +10911,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "LocalState",
@@ -10977,7 +10977,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -11101,7 +11101,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             }
         ],
         "plugin_tags": [],
@@ -13945,7 +13945,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "LocalState",
@@ -14207,7 +14207,7 @@
             {
                 "name": "DatastoreAccess",
                 "label": "Datastore access",
-                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+                "description": "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
             },
             {
                 "name": "CpuIntensive",
