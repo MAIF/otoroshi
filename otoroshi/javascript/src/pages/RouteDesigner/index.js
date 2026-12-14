@@ -25,6 +25,7 @@ import PageTitle from '../../components/PageTitle';
 import { Dropdown } from '../../components/Dropdown';
 import { YAMLExportButton } from '../../components/exporters/YAMLButton';
 import { JsonExportButton } from '../../components/exporters/JSONButton';
+import { UserAnalyticsInsteadOfElastic } from '../../components/UserAnalyticsInsteadOfElastic';
 
 function DuplicateModalContent({ value }) {
   return (
@@ -406,6 +407,22 @@ class RouteDesigner extends React.Component {
     }
   };
 
+  // what a tab of the route sets around itself, its title and the sidebar of the route, when the setup hint of the
+  // analytics replaces it
+  routeTabAround = (props, title) => ({
+    onSetup: () => {
+      if (props.setTitle) props.setTitle(this.state.value?.name || title);
+      if (props.setSidebarContent)
+        props.setSidebarContent(
+          <DesignerSidebar
+            route={{ id: this.props.match.params.routeId, name: this.state.value?.name }}
+            setSidebarContent={props.setSidebarContent}
+          />
+        );
+    },
+    onLeave: () => props.setSidebarContent && props.setSidebarContent(null),
+  });
+
   render() {
     const { match, history, location, globalEnv } = this.props;
 
@@ -421,13 +438,28 @@ class RouteDesigner extends React.Component {
           {
             path: `${match.url}/health`,
             component: (props) => (
-              <ServiceHealthPage {...props} title={this.state.value?.name} {...match} />
+              <UserAnalyticsInsteadOfElastic
+                history={props.history}
+                defaultId="analytics-default-health"
+                filters={{ route: match.params.routeId, from: 'now-30d' }}
+                projection="otoroshi.health-checks"
+                {...this.routeTabAround(props, 'Route health')}
+              >
+                <ServiceHealthPage {...props} title={this.state.value?.name} {...match} />
+              </UserAnalyticsInsteadOfElastic>
             ),
           },
           {
             path: `${match.url}/analytics`,
             component: (props) => (
-              <ServiceAnalyticsPage {...props} title={this.state.value?.name} {...match} />
+              <UserAnalyticsInsteadOfElastic
+                history={props.history}
+                defaultId="analytics-default-route"
+                filters={{ route: match.params.routeId, from: 'now-24h' }}
+                {...this.routeTabAround(props, 'Route analytics')}
+              >
+                <ServiceAnalyticsPage {...props} title={this.state.value?.name} {...match} />
+              </UserAnalyticsInsteadOfElastic>
             ),
           },
           {
@@ -451,7 +483,14 @@ class RouteDesigner extends React.Component {
           {
             path: `${match.url}/events`,
             component: (props) => (
-              <ServiceEventsPage {...props} title={this.state.value?.name} {...match} />
+              <UserAnalyticsInsteadOfElastic
+                history={props.history}
+                defaultId="analytics-default-events"
+                filters={{ route: match.params.routeId, from: 'now-1h' }}
+                {...this.routeTabAround(props, 'Route events')}
+              >
+                <ServiceEventsPage {...props} title={this.state.value?.name} {...match} />
+              </UserAnalyticsInsteadOfElastic>
             ),
           },
           {

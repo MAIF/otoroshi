@@ -1,6 +1,7 @@
 import React, { Component } from 'react';
 import { renderWidget } from './widgets';
 import { runQuery, buildFiltersPayload } from './service';
+import { showEvent } from './EventPopup';
 
 // Maps each drillable query to the filter key it sets when clicked.
 const QUERY_TO_FILTER = {
@@ -8,6 +9,8 @@ const QUERY_TO_FILTER = {
   top_error_routes: 'route',
   requests_by_api: 'api',
   requests_by_apikey: 'apikey',
+  alert_events_by_route: 'route',
+  health_uptime_by_route: 'route',
 };
 
 // ============================================================================
@@ -50,7 +53,13 @@ export class WidgetWrapper extends Component {
   }
 
   handleItemClick = (item) => {
-    if (!item || !this.props.onDrillDown) return;
+    if (!item) return;
+    // a row of a list of events shows the stored event whole, as the events pages do
+    if (item._raw) {
+      showEvent(item._raw);
+      return;
+    }
+    if (!this.props.onDrillDown) return;
     const filterKey = QUERY_TO_FILTER[this.props.widget && this.props.widget.query];
     if (!filterKey) return;
     const value = item.key != null ? item.key : item.value;
@@ -233,7 +242,9 @@ export class WidgetWrapper extends Component {
             )}
           </div>
         </div>
-        <div style={{ flex: 1, position: 'relative' }}>
+        {/* the body keeps the size the card gives it, instead of growing with its content: a table scrolls in it and
+            keeps its pagination in view */}
+        <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
           {status === 'loading' && (
             <div
               style={{

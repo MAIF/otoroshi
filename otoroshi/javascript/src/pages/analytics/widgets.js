@@ -492,43 +492,187 @@ function formatCell(v) {
   return String(v);
 }
 
+// the rows of a sorted column: numbers by value, the rest as text with its numbers read as numbers, the empty cells last
+// whatever the direction
+function compareRows(col, numericCol, desc) {
+  return (a, b) => {
+    const va = a[col];
+    const vb = b[col];
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    const order = numericCol
+      ? Number(va) - Number(vb)
+      : String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' });
+    return desc ? -order : order;
+  };
+}
+
+// the height of a row before the first one is measured
+const TABLE_ROW_HEIGHT = 31;
+
+const TABLE_TOOLBAR = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  marginBottom: 4,
+};
+
+const TABLE_FOOTER = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'flex-start',
+  gap: 6,
+  marginTop: 4,
+  color: 'var(--text-muted)',
+  fontSize: 12,
+};
+
 export function TableWidget({ data, options = {}, height, onItemClick }) {
+  const [query, setQuery] = React.useState('');
+  // the sorted column and its direction, none for the order of the query
+  const [sort, setSort] = React.useState(null);
+  const [page, setPage] = React.useState(0);
+  // a page holds the rows the widget has room for: the table never scrolls, it pages
+  const [pageSize, setPageSize] = React.useState(10);
+  const body = React.useRef(null);
   const items = (data && (data.items || data.rows)) || [];
   const fmt = formatterOf(options);
-  const cols = items.length > 0 ? Object.keys(items[0]).filter((k) => k !== 'key') : [];
+  // `key` and the fields starting with `_` are data for a click on the row, not columns
+  const cols =
+    items.length > 0 ? Object.keys(items[0]).filter((k) => k !== 'key' && !k.startsWith('_')) : [];
   // numbers read down a column only when they line up on the right
   const numeric = cols.filter(
     (c) => c === 'value' || items.every((row) => row[c] == null || typeof row[c] === 'number')
   );
   const align = (c) => (numeric.includes(c) ? { textAlign: 'right' } : undefined);
+  const display = (row, c) => (c === 'value' ? fmt(row[c]) : formatCell(row[c]));
+
+  // the rows holding the searched text in one of their cells, as they are shown
+  const needle = query.trim().toLowerCase();
+  const found = needle
+    ? items.filter((row) =>
+        cols.some((c) => row[c] != null && String(display(row, c)).toLowerCase().includes(needle))
+      )
+    : items;
+  const sorted = sort ? [...found].sort(compareRows(sort.col, numeric.includes(sort.col), sort.desc)) : found;
+  const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const current = Math.min(page, pages - 1);
+  const rows = sorted.slice(current * pageSize, (current + 1) * pageSize);
+
+  // the rows that fit under the header, measured again when the widget is resized
+  React.useEffect(() => {
+    const el = body.current;
+    if (!el) return undefined;
+    const fit = () => {
+      const head = el.querySelector('thead');
+      const row = el.querySelector('tbody tr');
+      const rowHeight = (row && row.getBoundingClientRect().height) || TABLE_ROW_HEIGHT;
+      const available = el.clientHeight - (head ? head.getBoundingClientRect().height : 0);
+      const size = Math.max(1, Math.floor(available / rowHeight));
+      setPageSize((previous) => (previous === size ? previous : size));
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [items.length > 0]);
+
+  // ascending, descending, then the order of the query again
+  const toggleSort = (c) => {
+    setSort((s) => (!s || s.col !== c ? { col: c, desc: false } : !s.desc ? { col: c, desc: true } : null));
+    setPage(0);
+  };
+  const sortIcon = (c) =>
+    !sort || sort.col !== c ? 'fa-sort' : sort.desc ? 'fa-sort-down' : 'fa-sort-up';
+
   return (
-    <div style={{ height: height || 220, overflow: 'auto' }}>
-      <table className={`table table-sm${onItemClick ? ' table-hover' : ''}`} style={TABLE_THEME}>
-        <thead>
-          <tr>
-            {cols.map((c) => (
-              <th key={c} style={{ ...TABLE_HEADER, ...align(c) }}>
-                {c.replace(/_/g, ' ')}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((row, i) => (
-            <tr
-              key={i}
-              onClick={onItemClick ? () => onItemClick(row) : undefined}
-              style={onItemClick ? { cursor: 'pointer' } : undefined}
-            >
+    <div style={{ height: height || 220, display: 'flex', flexDirection: 'column' }}>
+      <div style={TABLE_TOOLBAR}>
+        <input
+          type="text"
+          className="form-control form-control-sm"
+          placeholder="Search…"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setPage(0);
+          }}
+          style={{ maxWidth: 260 }}
+        />
+        {needle && (
+          <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+            {found.length} / {items.length} rows
+          </span>
+        )}
+      </div>
+      <div ref={body} style={{ flex: 1, minHeight: 0, overflowX: 'auto', overflowY: 'hidden' }}>
+        <table className={`table table-sm${onItemClick ? ' table-hover' : ''}`} style={TABLE_THEME}>
+          <thead>
+            <tr>
               {cols.map((c) => (
-                <td key={c} style={align(c)}>
-                  {c === 'value' ? fmt(row[c]) : formatCell(row[c])}
-                </td>
+                <th
+                  key={c}
+                  onClick={() => toggleSort(c)}
+                  title="Sort"
+                  style={{ ...TABLE_HEADER, ...align(c), cursor: 'pointer', userSelect: 'none' }}
+                >
+                  {c.replace(/_/g, ' ')}{' '}
+                  <i
+                    className={`fas ${sortIcon(c)}`}
+                    style={{ opacity: sort && sort.col === c ? 1 : 0.35 }}
+                  />
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => (
+              <tr
+                key={row.key != null ? `${row.key}-${i}` : i}
+                onClick={onItemClick ? () => onItemClick(row) : undefined}
+                style={onItemClick ? { cursor: 'pointer' } : undefined}
+              >
+                {cols.map((c) => (
+                  <td key={c} style={align(c)}>
+                    {display(row, c)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div style={TABLE_FOOTER}>
+        {sorted.length > 0 && (
+          <span>
+            {current * pageSize + 1}–{Math.min((current + 1) * pageSize, sorted.length)} of{' '}
+            {sorted.length}
+          </span>
+        )}
+        <button
+          type="button"
+          className="btn btn-sm btn-secondary"
+          disabled={current === 0}
+          onClick={() => setPage(current - 1)}
+          title="Previous page"
+        >
+          <i className="fas fa-chevron-left" />
+        </button>
+        <span>
+          {current + 1} / {pages}
+        </span>
+        <button
+          type="button"
+          className="btn btn-sm btn-secondary"
+          disabled={current >= pages - 1}
+          onClick={() => setPage(current + 1)}
+          title="Next page"
+        >
+          <i className="fas fa-chevron-right" />
+        </button>
+      </div>
     </div>
   );
 }

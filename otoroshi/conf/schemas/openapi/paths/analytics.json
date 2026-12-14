@@ -560,9 +560,20 @@
         "user-analytics"
       ],
       "summary": "Restore the default user dashboards",
-      "description": "Creates again the default user dashboards that are missing (the ones whose `otoroshi-default-id` metadata no dashboard holds anymore). Existing dashboards are never modified. Super admins only.",
+      "description": "Creates again the default user dashboards that are missing (the ones whose `otoroshi-default-id` metadata no dashboard holds anymore), only the ones of `default_id` when it is given. Existing dashboards are never modified. Super admins only.",
       "operationId": "otoroshi.next.analytics.controllers.UserDashboardController.restoreDefaults",
-      "parameters": [],
+      "parameters": [
+        {
+          "name": "default_id",
+          "in": "query",
+          "required": false,
+          "description": "The `otoroshi-default-id` of the default dashboards to create again, separated by commas (`analytics-default-overview`, `analytics-default-performance`, `analytics-default-errors`, `analytics-default-apis-routes`, `analytics-default-consumers`, `analytics-default-route`, `analytics-default-apikey`, `analytics-default-group`, `analytics-default-events`, `analytics-default-audit`, `analytics-default-alerts`, `analytics-default-health`). All the missing ones without it",
+          "schema": {
+            "type": "string"
+          },
+          "example": "analytics-default-route"
+        }
+      ],
       "security": [
         {
           "otoroshi_auth": []

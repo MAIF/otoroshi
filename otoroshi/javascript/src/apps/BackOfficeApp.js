@@ -78,6 +78,10 @@ import { NgFormPlayground } from '../components/nginputs';
 import { NgSelectRenderer } from '../components/nginputs';
 import Loader from '../components/Loader';
 import { RouteTemplatesPage } from '../pages/RouteTemplatesPage';
+import {
+  withUserAnalyticsInsteadOfElastic,
+  capturedByUserAnalytics,
+} from '../components/UserAnalyticsInsteadOfElastic';
 
 //[REMOVE SERVICEDESC] class ServiceDescriptorsMigrationPopup extends Component {
 //[REMOVE SERVICEDESC] render() {
@@ -179,6 +183,58 @@ class AnonymousReportingEnable extends Component {
     );
   }
 }
+
+// the pages that read elasticsearch, or the user analytics dashboards that show the same without elasticsearch
+const GlobalAnalyticsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  GlobalAnalyticsPage,
+  'analytics-default-overview',
+  () => ({ from: 'now-24h' }),
+  { title: 'Analytics' }
+);
+const GlobalEventsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  GlobalEventsPage,
+  'analytics-default-events',
+  () => ({ from: 'now-1h' }),
+  { title: 'Events log' }
+);
+const GroupStatsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  GroupStatsPage,
+  'analytics-default-group',
+  (props) => ({ group: props.params.titem, from: 'now-24h' }),
+  { title: 'Group analytics' }
+);
+const GlobalStatusPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  GlobalStatusPage,
+  'analytics-default-health',
+  () => ({ from: 'now-30d' }),
+  { projection: 'otoroshi.health-checks', title: 'Global status' }
+);
+// the audit log and the alert log read the datastore: they send to their dashboards when the active user analytics
+// exporter stores the audit events and the alerts
+const AuditPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  AuditPage,
+  'analytics-default-audit',
+  () => ({ from: 'now-7d' }),
+  {
+    when: capturedByUserAnalytics('otoroshi.audit-events'),
+    reason: 'The user analytics store the audit events',
+  }
+);
+const AlertPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  AlertPage,
+  'analytics-default-alerts',
+  () => ({ from: 'now-7d' }),
+  {
+    when: capturedByUserAnalytics('otoroshi.alerts'),
+    reason: 'The user analytics store the alerts',
+  }
+);
+const ApiKeyStatsPageOrUserAnalytics = withUserAnalyticsInsteadOfElastic(
+  ApiKeyStatsPage,
+  'analytics-default-apikey',
+  (props) => ({ apikey: props.params.titem, from: 'now-24h' }),
+  { title: 'ApiKey analytics' }
+);
 
 const SIDEBAR_MODE_KEY = 'otoroshi-sidebar-mode';
 
@@ -594,6 +650,10 @@ class BackOfficeAppContainer extends Component {
                         )}
                       />
                       <Route
+                        path="/apikeys/:taction/:titem/stats"
+                        component={(props) => this.decorate(ApiKeyStatsPageOrUserAnalytics, props)}
+                      />
+                      <Route
                         path="/apikeys/:taction/:titem"
                         component={(props) =>
                           this.decorate(ApiKeysPage, {
@@ -829,7 +889,7 @@ class BackOfficeAppContainer extends Component {
 
                       <Route
                         path="/groups/:taction/:titem/stats"
-                        component={(props) => this.decorate(GroupStatsPage, props)}
+                        component={(props) => this.decorate(GroupStatsPageOrUserAnalytics, props)}
                       />
                       <Route
                         path="/groups/:taction/:titem"
@@ -918,10 +978,13 @@ class BackOfficeAppContainer extends Component {
                         path="/eureka-servers"
                         component={(props) => this.decorate(EurekaServersPage, props)}
                       />
-                      <Route path="/audit" component={(props) => this.decorate(AuditPage, props)} />
+                      <Route
+                        path="/audit"
+                        component={(props) => this.decorate(AuditPageOrUserAnalytics, props)}
+                      />
                       <Route
                         path="/alerts"
-                        component={(props) => this.decorate(AlertPage, props)}
+                        component={(props) => this.decorate(AlertPageOrUserAnalytics, props)}
                       />
                       <Route
                         path="/loggers"
@@ -929,11 +992,11 @@ class BackOfficeAppContainer extends Component {
                       />
                       <Route
                         path="/stats"
-                        component={(props) => this.decorate(GlobalAnalyticsPage, props)}
+                        component={(props) => this.decorate(GlobalAnalyticsPageOrUserAnalytics, props)}
                       />
                       <Route
                         path="/status"
-                        component={(props) => this.decorate(GlobalStatusPage, props)}
+                        component={(props) => this.decorate(GlobalStatusPageOrUserAnalytics, props)}
                       />
                       <Route
                         path="/user-dashboards/show/:titem"
@@ -969,7 +1032,7 @@ class BackOfficeAppContainer extends Component {
                       />
                       <Route
                         path="/events"
-                        component={(props) => this.decorate(GlobalEventsPage, props)}
+                        component={(props) => this.decorate(GlobalEventsPageOrUserAnalytics, props)}
                       />
                       <Route
                         path="/node/eventstream"

@@ -60,7 +60,8 @@ object QueryHelpers {
  */
 object CoreQueries {
   def all: Seq[AnalyticsQuery] =
-    ScalarQueries.all ++ PieQueries.all ++ TopNQueries.all ++ TimeseriesQueries.all ++ HeatmapQueries.all
+    ScalarQueries.all ++ PieQueries.all ++ TopNQueries.all ++ TimeseriesQueries.all ++ HeatmapQueries.all ++
+    TableQueries.all ++ OtoroshiEventsQueries.all
 }
 
 // ============================================================================
@@ -566,6 +567,67 @@ object HeatmapQueries {
           ),
           JsArray()
         )
+      }
+    }
+  }
+}
+
+// ============================================================================
+// Table queries
+// ============================================================================
+
+object TableQueries {
+
+  def all: Seq[AnalyticsQuery] = Seq(EventsList)
+
+  /**
+   * The last events matching the filters, newest first: what the events pages read from elasticsearch. Each row carries
+   * the stored event in `_raw`, which the table does not show as a column, so that a click on a row shows it whole
+   */
+  object EventsList extends AnalyticsQuery {
+    val id                               = "events_list"
+    val name                             = "Events"
+    val description                      = "The last events matching the filters, newest first. A click on one shows it whole."
+    val shape                            = AnalyticsShape.Table
+    val defaultWidget                    = "table"
+    override val params: Seq[QueryParam] =
+      Seq(QueryParam("limit", "int", JsNumber(100), "Maximum number of events returned (1000 at most)"))
+
+    def execute(f: Filters, p: JsObject, b: Bucket, s: UserAnalyticsExporterSettings, pool: Pool)(using
+        ec: ExecutionContext,
+        env: Env
+    ): Future[QueryResult] = {
+      val limit         = (p \ "limit").asOpt[Int].getOrElse(100).max(1).min(1000)
+      val (where, vals) = FilterSql.whereClause(f)
+      val sql           =
+        s"""SELECT id, ts, method, raw->>'url', status, duration_ms, route_name, apikey_id, user_email, from_ip, raw::text
+           |FROM ${AnalyticsSchema.fullTable(s)}$where
+           |ORDER BY ts DESC
+           |LIMIT $limit""".stripMargin
+      QueryHelpers.runSelect(pool, sql, vals).map { rows =>
+        val items = rows.map { r =>
+          def str(idx: Int): JsValue = QueryHelpers.optString(r, idx).map(JsString.apply).getOrElse(JsNull)
+          def num(idx: Int): JsValue =
+            if (r.getValue(idx) == null) JsNull else JsNumber(QueryHelpers.safeLong(r, idx))
+          Json.obj(
+            "key"         -> str(0),
+            "time"        -> Option(r.getOffsetDateTime(1)).map(_.toString).map(JsString.apply).getOrElse(JsNull).as[JsValue],
+            "method"      -> str(2),
+            "url"         -> str(3),
+            "status"      -> num(4),
+            "duration_ms" -> num(5),
+            "route"       -> str(6),
+            "apikey"      -> str(7),
+            "user"        -> str(8),
+            "from"        -> str(9),
+            "_raw"        -> QueryHelpers
+              .optString(r, 10)
+              .flatMap(raw => scala.util.Try(Json.parse(raw)).toOption)
+              .getOrElse(JsNull)
+              .as[JsValue]
+          )
+        }
+        QueryResult(AnalyticsShape.Table, Json.obj("items" -> JsArray(items)), JsArray())
       }
     }
   }

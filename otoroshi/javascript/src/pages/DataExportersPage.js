@@ -1180,6 +1180,11 @@ class UserAnalyticsCapturedEvents extends Component {
     const { projections, error } = this.state;
     const excluded = this.excluded();
     const known = (projections || []).map((p) => p.id);
+    // the families of otoroshi first, then the ones of the extensions. The endpoint answers them in routing order, where
+    // the audit events, the alerts and the health checks of otoroshi come after the extensions
+    const grouped = projections
+      ? [...projections.filter((p) => p.core), ...projections.filter((p) => !p.core)]
+      : null;
     // ids excluded by a config but whose extension is not installed here anymore
     const unknown = projections ? excluded.filter((id) => !known.includes(id)) : [];
     return (
@@ -1197,8 +1202,8 @@ class UserAnalyticsCapturedEvents extends Component {
               <i className="fas fa-spinner fa-spin" /> Loading event families…
             </span>
           )}
-          {projections &&
-            projections.map((p) => {
+          {grouped &&
+            grouped.map((p) => {
               const captured = !excluded.includes(p.id);
               return (
                 <div

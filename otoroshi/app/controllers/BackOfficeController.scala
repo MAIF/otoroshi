@@ -465,6 +465,7 @@ class BackOfficeController(
         users              <- env.datastores.simpleAdminDataStore.findAll()
         refusedOpt         <- env.datastores.rawDataStore.get(s"${env.storageRoot}:backoffice:anonymous-reporting-refused")
         preferences        <- env.datastores.adminPreferencesDatastore.getPreferencesOrSetDefault(ctx.user.email)
+        activeAnalytics    <- otoroshi.next.analytics.exporter.UserAnalyticsExporterSettings.findActiveAnalyticsExporter
         //[REMOVE SERVICEDESC] serviceDescriptors <- env.datastores.serviceDescriptorDataStore.count()
       } yield {
         val reporting                 = AnonymousReportingJobConfig.fromEnv(env)
@@ -495,6 +496,25 @@ class BackOfficeController(
             "scriptingEnabled"        -> env.scriptingEnabled,
             "otoroshiLogo"            -> env.otoroshiLogo,
             "clusterRole"             -> env.clusterConfig.mode.name,
+            // the pages that read elasticsearch send to the user analytics dashboards when there is no elasticsearch to
+            // read from and a user analytics exporter is active
+            "elasticReads"            -> config.elasticReadsConfig.isDefined,
+            "userAnalytics"           -> activeAnalytics.isDefined,
+            // the active user analytics exporter, that the pages without data link to
+            "userAnalyticsExporter"   -> activeAnalytics.map(e => JsString(e.id)).getOrElse(JsNull).as[JsValue],
+            // the families of events the active user analytics exporter stores: the audit log and the alert log send to
+            // their user analytics dashboards when it stores the audit events and the alerts
+            "userAnalyticsCaptured"   -> JsArray(
+              activeAnalytics
+                .map(_.config)
+                .collect { case settings: otoroshi.next.analytics.exporter.UserAnalyticsExporterSettings =>
+                  otoroshi.next.analytics.exporter.AnalyticsProjection
+                    .installed(env)
+                    .filter(settings.captures)
+                    .map(p => JsString(p.id))
+                }
+                .getOrElse(Seq.empty)
+            ),
             "snowMonkeyRunning"       -> config.snowMonkeyConfig.enabled,
             "changePassword"          -> changePassword,
             "mailgun"                 -> config.mailerSettings.isDefined,

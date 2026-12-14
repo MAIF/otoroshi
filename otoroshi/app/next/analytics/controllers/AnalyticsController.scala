@@ -9,6 +9,7 @@ import otoroshi.env.Env
 import otoroshi.next.analytics.exporter.{
   AnalyticsProjection,
   AnalyticsSchema,
+  OtoroshiEventsProjections,
   UserAnalyticsExporterRegistry,
   UserAnalyticsExporterSettings
 }
@@ -133,7 +134,8 @@ class AnalyticsController(ApiAction: ApiAction, cc: ControllerComponents)(using 
         schema = ctx.request.getQueryString("schema").filterNot(_.isBlank).getOrElse(defaults.schema),
         tablePrefix = ctx.request.getQueryString("table_prefix").filterNot(_.isBlank).getOrElse(defaults.tablePrefix)
       )
-      val core     = AnalyticsProjection.core.map(_.id).toSet
+      // built into otoroshi, the audit events and the alerts included
+      val core     = (AnalyticsProjection.core ++ OtoroshiEventsProjections.all).map(_.id).toSet
       val items    = AnalyticsProjection.installed(env).map { p =>
         Json.obj(
           "id"          -> p.id,
