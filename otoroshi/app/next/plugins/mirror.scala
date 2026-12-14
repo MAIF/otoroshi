@@ -1,5 +1,6 @@
 package otoroshi.next.plugins
 
+import org.apache.pekko.NotUsed
 import org.apache.pekko.http.scaladsl.model.Uri
 import play.api.libs.ws.WSBodyWritables.given
 import org.apache.pekko.stream.Materializer
@@ -164,7 +165,8 @@ case class NgRequestContext(
   }
 
   def runMirrorRequest(env: Env): Unit = {
-    started.compareAndSet(false, true)
+    // mirror a call once
+    if (!started.compareAndSet(false, true)) return
     implicit val ec: scala.concurrent.ExecutionContext = env.otoroshiExecutionContext
     implicit val ev: otoroshi.env.Env = env
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
@@ -319,16 +321,29 @@ class NgTrafficMirroring extends NgRequestTransformer {
       ctx: NgTransformerRequestContext
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpRequest]] = {
     inFlightRequests.get(ctx.snowflake) match {
-      case None          =>
-      case Some(context) =>
+      case None                                         => ctx.otoroshiRequest.right.vfuture
+      case Some(context) if !context.request.theHasBody =>
         context.otoRequest.set(ctx.otoroshiRequest)
-        ctx.otoroshiRequest.body
-          .alsoTo(Sink.foreach(bs => context.input.getAndUpdate(v => v.concat(bs))))
-          .alsoTo(
-            Sink.onComplete(t => ec.execute(() => context.runMirrorRequest(env)))
-          )
+        ec.execute(() => context.runMirrorRequest(env))
+        ctx.otoroshiRequest.right.vfuture
+      case Some(context)                                =>
+        context.otoRequest.set(ctx.otoroshiRequest)
+        // the body goes to the backend as it comes, and is kept to send it to the mirror target once fully read
+        val body = ctx.otoroshiRequest.body.alsoTo(
+          Sink
+            .fold[ByteString, ByteString](ByteString.empty)(_ ++ _)
+            .mapMaterializedValue { read =>
+              read.onComplete {
+                case Success(bytes) =>
+                  context.input.set(bytes)
+                  context.runMirrorRequest(env)
+                case Failure(_)     => // the request body did not come, nothing to mirror
+              }
+              NotUsed
+            }
+        )
+        ctx.otoroshiRequest.copy(body = body).right.vfuture
     }
-    ctx.otoroshiRequest.right.vfuture
   }
 
   override def transformResponse(
@@ -339,9 +354,6 @@ class NgTrafficMirroring extends NgRequestTransformer {
       case Some(context) =>
         val cfg = ctx.cachedConfig(internalName)(NgTrafficMirroringConfig.format).getOrElse(NgTrafficMirroringConfig())
         context.otoResponse.set(ctx.otoroshiResponse)
-        if (!context.started.get()) {
-          ec.execute(() => context.runMirrorRequest(env))
-        }
         if (cfg.legacy.shouldCaptureResponse) {
           ctx.otoroshiResponse
             .copy(body =
