@@ -116,6 +116,7 @@ class StatefulClientsManager(env: Env) {
         Seq.empty
       } else {
         kind match {
+          case "redis" if config.select("mtlsConfig").isDefined => Seq((id, LettuceTlsStatefulClientConfig(config)))
           case "redis"  => Seq((id, LettuceStatefulClientConfig(config)))
           case "pg"     => Seq((id, PgStatefulClientConfig(config)))
           case "kafka"  => Seq((id, KafkaStatefulClientConfig(config)))

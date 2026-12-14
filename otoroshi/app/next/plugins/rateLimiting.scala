@@ -12,6 +12,7 @@ import otoroshi.next.plugins.api.*
 import otoroshi.security.IdGenerator
 import otoroshi.storage.drivers.lettuce.{LettuceRedisCluster, LettuceRedisStandaloneAndSentinels}
 import otoroshi.utils.TypedMap
+import otoroshi.utils.http.MtlsConfig
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.*
 import play.api.mvc.Results.TooManyRequests
@@ -1330,33 +1331,65 @@ class RateLimiter(_env: Env) {
         .getOrElse(Seq.empty).toSeq)
   )
 
-  def adhocRateLimiterRedis: otoroshi.storage.RedisLike = distributedRedisSettings.uris match {
-    case uris if uris.nonEmpty && uris.length == 1 =>
-      _env.statefulClientsManager.client(
-        distributedRedisId,
-        otoroshi.statefulclients.DistributedRateLimiterLettuceStatefulClientConfig(uris.head)
-      )
-    case uris if uris.nonEmpty && uris.length > 1  =>
-      _env.statefulClientsManager.client(
-        distributedRedisId,
-        otoroshi.statefulclients.DistributedRateLimiterLettuceClusterStatefulClientConfig(uris)
-      )
-    case _                                         => _env.datastores.redis
+  // the otoroshi certificates of the dedicated redis, the uris saying whether tls is used (rediss://)
+  lazy val distributedRedisTls: MtlsConfig = {
+    def certIds(key: String): Seq[String] =
+      _env.configuration
+        .getOptionalWithFileSupport[Seq[String]](s"otoroshi.rate-limiter.distributed-redis.tls.$key")
+        .getOrElse(Seq.empty)
+        .toSeq ++
+      _env.configuration
+        .getOptionalWithFileSupport[String](s"otoroshi.rate-limiter.distributed-redis.tls.${key}Str")
+        .map(_.split(";").map(_.trim).filter(_.nonEmpty).toSeq)
+        .getOrElse(Seq.empty)
+    MtlsConfig(
+      certs = certIds("certs"),
+      trustedCerts = certIds("trustedCerts"),
+      mtls = _env.configuration
+        .getOptionalWithFileSupport[Boolean]("otoroshi.rate-limiter.distributed-redis.tls.enabled")
+        .getOrElse(false),
+      trustAll = _env.configuration
+        .getOptionalWithFileSupport[Boolean]("otoroshi.rate-limiter.distributed-redis.tls.trustAll")
+        .getOrElse(false)
+    )
   }
 
-  def globalRateLimiterRedis: otoroshi.storage.RedisLike = {
-    distributedRedisSettings.uris match {
-      case uris if uris.nonEmpty && uris.length == 1 && distributedRedisSettings.enabled =>
+  private def distributedRedis(uris: Seq[String]): otoroshi.storage.RedisLike = {
+    val tls = distributedRedisTls
+    if (uris.length == 1) {
+      if (tls.mtls) {
+        _env.statefulClientsManager.client(
+          distributedRedisId,
+          otoroshi.statefulclients.DistributedRateLimiterLettuceTlsStatefulClientConfig(uris.head, tls)
+        )
+      } else {
         _env.statefulClientsManager.client(
           distributedRedisId,
           otoroshi.statefulclients.DistributedRateLimiterLettuceStatefulClientConfig(uris.head)
         )
-      case uris if uris.nonEmpty && uris.length > 1 && distributedRedisSettings.enabled  =>
-        _env.statefulClientsManager.client(
-          distributedRedisId,
-          otoroshi.statefulclients.DistributedRateLimiterLettuceClusterStatefulClientConfig(uris)
-        )
-      case _                                                                             => _env.datastores.redis
+      }
+    } else if (tls.mtls) {
+      _env.statefulClientsManager.client(
+        distributedRedisId,
+        otoroshi.statefulclients.DistributedRateLimiterLettuceClusterTlsStatefulClientConfig(uris, tls)
+      )
+    } else {
+      _env.statefulClientsManager.client(
+        distributedRedisId,
+        otoroshi.statefulclients.DistributedRateLimiterLettuceClusterStatefulClientConfig(uris)
+      )
+    }
+  }
+
+  def adhocRateLimiterRedis: otoroshi.storage.RedisLike = distributedRedisSettings.uris match {
+    case uris if uris.nonEmpty => distributedRedis(uris)
+    case _                     => _env.datastores.redis
+  }
+
+  def globalRateLimiterRedis: otoroshi.storage.RedisLike = {
+    distributedRedisSettings.uris match {
+      case uris if uris.nonEmpty && distributedRedisSettings.enabled => distributedRedis(uris)
+      case _                                                         => _env.datastores.redis
     }
   }
 
