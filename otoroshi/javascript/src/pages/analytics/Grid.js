@@ -244,7 +244,9 @@ export class WidgetWrapper extends Component {
             )}
           </div>
         </div>
-        <div style={{ flex: 1, position: 'relative' }}>
+        {/* the body keeps the size the card gives it, instead of growing with its content: a table scrolls in it and
+            keeps its pagination in view */}
+        <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
           {status === 'loading' && (
             <div
               style={{
