@@ -68,6 +68,7 @@ class NgLegacyAuthModuleCall extends NgAccessValidator {
   private val configReads: Reads[NgLegacyAuthModuleCallConfig] = NgLegacyAuthModuleCallConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Authentication, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -188,6 +189,7 @@ class MultiAuthModule extends NgAccessValidator {
   private val configReads: Reads[NgMultiAuthModuleConfig] = NgMultiAuthModuleConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean            = true
@@ -337,6 +339,7 @@ class AuthModule extends NgAccessValidator {
   private val configReads: Reads[NgAuthModuleConfig] = NgAuthModuleConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -457,6 +460,7 @@ class NgAuthModuleUserExtractor extends NgAccessValidator {
   private val configReads: Reads[NgAuthModuleUserExtractorConfig] = NgAuthModuleUserExtractorConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -707,6 +711,7 @@ object SimpleBasicAuthConfig {
 class SimpleBasicAuth extends NgAccessValidator {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.DatastoreAccess, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true
@@ -892,6 +897,7 @@ object BasicAuthWithAuthModule {
 class BasicAuthWithAuthModule extends NgAccessValidator {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

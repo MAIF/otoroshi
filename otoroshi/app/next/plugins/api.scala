@@ -338,6 +338,91 @@ object NgStep       {
   }
 }
 
+/**
+ * What a plugin does that is worth knowing before adding it to a route: the cost it adds to a call, what it depends on,
+ * how it behaves in a cluster. The documentation of the plugins and the route designer of the backoffice show them.
+ * A flag tells what the plugin may do: depending on its configuration, a flagged plugin does not always do it.
+ */
+sealed trait NgPluginFlag {
+  def name: String
+  def label: String
+  def description: String
+  def json: JsValue = Json.obj(
+    "name"        -> name,
+    "label"       -> label,
+    "description" -> description
+  )
+}
+
+object NgPluginFlag {
+
+  case object ExpressionLanguage extends NgPluginFlag {
+    def name: String        = "ExpressionLanguage"
+    def label: String       = "Expression language"
+    def description: String =
+      "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+  }
+
+  case object RequestBodyInMemory extends NgPluginFlag {
+    def name: String        = "RequestBodyInMemory"
+    def label: String       = "Request body in memory"
+    def description: String =
+      "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+  }
+
+  case object ResponseBodyInMemory extends NgPluginFlag {
+    def name: String        = "ResponseBodyInMemory"
+    def label: String       = "Response body in memory"
+    def description: String =
+      "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+  }
+
+  case object ExternalCalls extends NgPluginFlag {
+    def name: String        = "ExternalCalls"
+    def label: String       = "External calls"
+    def description: String =
+      "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+  }
+
+  case object DatastoreAccess extends NgPluginFlag {
+    def name: String        = "DatastoreAccess"
+    def label: String       = "Datastore access"
+    def description: String =
+      "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+  }
+
+  case object LocalState extends NgPluginFlag {
+    def name: String        = "LocalState"
+    def label: String       = "Local state"
+    def description: String =
+      "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+  }
+
+  case object CpuIntensive extends NgPluginFlag {
+    def name: String        = "CpuIntensive"
+    def label: String       = "CPU intensive"
+    def description: String =
+      "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+  }
+
+  /**
+   * a flag a plugin defines for itself, like the plugins of an admin extension
+   */
+  case class Custom(name: String, label: String, description: String) extends NgPluginFlag
+
+  val all: Seq[NgPluginFlag] = Seq(
+    ExpressionLanguage,
+    RequestBodyInMemory,
+    ResponseBodyInMemory,
+    ExternalCalls,
+    DatastoreAccess,
+    LocalState,
+    CpuIntensive
+  )
+
+  def apply(value: String): Option[NgPluginFlag] = all.find(_.name == value)
+}
+
 trait NgPluginConfig {
   def json: JsValue
 }
@@ -347,6 +432,9 @@ trait NgNamedPlugin extends NamedPlugin { self =>
   def categories: Seq[NgPluginCategory]
   def tags: Seq[String]                              = Seq.empty
   def steps: Seq[NgStep]
+  // what the plugin does that is worth knowing before adding it to a route, see NgPluginFlag. None by default, so the
+  // plugins written before the flags existed still compile
+  def flags: Seq[NgPluginFlag]                       = Seq.empty
   def multiInstance: Boolean                         = true
   def noJsForm: Boolean                              = false
   def defaultConfigObject: Option[NgPluginConfig]

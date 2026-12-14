@@ -197,6 +197,7 @@ class OIDCAccessTokenValidator extends NgAccessValidator {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl)
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
 
   override def access(ctx: NgAccessContext)(using env: Env, ec: ExecutionContext): Future[NgAccess] = {
     val pluginConfiguration = ctx
@@ -287,6 +288,7 @@ class OIDCAccessTokenAsApikey extends NgPreRouting {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl)
   override def steps: Seq[NgStep]                = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
 
   override def preRoute(
       ctx: NgPreRoutingContext
@@ -655,6 +657,7 @@ class OIDCAuthToken extends NgAccessValidator {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl)
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
 
   override def noJsForm: Boolean              = true
   override def configFlow: Seq[String]        = OIDCAuthTokenConfig.configFlow

@@ -7,6 +7,7 @@ import otoroshi.next.plugins.api.{
   NgBackendCall,
   NgPluginCategory,
   NgPluginConfig,
+  NgPluginFlag,
   NgPluginHttpResponse,
   NgPluginVisibility,
   NgStep,
@@ -47,6 +48,7 @@ object KubernetesNamespaceScanConfig {
 
 class KubernetesNamespaceScanBackend extends NgBackendCall {
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Integrations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean            = true

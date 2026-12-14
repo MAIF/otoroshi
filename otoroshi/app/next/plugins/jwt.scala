@@ -101,6 +101,7 @@ object NgJwtVerificationConfig {
 class JwtVerification extends NgAccessValidator with NgRequestTransformer {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess, NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -255,6 +256,7 @@ class JwtVerificationOnly extends NgAccessValidator with NgRequestTransformer {
   override def defaultConfigObject: Option[NgPluginConfig] = NgJwtVerificationOnlyConfig().some
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -324,6 +326,7 @@ class JwtSigner extends NgAccessValidator with NgRequestTransformer {
   override def defaultConfigObject: Option[NgPluginConfig] = NgJwtSignerConfig().some
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess, NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -585,6 +588,7 @@ class JweSigner extends NgAccessValidator with NgRequestTransformer {
   override def defaultConfigObject: Option[NgPluginConfig] = NgJweSignerConfig().some
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -909,6 +913,7 @@ class OIDCJwtVerifier extends NgAccessValidator {
 
   override def defaultConfigObject: Option[NgPluginConfig] = OIDCJwtVerifierConfig().some
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.AccessControl, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true
@@ -1288,6 +1293,7 @@ class OAuth2TokenExchange extends NgAccessValidator with NgRequestTransformer {
 
   override def defaultConfigObject: Option[NgPluginConfig] = OAuth2TokenExchangeConfig().some
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess, NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory]           =
     Seq(NgPluginCategory.AccessControl, NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand

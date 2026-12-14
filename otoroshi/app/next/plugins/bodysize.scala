@@ -341,6 +341,7 @@ object BandwidthThrottling {
 class RequestBandwidthThrottling extends NgAccessValidator with NgRequestTransformer {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -502,6 +503,7 @@ class RequestBandwidthThrottling extends NgAccessValidator with NgRequestTransfo
 class ResponseBandwidthThrottling extends NgAccessValidator with NgRequestTransformer {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

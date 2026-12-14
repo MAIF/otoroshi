@@ -77,6 +77,7 @@ class ZipFileBackend extends NgBackendCall {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Other)
   override def steps: Seq[NgStep]                          = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState)
 
   private val fileCache = new TrieMap[String, (Long, Promise[String])]()
 

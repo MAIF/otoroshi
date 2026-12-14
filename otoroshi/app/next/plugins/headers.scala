@@ -235,6 +235,7 @@ class HeadersValidation extends NgAccessValidator {
   private val configReads: Reads[NgHeaderValuesConfig] = NgHeaderValuesConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Headers, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -384,6 +385,7 @@ class AdditionalHeadersOut extends NgRequestTransformer {
   private val configReads: Reads[NgHeaderValuesConfig] = NgHeaderValuesConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Headers, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -427,6 +429,7 @@ class AdditionalHeadersIn extends NgRequestTransformer {
   private val configReads: Reads[NgHeaderValuesConfig] = NgHeaderValuesConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Headers, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -468,6 +471,7 @@ class MissingHeadersIn extends NgRequestTransformer {
   private val configReads: Reads[NgHeaderValuesConfig] = NgHeaderValuesConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Headers, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -516,6 +520,7 @@ class MissingHeadersOut extends NgRequestTransformer {
   private val configReads: Reads[NgHeaderValuesConfig] = NgHeaderValuesConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Headers, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

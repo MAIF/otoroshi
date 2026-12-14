@@ -233,6 +233,7 @@ class SnowMonkeyChaos extends NgRequestTransformer {
   private val configReads: Reads[NgChaosConfig] = NgChaosConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.TrafficControl, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

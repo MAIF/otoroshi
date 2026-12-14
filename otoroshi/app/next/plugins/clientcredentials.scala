@@ -114,6 +114,7 @@ class NgClientCredentials extends NgRequestSink {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.AccessControl)
   override def steps: Seq[NgStep]                          = Seq(NgStep.Sink)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.DatastoreAccess)
 
   override def matches(ctx: NgRequestSinkContext)(using env: Env, ec: ExecutionContext): Boolean = {
     val conf          = NgClientCredentialsConfig.format.reads(ctx.config).getOrElse(NgClientCredentialsConfig())
@@ -562,6 +563,8 @@ class NgClientCredentialTokenEndpoint extends NgBackendCall {
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Authentication)
 
   override def steps: Seq[NgStep] = Seq(NgStep.CallBackend)
+
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.DatastoreAccess)
 
   private def handleBody(
       ctx: NgbBackendCallContext,

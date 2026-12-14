@@ -127,6 +127,7 @@ object Auth0PasswordlessAuthConfig {
 class Auth0PasswordlessStartFlowEndpoint extends NgBackendCall {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ExternalCalls)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true
@@ -242,6 +243,7 @@ class Auth0PasswordlessStartFlowEndpoint extends NgBackendCall {
 class Auth0PasswordlessEndFlowEndpoint extends NgBackendCall {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true
@@ -409,6 +411,7 @@ class Auth0PasswordlessEndFlowEndpoint extends NgBackendCall {
 class Auth0PasswordlessStartEndFlowEndpoints extends NgBackendCall {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true
@@ -463,6 +466,7 @@ class Auth0PasswordlessStartEndFlowEndpoints extends NgBackendCall {
 class Auth0PasswordlessFlow extends NgBackendCall with NgAccessValidator {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess, NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true

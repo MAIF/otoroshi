@@ -110,6 +110,7 @@ class W3CTracing extends NgRequestTransformer {
   private val opentelemetrysdks = new UnboundedTrieMap[String, SdkWrapper]()
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ExternalCalls)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Monitoring)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

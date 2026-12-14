@@ -93,6 +93,7 @@ class OAuth1Caller extends NgRequestTransformer {
   private val logger = Logger("otoroshi-next-plugins-oauth1-caller-plugin")
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformRequest, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true
@@ -341,6 +342,7 @@ object OAuth2CallerConfig {
 class OAuth2Caller extends NgRequestTransformer {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true
@@ -759,6 +761,7 @@ object OAuth2AuthModuleCallerConfig {
 class OAuth2AuthModuleCaller extends NgRequestTransformer {
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Authentication)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true

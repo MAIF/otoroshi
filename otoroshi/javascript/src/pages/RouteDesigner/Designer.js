@@ -32,6 +32,7 @@ import camelCase from 'lodash/camelCase';
 import isFunction from 'lodash/isFunction';
 
 import { getPluginsPatterns, getOwnTemplates } from './patterns';
+import { PluginFlagIcons, PluginFlagsDetails } from './PluginFlags';
 import { EurekaTargetForm } from './EurekaTargetForm';
 import { ExternalEurekaTargetForm } from './ExternalEurekaTargetForm';
 import { MarkdownInput } from '../../components/nginputs/MarkdownInput';
@@ -167,7 +168,14 @@ const NodeElement = ({
         legacy={legacy}
         enabled={enabled}
       >
-        <span className="dot-text">{name || id}</span>
+        {element.plugin_flags && element.plugin_flags.length > 0 ? (
+          <div className="dot-with-flags">
+            <PluginFlagIcons className="node-flag-icons" flags={element.plugin_flags} />
+            <span className="dot-text">{name || id}</span>
+          </div>
+        ) : (
+          <span className="dot-text">{name || id}</span>
+        )}
         {highlighted && id !== 'Frontend' && id !== 'Backend' && (
           <RemoveButton onRemove={onRemove} />
         )}
@@ -1766,7 +1774,10 @@ const Element = ({ element, addNode, showPreview, hidePreview }) => {
           ) : (
             ''
           )}
-          <p>{element.name.charAt(0).toUpperCase() + element.name.slice(1)}</p>
+          <p>
+            {element.name.charAt(0).toUpperCase() + element.name.slice(1)}
+            <PluginFlagIcons className="ms-2" flags={element.plugin_flags} />
+          </p>
 
           {!element.legacy && <p className="mb-0">{element.description}</p>}
         </div>
@@ -2471,6 +2482,7 @@ class EditView extends React.Component {
               text={selectedNode.description}
               legacy={selectedNode.legacy}
               steps={selectedNode.plugin_steps || []}
+              flags={selectedNode.plugin_flags || []}
             />
           )}
           {showActions && (
@@ -2637,7 +2649,7 @@ export const BackendSelector = ({
   );
 };
 
-export const Description = ({ text, steps, legacy }) => {
+export const Description = ({ text, steps, legacy, flags = [] }) => {
   const [showMore, setShowMore] = useState(false);
 
   const textLength = text ? text.length : 0;
@@ -2658,6 +2670,12 @@ export const Description = ({ text, steps, legacy }) => {
               {step}
             </span>
           ))}
+        </div>
+      )}
+      {flags.length > 0 && (
+        <div className="steps pb-2" style={{ paddingLeft: 12, paddingRight: 12 }}>
+          Flags
+          <PluginFlagsDetails flags={flags} />
         </div>
       )}
       {legacy && (

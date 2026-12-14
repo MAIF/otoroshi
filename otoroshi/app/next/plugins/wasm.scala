@@ -108,6 +108,7 @@ class WasmRouteMatcher extends NgRouteMatcher {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Wasm)
   override def steps: Seq[NgStep]                          = Seq(NgStep.MatchRoute)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.CpuIntensive)
 
   override def matches(ctx: NgRouteMatcherContext)(using env: Env): Boolean = {
     implicit val ec: scala.concurrent.ExecutionContext = env.wasmIntegration.executionContext
@@ -151,6 +152,7 @@ class WasmPreRoute extends NgPreRouting {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Wasm)
   override def steps: Seq[NgStep]                          = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.CpuIntensive)
   override def isPreRouteAsync: Boolean                    = true
 
   override def preRoute(
@@ -231,6 +233,7 @@ class WasmBackend extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Wasm)
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.CpuIntensive)
 
   override def callBackend(
       ctx: NgbBackendCallContext,
@@ -309,6 +312,7 @@ class WasmBackend extends NgBackendCall {
 class WasmAccessValidator extends NgAccessValidator {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl, NgPluginCategory.Wasm)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -426,6 +430,7 @@ class WasmAccessValidator extends NgAccessValidator {
 class WasmRequestTransformer extends NgRequestTransformer {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Wasm, NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -514,6 +519,7 @@ class WasmRequestTransformer extends NgRequestTransformer {
 class WasmResponseTransformer extends NgRequestTransformer {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Wasm, NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -604,6 +610,7 @@ class WasmSink extends NgRequestSink {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Wasm)
   override def steps: Seq[NgStep]                          = Seq(NgStep.Sink)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.CpuIntensive)
   override def multiInstance: Boolean                      = false
   override def core: Boolean                               = true
   override def name: String                                = "Wasm Sink"
@@ -1020,6 +1027,7 @@ class WasmJobsLauncher extends Job {
 class WasmOPA extends NgAccessValidator {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl, NgPluginCategory.Wasm)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
@@ -1108,6 +1116,7 @@ class WasmOPA extends NgAccessValidator {
 class WasmRouter extends NgRouter {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.Router)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Wasm)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

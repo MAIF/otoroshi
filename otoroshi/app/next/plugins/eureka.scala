@@ -157,6 +157,7 @@ class EurekaServerSink extends NgBackendCall {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.ServiceDiscovery)
   override def steps: Seq[NgStep]                          = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag] = Seq(NgPluginFlag.RequestBodyInMemory, NgPluginFlag.DatastoreAccess)
 
   private def notFoundResponse() = {
     emptyBodyResponse(404, Map("Content-Type" -> "application/json")).vfuture
@@ -563,6 +564,7 @@ class EurekaTarget extends NgPreRouting {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Integrations)
   override def steps: Seq[NgStep]                = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.LocalState)
 
   override def description: Option[String] = {
     Some(s"""
@@ -679,6 +681,7 @@ class ExternalEurekaTarget extends NgPreRouting {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.ServiceDiscovery)
   override def steps: Seq[NgStep]                = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState)
 
   override def description: Option[String] = {
     Some(s"""

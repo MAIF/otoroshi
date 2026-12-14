@@ -10,4 +10,6 @@ import BuiltInPlugins from '@site/src/components/BuiltInPlugins';
 
 Otoroshi next provides some plugins out of the box. Here are the available plugins with their documentation and reference configuration. Click on a plugin card to expand it and see its reference and default configuration.
 
+The cards show the [flags](./plugins-system.md#plugin-flags) of the plugins: what a plugin may do that is worth knowing before adding it to a route, like using the expression language, loading the body of the request or of the response in memory, calling another service than the backend, accessing the datastore on each call, keeping a state local to an Otoroshi instance, or costing a lot of CPU. Hover a flag to read what it means, or filter the plugins by flag.
+
 <BuiltInPlugins />

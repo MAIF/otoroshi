@@ -5,6 +5,7 @@ import otoroshi.env.Env
 import otoroshi.next.plugins.api.{
   NgPluginCategory,
   NgPluginConfig,
+  NgPluginFlag,
   NgPluginHttpResponse,
   NgPluginVisibility,
   NgRequestTransformer,
@@ -82,6 +83,7 @@ class GzipResponseCompressor extends NgRequestTransformer {
   private val configReads: Reads[NgGzipConfig] = NgGzipConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Transformations, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

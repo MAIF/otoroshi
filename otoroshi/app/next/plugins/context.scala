@@ -8,6 +8,7 @@ import otoroshi.next.plugins.api.{
   NgAccessValidator,
   NgPluginCategory,
   NgPluginConfig,
+  NgPluginFlag,
   NgPluginVisibility,
   NgStep
 }
@@ -46,6 +47,7 @@ object ContextValidationConfig {
 class ContextValidation extends NgAccessValidator {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

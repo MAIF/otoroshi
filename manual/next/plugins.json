@@ -29,6 +29,23 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -64,6 +81,23 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -134,6 +168,23 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -170,6 +221,13 @@
         ],
         "plugin_steps": [
             "TransformRequest"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -261,6 +319,13 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -293,6 +358,13 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -324,6 +396,13 @@
         ],
         "plugin_steps": [
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -367,6 +446,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -466,6 +546,13 @@
         ],
         "plugin_steps": [
             "PreRoute"
+        ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -774,6 +861,18 @@
             "ValidateAccess",
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -795,6 +894,13 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -875,6 +981,23 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -957,6 +1080,23 @@
             "ValidateAccess",
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": true,
@@ -1036,6 +1176,23 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -1117,6 +1274,18 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1153,6 +1322,18 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -1203,6 +1384,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1247,6 +1429,28 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1289,6 +1493,13 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -1361,6 +1572,13 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1384,6 +1602,7 @@
         "plugin_steps": [
             "PreRoute"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1597,6 +1816,13 @@
             "PreRoute",
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1619,6 +1845,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1671,6 +1898,13 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1702,6 +1936,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1779,6 +2014,13 @@
             "PreRoute",
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1802,6 +2044,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1835,6 +2078,18 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -1876,6 +2131,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -1906,6 +2162,18 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": false,
@@ -1944,6 +2212,13 @@
         "plugin_steps": [
             "PreRoute"
         ],
+        "plugin_flags": [
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": false,
         "plugin_backend_call_delegates": false,
@@ -1980,6 +2255,18 @@
         ],
         "plugin_steps": [
             "PreRoute"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": false,
@@ -2106,6 +2393,18 @@
             "ValidateAccess",
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2129,6 +2428,7 @@
         "plugin_steps": [
             "PreRoute"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2152,6 +2452,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2175,6 +2476,7 @@
         "plugin_steps": [
             "PreRoute"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2198,6 +2500,13 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2219,6 +2528,13 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -2270,6 +2586,33 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -2331,6 +2674,28 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -2399,6 +2764,23 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2426,6 +2808,18 @@
         "plugin_steps": [
             "TransformRequest",
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -2499,6 +2893,18 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2542,6 +2948,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2574,6 +2981,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2605,6 +3013,13 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -2650,6 +3065,7 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2673,6 +3089,18 @@
         ],
         "plugin_steps": [
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -2708,6 +3136,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2742,6 +3171,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2776,6 +3206,23 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": false,
@@ -2815,6 +3262,23 @@
             "TransformRequest",
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2845,6 +3309,18 @@
         ],
         "plugin_steps": [
             "TransformRequest"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -2877,6 +3353,18 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2901,6 +3389,13 @@
         ],
         "plugin_steps": [
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -2933,6 +3428,18 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -2963,6 +3470,18 @@
         ],
         "plugin_steps": [
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -3002,6 +3521,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3039,6 +3559,13 @@
         ],
         "plugin_steps": [
             "TransformRequest"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -3084,6 +3611,13 @@
             "ValidateAccess",
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3122,6 +3656,23 @@
         "plugin_steps": [
             "ValidateAccess",
             "TransformRequest"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -3165,6 +3716,23 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3188,6 +3756,23 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -3224,6 +3809,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3259,6 +3845,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3282,6 +3869,7 @@
         "plugin_steps": [
             "PreRoute"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3324,6 +3912,13 @@
         ],
         "plugin_steps": [
             "TransformRequest"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -3415,6 +4010,13 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3447,6 +4049,13 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3478,6 +4087,13 @@
         ],
         "plugin_steps": [
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -3659,6 +4275,13 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": true,
@@ -3710,6 +4333,18 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3734,6 +4369,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3758,6 +4394,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3791,6 +4428,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -3821,6 +4459,18 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -3924,6 +4574,13 @@
         "plugin_steps": [
             "PreRoute"
         ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4026,6 +4683,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4101,6 +4759,13 @@
         "plugin_steps": [
             "PreRoute"
         ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4162,6 +4827,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4188,6 +4854,18 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -4276,6 +4954,18 @@
         "plugin_steps": [
             "Sink"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4305,6 +4995,18 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4332,6 +5034,18 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -4371,6 +5085,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4402,6 +5117,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4434,6 +5150,18 @@
         ],
         "plugin_steps": [
             "Sink"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -4468,6 +5196,18 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4500,6 +5240,13 @@
         ],
         "plugin_steps": [
             "PreRoute"
+        ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -4573,6 +5320,18 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4595,6 +5354,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4625,6 +5385,23 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4649,6 +5426,13 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -4675,6 +5459,13 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4697,6 +5488,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4728,6 +5520,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4811,6 +5604,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4833,6 +5627,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4904,6 +5699,18 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4970,6 +5777,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -4992,6 +5800,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -5034,6 +5843,23 @@
         ],
         "plugin_steps": [
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -5089,6 +5915,7 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -5111,6 +5938,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -5133,6 +5961,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -5175,6 +6004,18 @@
         ],
         "plugin_steps": [
             "PreRoute"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -5290,6 +6131,18 @@
         "plugin_steps": [
             "TransformRequest",
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -5429,6 +6282,18 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -5489,6 +6354,28 @@
         ],
         "plugin_steps": [
             "PreRoute"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -5825,6 +6712,18 @@
             "ValidateAccess",
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -5890,6 +6789,23 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -5937,6 +6853,18 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -5973,6 +6901,18 @@
         ],
         "plugin_steps": [
             "PreRoute"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -6058,6 +6998,18 @@
             "TransformRequest",
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -6118,6 +7070,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -6160,6 +7113,13 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -6210,6 +7170,23 @@
             "TransformRequest",
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -6241,6 +7218,7 @@
         "plugin_steps": [
             "PreRoute"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -6263,6 +7241,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -6294,6 +7273,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -6349,6 +7329,13 @@
         "plugin_steps": [
             "TransformRequest",
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -6506,6 +7493,23 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -6566,6 +7570,23 @@
         "plugin_steps": [
             "PreRoute"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -6625,6 +7646,23 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -6687,6 +7725,23 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -6812,6 +7867,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -6897,6 +7953,23 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -6999,6 +8072,23 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7058,6 +8148,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7100,6 +8191,7 @@
             "TransformRequest",
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7123,6 +8215,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7144,6 +8237,13 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -7179,6 +8279,13 @@
         ],
         "plugin_steps": [
             "TransformRequest"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -7239,6 +8346,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7270,6 +8378,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7329,6 +8438,18 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7352,6 +8473,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7386,6 +8508,7 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7408,6 +8531,18 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7429,6 +8564,18 @@
         ],
         "plugin_steps": [
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -7477,6 +8624,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7517,6 +8665,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7600,6 +8749,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7632,6 +8782,18 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7655,6 +8817,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7692,6 +8855,13 @@
         ],
         "plugin_steps": [
             "PreRoute"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -7790,6 +8960,18 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -7849,6 +9031,13 @@
         ],
         "plugin_steps": [
             "TransformRequest"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -7948,6 +9137,18 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8008,6 +9209,13 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8043,6 +9251,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8078,6 +9287,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8110,6 +9320,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8142,6 +9353,7 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8176,6 +9388,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8210,6 +9423,7 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8287,6 +9501,18 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8320,6 +9546,13 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -8365,6 +9598,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8442,6 +9676,18 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8486,6 +9732,7 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8547,6 +9794,18 @@
         "plugin_steps": [
             "TransformRequest",
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -8646,6 +9905,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -8727,6 +9987,18 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": true,
@@ -8798,6 +10070,28 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -9033,6 +10327,7 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -9056,6 +10351,7 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -9100,6 +10396,18 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -9246,6 +10554,13 @@
             "TransformRequest",
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": false,
         "plugin_backend_call_delegates": false,
@@ -9277,6 +10592,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -9307,6 +10623,18 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -9355,6 +10683,13 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -9534,6 +10869,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -9571,6 +10907,18 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -9594,6 +10942,7 @@
         "plugin_steps": [
             "HandlesTunnel"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": false,
         "plugin_backend_call_delegates": false,
@@ -9623,6 +10972,13 @@
         "plugin_steps": [
             "PreRoute",
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -9694,6 +11050,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -9717,6 +11074,7 @@
         "plugin_steps": [
             "HandlesTunnel"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": false,
         "plugin_backend_call_delegates": false,
@@ -9738,6 +11096,13 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -9761,6 +11126,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -9818,6 +11184,18 @@
         "plugin_steps": [
             "TransformRequest",
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": false,
@@ -10046,6 +11424,13 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -10271,6 +11656,18 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -10499,6 +11896,13 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -10724,6 +12128,13 @@
         ],
         "plugin_steps": [
             "PreRoute"
+        ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -10952,6 +12363,18 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -11179,6 +12602,18 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -11404,6 +12839,13 @@
         ],
         "plugin_steps": [
             "MatchRoute"
+        ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -11631,6 +13073,13 @@
         "plugin_steps": [
             "Router"
         ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -11857,6 +13306,18 @@
         "plugin_steps": [
             "Sink"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": false,
         "plugin_backend_call_delegates": false,
@@ -11925,6 +13386,13 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -11955,6 +13423,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -11980,6 +13449,13 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -12012,6 +13488,18 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12039,6 +13527,7 @@
             "ValidateAccess",
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12063,6 +13552,13 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -12117,6 +13613,13 @@
             "TransformRequest",
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12140,6 +13643,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12171,6 +13675,18 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12201,6 +13717,18 @@
         ],
         "plugin_steps": [
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -12305,6 +13833,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": true,
@@ -12333,6 +13862,28 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "ExpressionLanguage",
+                "label": "Expression language",
+                "description": "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "ExternalCalls",
+                "label": "External calls",
+                "description": "The plugin can call another service than the backend of the route while it handles a call: the call takes longer, and depends on the availability of that service"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": true,
@@ -12355,6 +13906,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12378,6 +13930,28 @@
         ],
         "plugin_steps": [
             "CallBackend"
+        ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "LocalState",
+                "label": "Local state",
+                "description": "The plugin keeps a state in the memory of the otoroshi instance that handles the call, not shared with the other instances of a cluster: each instance can behave differently"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -12418,6 +13992,13 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -12460,6 +14041,18 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12500,6 +14093,18 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12539,6 +14144,18 @@
         ],
         "plugin_steps": [
             "TransformResponse"
+        ],
+        "plugin_flags": [
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -12581,6 +14198,23 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "DatastoreAccess",
+                "label": "Datastore access",
+                "description": "The plugin can read or write the datastore of otoroshi on each call, instead of the in memory state of the proxy: the call takes longer, and adds load on the datastore"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12608,6 +14242,23 @@
             "TransformRequest",
             "TransformResponse"
         ],
+        "plugin_flags": [
+            {
+                "name": "RequestBodyInMemory",
+                "label": "Request body in memory",
+                "description": "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+            },
+            {
+                "name": "ResponseBodyInMemory",
+                "label": "Response body in memory",
+                "description": "The plugin can load the whole body of the response in memory instead of streaming it: memory use grows with the size of the bodies, and the client gets the response only once its body is fully read"
+            },
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
+        ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12631,6 +14282,13 @@
         ],
         "plugin_steps": [
             "ValidateAccess"
+        ],
+        "plugin_flags": [
+            {
+                "name": "CpuIntensive",
+                "label": "CPU intensive",
+                "description": "The plugin can do heavy work on each call (processing the whole body, running user code, evaluating many rules, ...): it costs much more CPU than a plugin that works on headers"
+            }
         ],
         "plugin_tags": [],
         "plugin_multi_inst": true,
@@ -12713,6 +14371,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12753,6 +14412,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12792,6 +14452,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12831,6 +14492,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12875,6 +14537,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -12955,6 +14618,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -13041,6 +14705,7 @@
         "plugin_steps": [
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -13132,6 +14797,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -13213,6 +14879,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -13258,6 +14925,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -13298,6 +14966,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -13338,6 +15007,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -13411,6 +15081,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -13459,6 +15130,7 @@
             "ValidateAccess",
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -13506,6 +15178,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": true,
@@ -13574,6 +15247,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -13758,6 +15432,7 @@
             "ValidateAccess",
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -13942,6 +15617,7 @@
             "ValidateAccess",
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14126,6 +15802,7 @@
             "ValidateAccess",
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14166,6 +15843,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14216,6 +15894,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14266,6 +15945,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14306,6 +15986,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14352,6 +16033,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14392,6 +16074,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14438,6 +16121,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14478,6 +16162,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14518,6 +16203,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14558,6 +16244,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14598,6 +16285,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14638,6 +16326,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14782,6 +16471,7 @@
         "plugin_steps": [
             "TransformRequest"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -14822,6 +16512,7 @@
         "plugin_steps": [
             "CallBackend"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -15536,6 +17227,7 @@
             "TransformRequest",
             "TransformResponse"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,
@@ -15560,6 +17252,7 @@
         "plugin_steps": [
             "ValidateAccess"
         ],
+        "plugin_flags": [],
         "plugin_tags": [],
         "plugin_multi_inst": true,
         "plugin_backend_call_delegates": false,

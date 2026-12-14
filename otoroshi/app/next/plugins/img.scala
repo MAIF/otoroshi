@@ -40,6 +40,7 @@ class ImageReplacer extends NgRequestTransformer {
   private val refs = new UnboundedTrieMap[String, Future[Image]]()
 
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Other)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def multiInstance: Boolean                      = true

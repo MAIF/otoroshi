@@ -86,6 +86,7 @@ object BlockHttpTrafficConfig {
 class BlockHttpTraffic extends NgAccessValidator {
 
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.DatastoreAccess)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.TrafficControl)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

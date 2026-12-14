@@ -66,6 +66,7 @@ class StaticResponse extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.TrafficControl)
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
 
   override def callBackend(
       ctx: NgbBackendCallContext,
@@ -310,6 +311,7 @@ class MockResponses extends NgBackendCall {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.TrafficControl)
   override def steps: Seq[NgStep]                = Seq(NgStep.CallBackend)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
 
   override def callBackend(
       ctx: NgbBackendCallContext,
@@ -500,6 +502,7 @@ class NgErrorRewriter extends NgRequestTransformer {
   override def multiInstance: Boolean                      = true
   override def defaultConfigObject: Option[NgPluginConfig] = NgErrorRewriterConfig.default.some
   override def steps: Seq[NgStep]                          = Seq(NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ResponseBodyInMemory)
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Transformations)
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def core: Boolean                               = true

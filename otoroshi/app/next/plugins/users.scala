@@ -211,6 +211,7 @@ class NgJwtUserExtractor extends NgPreRouting {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Authentication)
   override def steps: Seq[NgStep]                          = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExpressionLanguage, NgPluginFlag.ExternalCalls, NgPluginFlag.DatastoreAccess, NgPluginFlag.LocalState)
 
   private val registeredClaims = Seq(
     "iss",

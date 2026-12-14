@@ -379,6 +379,7 @@ class NgCertificateAsApikey extends NgPreRouting {
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl)
   override def steps: Seq[NgStep]                = Seq(NgStep.PreRoute)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.DatastoreAccess)
 
   override def preRoute(
       ctx: NgPreRoutingContext
@@ -475,6 +476,7 @@ class NgHasClientCertMatchingHttpValidator extends NgAccessValidator {
   override def visibility: NgPluginVisibility              = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.AccessControl)
   override def steps: Seq[NgStep]                          = Seq(NgStep.ValidateAccess)
+  override def flags: Seq[NgPluginFlag]                    = Seq(NgPluginFlag.ExternalCalls, NgPluginFlag.LocalState)
   private val cache                                        = new UnboundedTrieMap[String, (Long, JsValue)]
 
   def forbidden(ctx: NgAccessContext)(using env: Env, ec: ExecutionContext): Future[NgAccess] = {

@@ -80,6 +80,7 @@ class Cors extends NgRequestTransformer with NgPreRouting {
   private val configReads: Reads[NgCorsSettings] = NgCorsSettings.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.PreRoute, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ExpressionLanguage)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl, NgPluginCategory.Classic)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 

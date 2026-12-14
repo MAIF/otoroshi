@@ -63,6 +63,7 @@ class Robots extends NgRequestTransformer {
   private val configReads: Reads[RobotConfig] = RobotConfig.format
 
   override def steps: Seq[NgStep]                = Seq(NgStep.TransformRequest, NgStep.TransformResponse)
+  override def flags: Seq[NgPluginFlag]          = Seq(NgPluginFlag.ResponseBodyInMemory, NgPluginFlag.CpuIntensive)
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.Other)
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
 
