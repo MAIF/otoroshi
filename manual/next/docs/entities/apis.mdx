@@ -207,6 +207,7 @@ An API can also serve routes it does not own: routes written by **another team**
 | `ids` | array of string | The ids of the routes the API adopts |
 | `selector.tags` | array of string | The API adopts the routes having all these tags |
 | `selector.metadata` | object | The API adopts the routes having all these metadata, with these values |
+| `mount` | boolean | Mount the adopted routes under the base URL of the API (default: `false`) |
 
 ```json
 "external_routes": {
@@ -214,7 +215,8 @@ An API can also serve routes it does not own: routes written by **another team**
   "selector": {
     "tags": ["users-api"],
     "metadata": {}
-  }
+  },
+  "mount": false
 }
 ```
 
@@ -223,7 +225,9 @@ A route is adopted when:
 * its team marked it **for the APIs only** (`api_only: true` on the [route](./routes.md)). This is the consent of the team of the route, and a route written for the APIs only is **never served on its own**: it is served once a published API adopts it, and not served otherwise
 * it is located in the tenant of the API, whatever its teams: the route is often written by a technical team that is not the team of the API
 
-While the API is `published` or `deprecated`, the route is served with the plans of the API: the consumers they identify (API keys, JWT, client certificates, OAuth2), the subscriptions and the quotas apply to every call, on top of the plugins of the route. The domain and the context path of the API do not apply to it, the route keeps its own frontend. While the API is in `staging`, `removed`, disabled or deleted, the route is not served.
+While the API is `published` or `deprecated`, the route is served with the plans of the API: the consumers they identify (API keys, JWT, client certificates, OAuth2), the subscriptions and the quotas apply to every call, on top of the plugins of the route.
+
+By default, an adopted route keeps its own frontend: it answers on its own domains and paths, the domain and the context path of the API do not apply to it. This keeps the URL of a route that clients already call, and the hostnames a gitops source (Gateway API, Ingress) gave it. With `mount: true`, the adopted routes answer under the **base URL of the API**, as its endpoints: their paths come after the domain and the context path of the API, `strip_context_path` applies, and their own hosts are left out (a route answering on a whole domain answers on the context path). The product owner then owns the public contract (the base URL, the version in the context path), the technical team the paths, the backends and the plugins. Two adopted routes with the same path then answer on the same URL: the backoffice warns about it. While the API is in `staging`, `removed`, disabled or deleted, the route is not served.
 
 A few rules:
 

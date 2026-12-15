@@ -201,7 +201,13 @@ case class ApiRouteSelector(tags: Seq[String] = Seq.empty, metadata: Map[String,
   def json: JsValue                    = Json.obj("tags" -> tags, "metadata" -> metadata)
 }
 
-case class ApiExternalRoutes(ids: Seq[String] = Seq.empty, selector: ApiRouteSelector = ApiRouteSelector()) {
+// mount: the adopted routes answer under the base url of the api (its domain and its context path), as its endpoints,
+// rather than on their own domains and paths
+case class ApiExternalRoutes(
+    ids: Seq[String] = Seq.empty,
+    selector: ApiRouteSelector = ApiRouteSelector(),
+    mount: Boolean = false
+) {
   def isEmpty: Boolean = ids.isEmpty && selector.isEmpty
   def json: JsValue    = ApiExternalRoutes.format.writes(this)
 }
@@ -209,14 +215,16 @@ case class ApiExternalRoutes(ids: Seq[String] = Seq.empty, selector: ApiRouteSel
 object ApiExternalRoutes {
   val empty: ApiExternalRoutes = ApiExternalRoutes()
   val format: Format[ApiExternalRoutes] = new Format[ApiExternalRoutes] {
-    override def writes(o: ApiExternalRoutes): JsValue             = Json.obj("ids" -> o.ids, "selector" -> o.selector.json)
+    override def writes(o: ApiExternalRoutes): JsValue             =
+      Json.obj("ids" -> o.ids, "selector" -> o.selector.json, "mount" -> o.mount)
     override def reads(json: JsValue): JsResult[ApiExternalRoutes] = Try {
       ApiExternalRoutes(
         ids = json.select("ids").asOpt[Seq[String]].getOrElse(Seq.empty).map(_.trim).filter(_.nonEmpty).distinct,
         selector = ApiRouteSelector(
           tags = json.select("selector").select("tags").asOpt[Seq[String]].getOrElse(Seq.empty),
           metadata = json.select("selector").select("metadata").asOpt[Map[String, String]].getOrElse(Map.empty)
-        )
+        ),
+        mount = json.select("mount").asOpt[Boolean].getOrElse(false)
       )
     } match {
       case Failure(e) => JsError(e.getMessage)
@@ -2691,6 +2699,7 @@ case class Api(
     applyPlansPolicies(
       RouteWithApi(
         route.copy(
+          frontend = if (externalRoutes.mount) mountedFrontendOf(route.frontend) else route.frontend,
           apiRef = RouteApiRef(id).some,
           metadata = route.metadata + (RouteApiRef.metadataKey -> id),
           groups = (s"virtual_group_for_$id" +: route.groups).distinct
@@ -3026,6 +3035,18 @@ case class Api(
     frontend.copy(
       domains = frontend.domains.map(path => NgDomainAndPath(s"$domain$contextPath${path.path}")),
       stripPrefix = stripPrefix
+    )
+  }
+
+  // the frontend of an adopted route mounted under the base url of the api (external_routes.mount), as the ones of the
+  // endpoints of the api (ngFrontendOf): its paths after the domain and the context path of the api, its hosts left
+  // out. A route answering on a whole domain answers on the context path
+  def mountedFrontendOf(frontend: NgFrontend): NgFrontend = {
+    val mounted = ngFrontendOf(ApiRoute(id = "", frontend = frontend, flowRef = "", backend = ""))
+    mounted.copy(
+      domains = frontend.domains
+        .map(d => NgDomainAndPath(s"$domain$contextPath${if (d.path == "/" && contextPath.nonEmpty) "" else d.path}"))
+        .distinctBy(_.raw)
     )
   }
 

@@ -149,6 +149,26 @@ class ApiExternalRoutesSpec extends PluginsTestSpecBase {
       deleteRoute(route)
     }
 
+    "answer under the base url of their api when it mounts them" in {
+      val route   = teamRoute()
+      val api     = newApi(ApiExternalRoutes(ids = Seq(route.id), mount = true))
+      createApi(api)
+      waitFor("the route adopted")(adoptedBy(route, api))
+      env.proxyState.route(route.id).map(_.frontend.domains.map(_.raw)) mustBe Some(Seq(s"${api.domain}/v1"))
+      def under(key: Option[ApiKey]): WSResponse = {
+        val req = ws.url(s"http://127.0.0.1:$port/v1/api").withHttpHeaders("Host" -> api.domain)
+        key.map(k => req.withAuth(k.clientId, k.clientSecret, WSAuthScheme.BASIC)).getOrElse(req).get().futureValue
+      }
+      // not on its own domain anymore, under the domain and the context path of the api, with its plans
+      call(route).status mustBe 404
+      under(None).status mustBe 401
+      val key     = keyAuthorizedOn(api)
+      under(Some(key)).status mustBe 200
+      env.datastores.apiKeyDataStore.delete(key.clientId).futureValue
+      deleteApi(api)
+      deleteRoute(route)
+    }
+
     "not be served while their api is not published" in {
       val route = teamRoute()
       val api   = newApi(ApiExternalRoutes(ids = Seq(route.id)), state = ApiStaging)

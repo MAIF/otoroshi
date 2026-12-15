@@ -120,7 +120,8 @@ class ApiEntityFormatSpec extends EntityFormatSpec {
     clients = Seq(apiClient),
     testing = testing,
     hooks = Seq(hook),
-    externalRoutes = ApiExternalRoutes(ids = Seq("route-users-v1"), selector = ApiRouteSelector(tags = Seq("users-api")))
+    externalRoutes =
+      ApiExternalRoutes(ids = Seq("route-users-v1"), selector = ApiRouteSelector(tags = Seq("users-api")), mount = true)
   )
 
   private val minimal = Api(
@@ -182,7 +183,11 @@ class ApiEntityFormatSpec extends EntityFormatSpec {
         "testing"                -> Json.obj("enabled" -> false, "headerKey" -> "X-OTOROSHI-TESTING", "headerValue" -> "fixed"),
         "clients"                -> Json.arr(),
         "hooks"                  -> Json.arr(),
-        "external_routes"        -> Json.obj("ids" -> Json.arr(), "selector" -> Json.obj("tags" -> Json.arr(), "metadata" -> Json.obj()))
+        "external_routes"        -> Json.obj(
+          "ids"      -> Json.arr(),
+          "selector" -> Json.obj("tags" -> Json.arr(), "metadata" -> Json.obj()),
+          "mount"    -> false
+        )
       )
     }
 
@@ -686,7 +691,8 @@ class ApiEntityFormatSpec extends EntityFormatSpec {
         "routes"        -> Json.arr(ApiRoute._fmt.writes(route)),
         "external_routes" -> Json.obj(
           "ids"      -> Json.arr("route-users-v1"),
-          "selector" -> Json.obj("tags" -> Json.arr("users-api"), "metadata" -> Json.obj())
+          "selector" -> Json.obj("tags" -> Json.arr("users-api"), "metadata" -> Json.obj()),
+          "mount"    -> true
         ),
         "backends"      -> Json.arr(ApiBackend._fmt.writes(backend)),
         "flows"         -> Json.arr(ApiFlows._fmt.writes(flow)),

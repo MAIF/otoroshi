@@ -9,13 +9,14 @@ import { useDraftOfAPI } from './hooks';
 import { VersionBadge } from './DraftOnly';
 import {
   adoptingApi,
+  effectiveDomains,
   isLiveApi,
   notAdoptableBecause,
   selectorMatches,
   useApis,
 } from '../../components/ApiAdoption';
 
-const EMPTY = { ids: [], selector: { tags: [], metadata: {} } };
+const EMPTY = { ids: [], selector: { tags: [], metadata: {} }, mount: false };
 
 // the routes offered to the api: the ones it can adopt (written for the apis only, in its tenant and its teams) that no
 // other api names, and the ones it already names, whatever they became, so that they keep their label
@@ -57,9 +58,17 @@ const schemaOf = (options) => ({
     },
     flow: ['tags', 'metadata'],
   },
+  mount: {
+    type: 'box-bool',
+    label: 'Mount under the api',
+    props: {
+      description:
+        'The adopted routes answer under the base url of the api, as its endpoints: their paths after the domain and the context path of the api, its strip context path applied, their own hosts left out. Otherwise they answer on their own domains and paths, the ones a gitops source gave them or that clients already call.',
+    },
+  },
 });
 
-const FLOW = ['ids', 'selector'];
+const FLOW = ['ids', 'selector', 'mount'];
 
 const CELL = { padding: '6px 8px', borderBottom: '1px solid var(--border-color)', textAlign: 'left' };
 
@@ -74,7 +83,10 @@ const summary = (value) => {
     parts.push(
       `the routes having ${[...tags.map((tag) => `the tag '${tag}'`), ...metadata.map(([k, v]) => `the metadata ${k}=${v}`)].join(' and ')}`
     );
-  return parts.length === 0 ? 'This api adopts no route.' : `This api adopts ${parts.join(', and ')}.`;
+  if (parts.length === 0) return 'This api adopts no route.';
+  return `This api adopts ${parts.join(', and ')}${
+    value.mount ? ', mounted under its base url' : ', on their own domains and paths'
+  }.`;
 };
 
 // the page of the routes the api adopts, in the api gateway section of the sidebar of the api
@@ -118,6 +130,23 @@ export function AdoptedRoutes({ item, updateItem, isDraft }) {
   );
   const missing = named.filter((id) => !(routes || []).some((route) => route.id === id));
   const changed = JSON.stringify(value) !== JSON.stringify(item.external_routes || EMPTY);
+
+  // the urls the routes answer on with what the form holds, and what is worth a warning about them: a route answering
+  // outside the base url of the api while not mounted, two routes answering on the same url once mounted
+  const withForm = { ...item, external_routes: value };
+  const urls = Object.fromEntries(taken.map((route) => [route.id, effectiveDomains(withForm, route)]));
+  const base = `${item.domain || ''}${item.contextPath || ''}`;
+  const warningOf = (route) => {
+    if (!value.mount) {
+      return urls[route.id].some((url) => !url.startsWith(base))
+        ? `Answers outside the base url of the api (${base})`
+        : null;
+    }
+    const twin = taken.find(
+      (other) => other.id !== route.id && urls[other.id].some((url) => urls[route.id].includes(url))
+    );
+    return twin ? `Answers on the same url as ${twin.name}` : null;
+  };
 
   const stateOf = (route) => {
     const reason = notAdoptableBecause(item, route);
@@ -177,6 +206,7 @@ export function AdoptedRoutes({ item, updateItem, isDraft }) {
             <tr>
               <th style={CELL}>Route</th>
               <th style={CELL}>Domains</th>
+              <th style={CELL}>Answers on</th>
               <th style={CELL}>Taken by</th>
               <th style={CELL}>State</th>
             </tr>
@@ -190,9 +220,16 @@ export function AdoptedRoutes({ item, updateItem, isDraft }) {
                     <Link to={`/routes/${route.id}?tab=informations`}>{route.name}</Link>
                   </td>
                   <td style={CELL}>{(route.frontend?.domains || []).join(', ')}</td>
+                  <td style={CELL}>{urls[route.id].join(', ')}</td>
                   <td style={CELL}>{named.includes(route.id) ? 'its id' : 'the selector'}</td>
                   <td style={CELL}>
                     <span className={`badge bg-${state.color}`}>{state.text}</span>
+                    {warningOf(route) && (
+                      <span className="badge bg-warning ms-1" title={warningOf(route)}>
+                        <i className="fas fa-exclamation-triangle me-1" />
+                        {warningOf(route)}
+                      </span>
+                    )}
                   </td>
                 </tr>
               );
@@ -200,6 +237,7 @@ export function AdoptedRoutes({ item, updateItem, isDraft }) {
             {missing.map((id) => (
               <tr key={id}>
                 <td style={CELL}>{id}</td>
+                <td style={CELL}>-</td>
                 <td style={CELL}>-</td>
                 <td style={CELL}>its id</td>
                 <td style={CELL}>

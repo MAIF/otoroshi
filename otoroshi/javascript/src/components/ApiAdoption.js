@@ -33,6 +33,23 @@ export const takes = (api, route) =>
   ((api.external_routes || {}).ids || []).includes(route.id) ||
   selectorMatches((api.external_routes || {}).selector, route);
 
+// the domains an adopted route answers on (Api.mountedFrontendOf): under the base url of the api when its adopted routes
+// are mounted, its paths after the domain and the context path of the api and its hosts left out, its own otherwise
+export const effectiveDomains = (api, route) => {
+  const own = route.frontend?.domains || [];
+  if (!(api.external_routes || {}).mount) return own;
+  const contextPath = api.contextPath || '';
+  return [
+    ...new Set(
+      own.map((raw) => {
+        const parts = (raw || '').split('/');
+        const path = parts.length > 1 && parts.slice(1).join('/') ? '/' + parts.slice(1).join('/') : '/';
+        return `${api.domain || ''}${contextPath}${path === '/' && contextPath ? '' : path}`;
+      })
+    ),
+  ];
+};
+
 // the api serving a route: the first live api naming it by id, else the first one whose selector takes it, by id
 export const adoptingApi = (route, apis) => {
   const live = (apis || [])
@@ -133,10 +150,22 @@ export function RouteAdoptionState({ route }) {
           This route is <strong>adopted by the api</strong>{' '}
           <Link to={`/apis/${api.id}`}>{api.name}</Link> ({api.state}).
         </p>
-        <p className="mb-0">
+        <p className="mb-2">
           The <strong>plans of that api decide who gets in</strong>: the consumers it identifies (api keys,
           tokens, client certificates), its subscriptions and its quotas apply to every call, on top of the
-          plugins of this route. Its frontend, its backend and its plugins stay the ones written here.
+          plugins of this route. Its backend and its plugins stay the ones written here.
+        </p>
+        <p className="mb-0">
+          {(api.external_routes || {}).mount ? (
+            <>
+              The api mounts it under its base url: it answers on{' '}
+              <code>{effectiveDomains(api, route).join(', ')}</code>, not on the domains written here.
+            </>
+          ) : (
+            <>
+              It answers on its own domains: <code>{effectiveDomains(api, route).join(', ')}</code>.
+            </>
+          )}
         </p>
       </Notice>
     );
