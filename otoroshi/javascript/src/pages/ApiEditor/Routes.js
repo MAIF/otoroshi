@@ -14,7 +14,6 @@ import SimpleLoader from './SimpleLoader';
 import { useDraftOfAPI, historyPush, linkWithQuery } from './hooks';
 import { DraftOnly, VersionBadge } from './DraftOnly';
 import { MAX_WIDTH } from './constants';
-import { AdoptedRoutes } from './AdoptedRoutes';
 
 const ROUTE_FORM_SETTINGS = {
   schema: (item, backends) => {
@@ -480,7 +479,6 @@ export function Endpoints(props) {
           </DraftOnly>
         )}
       />
-      <AdoptedRoutes item={item} updateItem={updateItem} isDraft={isDraft} />
     </>
   );
 }

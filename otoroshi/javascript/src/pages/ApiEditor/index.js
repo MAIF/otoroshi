@@ -33,6 +33,7 @@ import { Quality } from './Quality';
 import { GettingStartedStepper } from './GettingStartedStepper';
 import { ClientEditor, Clients } from './Clients';
 import { ServiceApiKeysPage } from '../ServiceApiKeysPage';
+import { AdoptedRoutesPage } from './AdoptedRoutes';
 
 const RouteWithProps = ({ component: Component, props: extraProps, ...rest }) => (
   <Route
@@ -102,6 +103,12 @@ export default function ApiEditor(props) {
             props={props}
           />
           <RouteWithProps exact path="/apis/:apiId/endpoints" component={Endpoints} props={props} />
+          <RouteWithProps
+            exact
+            path="/apis/:apiId/adopted-routes"
+            component={AdoptedRoutesPage}
+            props={props}
+          />
           <RouteWithProps
             exact
             path="/apis/:apiId/endpoints/new"

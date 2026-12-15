@@ -53,14 +53,36 @@ export const adoptingApi = (route, apis) => {
   );
 };
 
+// the apis, shared by the components of the page: a form rebuilds its renderers on every change, which mounts them
+// again. They start from what was read last, and read the apis again when it is older than a few seconds, so that the
+// state of a route does not blink at every letter typed in its form
+let apisCache = { apis: undefined, at: 0, pending: undefined };
+
+function readApis() {
+  if (apisCache.pending) return apisCache.pending;
+  if (apisCache.apis && Date.now() - apisCache.at < 10000) return Promise.resolve(apisCache.apis);
+  apisCache.pending = nextClient
+    .forEntityNext(nextClient.ENTITIES.APIS)
+    .findAll()
+    .then((res) => (Array.isArray(res) ? res : []))
+    .catch(() => [])
+    .then((apis) => {
+      apisCache = { apis, at: Date.now(), pending: undefined };
+      return apis;
+    });
+  return apisCache.pending;
+}
+
 export function useApis() {
-  const [apis, setApis] = useState(undefined);
+  const [apis, setApis] = useState(apisCache.apis);
   useEffect(() => {
-    nextClient
-      .forEntityNext(nextClient.ENTITIES.APIS)
-      .findAll()
-      .then((res) => setApis(Array.isArray(res) ? res : []))
-      .catch(() => setApis([]));
+    let mounted = true;
+    readApis().then((read) => {
+      if (mounted) setApis(read);
+    });
+    return () => {
+      mounted = false;
+    };
   }, []);
   return apis;
 }
@@ -134,8 +156,8 @@ export function RouteAdoptionState({ route }) {
         This route is <strong>not served</strong>: no published api adopts it.
       </p>
       <p className="mb-0">
-        An api adopts it by naming it, or by a selector on its tags and its metadata, in its endpoints (Adopted
-        routes). The api has to be located in the tenant and in every team of this route.
+        An api adopts it by naming it, or by a selector on its tags and its metadata, in its Adopted routes page (API
+        Gateway section). The api has to be located in the tenant and in every team of this route.
         {pending.length > 0 && (
           <>
             {' '}

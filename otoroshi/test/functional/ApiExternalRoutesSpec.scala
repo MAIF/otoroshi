@@ -241,6 +241,20 @@ class ApiExternalRoutesSpec extends PluginsTestSpecBase {
       deleteRoute(route)
     }
 
+    "not be adopted by the copy of their api" in {
+      val route          = teamRoute()
+      val api            = newApi(ApiExternalRoutes(ids = Seq(route.id)))
+      createApi(api)
+      val (body, status) = otoroshiApiCall("POST", s"$apisPath/${api.id}/duplicate", Some(Json.obj())).futureValue
+      status mustBe 200
+      val copyId         = body.select("id").asString
+      val copy           = otoroshiApiCall("GET", s"$apisPath/$copyId").futureValue._1
+      copy.select("external_routes").select("ids").as[Seq[String]] mustBe empty
+      otoroshiApiCall("DELETE", s"$apisPath/$copyId").futureValue
+      deleteApi(api)
+      deleteRoute(route)
+    }
+
     "be served as a copy behind the testing header by the draft of their api" in {
       val route   = teamRoute()
       val api     = newApi(ApiExternalRoutes.empty, state = ApiStaging)

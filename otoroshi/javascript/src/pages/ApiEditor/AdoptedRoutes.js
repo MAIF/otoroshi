@@ -4,6 +4,9 @@ import { nextClient } from '../../services/BackOfficeServices';
 import { NgForm } from '../../components/nginputs';
 import InfoCollapse from '../../components/InfoCollapse';
 import { FeedbackButton } from '../RouteDesigner/FeedbackButton';
+import SimpleLoader from './SimpleLoader';
+import { useDraftOfAPI } from './hooks';
+import { VersionBadge } from './DraftOnly';
 import {
   adoptingApi,
   isLiveApi,
@@ -63,8 +66,25 @@ const summary = (value) => {
   return parts.length === 0 ? 'This api adopts no route.' : `This api adopts ${parts.join(', and ')}.`;
 };
 
-// the stored routes the api adopts without owning them (external_routes, #3014), in its endpoints: named by their ids,
-// or taken by a selector on their tags and their metadata, and how each one is served
+// the page of the routes the api adopts, in the api gateway section of the sidebar of the api
+export function AdoptedRoutesPage(props) {
+  const { item, updateItem, isDraft } = useDraftOfAPI();
+
+  useEffect(() => {
+    props.setTitle({
+      value: 'Adopted routes',
+      noThumbtack: true,
+      children: <VersionBadge />,
+    });
+  }, []);
+
+  if (!item) return <SimpleLoader />;
+
+  return <AdoptedRoutes item={item} updateItem={updateItem} isDraft={isDraft} />;
+}
+
+// the stored routes the api adopts without owning them (external_routes, #3014): named by their ids, or taken by a
+// selector on their tags and their metadata, and how each one is served
 export function AdoptedRoutes({ item, updateItem, isDraft }) {
   const apis = useApis();
   const [routes, setRoutes] = useState(undefined);
@@ -100,8 +120,7 @@ export function AdoptedRoutes({ item, updateItem, isDraft }) {
   };
 
   return (
-    <div className="mt-4">
-      <h4>Adopted routes</h4>
+    <div>
       <InfoCollapse title="What is an adopted route?">
         <p>
           An adopted route is a route <strong>written by another team</strong>, or by a gitops source, that

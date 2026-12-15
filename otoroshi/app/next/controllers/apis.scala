@@ -6,6 +6,7 @@ import otoroshi.next.models.{
   Api,
   ApiDeployment,
   ApiDeprecated,
+  ApiExternalRoutes,
   ApiPlan,
   ApiPlanStatus,
   ApiPublished,
@@ -739,6 +740,9 @@ class ApisController(ApiAction: ApiAction, cc: ControllerComponents)(using env: 
                   id = newApiId,
                   state = ApiStaging,
                   deployments = Seq.empty,
+                  // a route is adopted by one api, and adopting routes asks for rights on every team of the api that
+                  // duplicating it does not check: the copy adopts no route
+                  externalRoutes = ApiExternalRoutes.empty,
                   contextPath = ctx.request.body.selectAsOptString("contextPath").getOrElse("/vnew"),
                   version = ctx.request.body.selectAsOptString("version").getOrElse("vnew"),
                   metadata = api.metadata + ("copy_from_api" -> apiId)
