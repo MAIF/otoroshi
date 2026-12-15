@@ -12,6 +12,7 @@ import {
   updateEntityURLSignal,
 } from '../../components/Drafts/DraftEditorSignal';
 import { useSignalValue } from 'signals-react-safe';
+import { API_ONLY_HELP, RouteAdoptionState } from '../../components/ApiAdoption';
 
 const capitalize = 'Route';
 const lowercase = 'route';
@@ -147,6 +148,16 @@ export const Informations = forwardRef(
           description:
             'Emit a TrafficCaptureEvent for each request, including request and response bodies. It can be exported using Data Exporters.',
         },
+      },
+      api_only: {
+        type: 'box-bool',
+        label: 'For the apis only',
+        props: {
+          description: API_ONLY_HELP,
+        },
+      },
+      api_adoption: {
+        renderer: () => <RouteAdoptionState route={value} />,
       },
       debug_flow: {
         type: 'box-bool',
@@ -365,6 +376,11 @@ export const Informations = forwardRef(
         type: 'group',
         name: 'Expose your route',
         fields: ['enabled'],
+      },
+      {
+        type: 'group',
+        name: 'APIs',
+        fields: ['api_only', 'api_adoption'],
       },
       '_loc',
       {

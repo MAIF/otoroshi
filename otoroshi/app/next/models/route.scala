@@ -63,7 +63,10 @@ case class NgRoute(
     backendRef: Option[String] = None,
     apiRef: Option[RouteApiRef] = None,
     // client: ClientConfig,
-    plugins: NgPlugins
+    plugins: NgPlugins,
+    // a route written for the apis only, the only routes an api adopts (external_routes): it is served once a live api
+    // adopts it, with the plans of that api, and not served otherwise (#3014)
+    apiOnly: Boolean = false
 ) extends EntityLocationSupport {
 
   def save()(using env: Env, ec: ExecutionContext): Future[Boolean] = env.datastores.routeDataStore.set(this)
@@ -89,6 +92,7 @@ case class NgRoute(
     "backend"          -> backend.json,
     "backend_ref"      -> backendRef.map(JsString.apply).getOrElse(JsNull).as[JsValue],
     "api_ref"          -> apiRef.map(_.json).getOrElse(JsNull).as[JsValue],
+    "api_only"         -> apiOnly,
     // "client" -> client.toJson,
     "plugins"          -> plugins.json
   )
@@ -901,7 +905,8 @@ object NgRoute {
           .filter(_.nonEmpty)
           .map(RouteApiRef.apply),
         // client = (json \ "client").asOpt(ClientConfig.format).getOrElse(ClientConfig()),
-        plugins = NgPlugins.readFrom(json.select("plugins"))
+        plugins = NgPlugins.readFrom(json.select("plugins")),
+        apiOnly = json.select("api_only").asOpt[Boolean].getOrElse(false)
       )
     } match {
       case Failure(exception) => JsError(exception.getMessage)

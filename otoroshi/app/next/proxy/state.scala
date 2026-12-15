@@ -675,6 +675,8 @@ class NgProxyState(env: Env) {
       routescomp          <- env.datastores.routeCompositionDataStore.findAllAndFillSecrets() // secrets OK
       apis                <- env.datastores.apiDataStore.findAllAndFillSecrets() // secrets OK
       apisRoutes          <- Future.sequence(apis.map(api => api.toRoutes)).map(_.flatten)
+      // the stored routes the apis adopt (external_routes) are served with the plans of their api
+      adoptions            = Api.adoptions(apis, routes)
       // genRoutesDomain     <- generateRoutesByDomain(env)
       // genRoutesPath       <- generateRoutesByName(env)
       // genRandom           <- generateRandomRoutes(env)
@@ -683,7 +685,7 @@ class NgProxyState(env: Env) {
       /* [REMOVE SERVICEDESC] */ newRoutes            =
       /* [REMOVE SERVICEDESC] */   (descriptors.map(d =>
       /* [REMOVE SERVICEDESC] */     NgRoute.fromServiceDescriptor(d, debug || debugHeaders).seffectOn(_.serviceDescriptor)
-      /* [REMOVE SERVICEDESC] */   ) ++ routes ++ routescomp.flatMap(_.toRoutes) ++ apisRoutes).filter(_.enabled)
+      /* [REMOVE SERVICEDESC] */   ) ++ adoptions.serve(routes) ++ routescomp.flatMap(_.toRoutes) ++ apisRoutes ++ adoptions.testing).filter(_.enabled)
       //   (routes ++ routescomp.flatMap(_.toRoutes) ++ apisRoutes).filter(_.enabled)
       apikeys             <- env.datastores.apiKeyDataStore.findAllAndFillSecrets() // secrets OK
       certs               <- env.datastores.certificatesDataStore.findAllAndFillSecrets() // secrets OK

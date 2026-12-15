@@ -51,6 +51,13 @@ const LINK_GROUPS = (id) => [
         tooltip: { ...createTooltip(`Show endpoints tab`) },
       },
       {
+        to: `/apis/${id}/adopted-routes`,
+        icon: 'fa-link',
+        title: 'Adopted routes',
+        tab: 'adopted-routes',
+        tooltip: { ...createTooltip(`Show the routes of other teams this api adopts`) },
+      },
+      {
         to: `/apis/${id}/backends`,
         icon: 'fa-server',
         title: 'Backends',

@@ -195,6 +195,19 @@ export function RoutesTable(props) {
             </span>
           );
         }
+        if (item.api_only) {
+          return (
+            <>
+              {item.name}
+              <span
+                className="badge bg-info ms-2"
+                title="Written for the apis only: served once a published api adopts it, the plans of that api deciding who gets in. Not served otherwise"
+              >
+                API only
+              </span>
+            </>
+          );
+        }
         return item.name;
       },
     },
@@ -284,6 +297,7 @@ export function RoutesTable(props) {
         'id',
         'name',
         'metadata',
+        'api_only',
         ...Object.keys(fields).map((field) => (fields[field] ? field : undefined)),
       ].filter((c) => c),
     });

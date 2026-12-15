@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { RouteAdoptionBadge } from '../../components/ApiAdoption';
 import { Route, Switch, useLocation, withRouter } from 'react-router-dom';
 import { nextClient } from '../../services/BackOfficeServices';
 import Designer from './Designer';
@@ -110,12 +111,15 @@ function ManagerTitle({
         paddingBottom: pathname === '/routes' ? 'initial' : 0,
       }}
       title={
-        {
-          flow: value.name,
-          informations: isCreation ? `Create a new Route` : value.name,
-          routes: 'Routes',
-          route_plugins: 'Route plugins',
-        }[query] || maybeExtensionTabLabel
+        <>
+          {{
+            flow: value.name,
+            informations: isCreation ? `Create a new Route` : value.name,
+            routes: 'Routes',
+            route_plugins: 'Route plugins',
+          }[query] || maybeExtensionTabLabel}
+          {!isCreation && ['flow', 'informations'].includes(query) && <RouteAdoptionBadge route={value} />}
+        </>
       }
       {...props}
     >

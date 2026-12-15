@@ -6,6 +6,7 @@ import otoroshi.next.models.{
   Api,
   ApiDeployment,
   ApiDeprecated,
+  ApiExternalRoutes,
   ApiPlan,
   ApiPlanStatus,
   ApiPublished,
@@ -739,6 +740,9 @@ class ApisController(ApiAction: ApiAction, cc: ControllerComponents)(using env: 
                   id = newApiId,
                   state = ApiStaging,
                   deployments = Seq.empty,
+                  // a route is adopted by one api, and duplicating an api checks nothing of what it adopts: the copy
+                  // adopts no route
+                  externalRoutes = ApiExternalRoutes.empty,
                   contextPath = ctx.request.body.selectAsOptString("contextPath").getOrElse("/vnew"),
                   version = ctx.request.body.selectAsOptString("version").getOrElse("vnew"),
                   metadata = api.metadata + ("copy_from_api" -> apiId)
@@ -787,6 +791,12 @@ class ApisController(ApiAction: ApiAction, cc: ControllerComponents)(using env: 
                       case JsError(_)             => Results.NotFound(Json.obj("error" -> "the draft of the api cannot be read")).future
                       case JsSuccess(apiDraft, _) =>
                         val targetState = if (apiDraft.state == ApiStaging) ApiPublished else api.state
+                        // the routes the draft adopts (external_routes), checked as Api.writeChecker does: a route
+                        // is adopted by one api
+                        val conflicts   = Api.externalRouteConflicts(apiDraft.copy(id = api.id))
+                        if (conflicts.nonEmpty) {
+                          Results.BadRequest(Api.externalRouteConflictError(conflicts)).future
+                        } else
                         // Redundant with Api.writeValidator (which apiDataStore.set bypasses):
                         // guards against deploying e.g. a `removed` API back to published.
                         if (!Api.isValidStateTransition(api.state, targetState, viaDeploy = true)) {

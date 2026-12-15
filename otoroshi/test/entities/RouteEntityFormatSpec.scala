@@ -577,7 +577,8 @@ class RouteEntityFormatSpec extends EntityFormatSpec {
       backend = fullBackend,
       backendRef = None,
       apiRef = Some(RouteApiRef("api_1")),
-      plugins = fullPlugins
+      plugins = fullPlugins,
+      apiOnly = true
     )
 
     val minimalJson = Json.obj("id" -> "route_1", "name" -> "Route 1", "backend" -> Json.obj())
@@ -600,6 +601,7 @@ class RouteEntityFormatSpec extends EntityFormatSpec {
         "backend"          -> NgBackend.empty.json,
         "backend_ref"      -> JsNull,
         "api_ref"          -> JsNull,
+        "api_only"         -> false,
         "plugins"          -> Json.arr()
       )
     }
@@ -623,6 +625,7 @@ class RouteEntityFormatSpec extends EntityFormatSpec {
       json \ "frontend" mustBe JsDefined(fullFrontend.json)
       json \ "backend" mustBe JsDefined(fullBackend.json)
       json \ "api_ref" mustBe JsDefined(JsString("api_1"))
+      json \ "api_only" mustBe JsDefined(JsTrue)
       json \ "plugins" mustBe JsDefined(fullPlugins.json)
     }
 

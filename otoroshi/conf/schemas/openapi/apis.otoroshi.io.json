@@ -234,6 +234,14 @@
           "$ref": "#/components/schemas/ApiStateHook"
         },
         "description": "The hooks of the lifecycle of the api. Otoroshi stores them, it does not call them itself"
+      },
+      "external_routes": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ApiExternalRoutes"
+          }
+        ],
+        "description": "The stored routes the api adopts without owning them, written by another team or by a gitops source. Read-only in production, like `routes`: edited in the draft and applied by a deploy. Defaults to none"
       }
     },
     "example": {
@@ -485,7 +493,15 @@
           }
         }
       ],
-      "hooks": []
+      "hooks": [],
+      "external_routes": {
+        "ids": [],
+        "selector": {
+          "tags": [],
+          "metadata": {}
+        },
+        "mount": false
+      }
     }
   },
   "ApiVisibility": {
@@ -1442,6 +1458,83 @@
       },
       "backend": "api_backend_dev_3acedc5c-fd6d-4fae-a37b-54e076a1084d",
       "flow_ref": "default_plugin_chain"
+    }
+  },
+  "ApiExternalRoutes": {
+    "description": "The stored routes an api adopts: named by their ids, or taken by a selector on their tags and their metadata. Only a route written for the apis only (`api_only`), located in the tenant of the api, is adopted, whatever its teams: marking it for the apis only is the consent of its team. While the api is published or deprecated, the route is served with the plugins of the plans of the api (the extractors and the consumer enforcer), its frontend, backend and plugins staying the ones its team wrote, on its own domains and paths unless the adopted routes are mounted under the base url of the api (`mount`). Otherwise it is not served. A route is adopted by one api: naming a route another api names is refused, and a route taken by several selectors is adopted by the api naming it, else by the first api by id.",
+    "type": "object",
+    "properties": {
+      "ids": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "description": "The id of a stored route"
+        },
+        "description": "The ids of the routes the api adopts. Defaults to none",
+        "example": [
+          "route_users_v1"
+        ]
+      },
+      "selector": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ApiRouteSelector"
+          }
+        ],
+        "description": "The routes the api adopts by their tags and their metadata"
+      },
+      "mount": {
+        "type": "boolean",
+        "description": "Whether the adopted routes answer under the base url of the api, as its endpoints: their paths after the domain and the context path of the api, `strip_context_path` applied, their own hosts left out (a route answering on a whole domain answers on the context path). Otherwise they answer on their own domains and paths. Defaults to `false`",
+        "example": false
+      }
+    },
+    "example": {
+      "ids": [
+        "route_users_v1"
+      ],
+      "selector": {
+        "tags": [
+          "users-api"
+        ],
+        "metadata": {}
+      },
+      "mount": false
+    }
+  },
+  "ApiRouteSelector": {
+    "description": "Takes the routes that have all its tags and all its metadata. An empty selector takes no route",
+    "type": "object",
+    "properties": {
+      "tags": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "description": "A tag the route has"
+        },
+        "description": "The tags a route must all have. Defaults to none",
+        "example": [
+          "users-api"
+        ]
+      },
+      "metadata": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "The metadata a route must all have, with these values. Defaults to none",
+        "example": {
+          "api": "users"
+        }
+      }
+    },
+    "example": {
+      "tags": [
+        "users-api"
+      ],
+      "metadata": {
+        "api": "users"
+      }
     }
   },
   "ApiBackend": {

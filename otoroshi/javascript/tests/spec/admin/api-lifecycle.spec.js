@@ -107,10 +107,11 @@ test('publishes from staging, deployment payload is slim, draft is wiped', async
     expect(latest.apiRef).toBe(apiId);
     expect(typeof latest.at).toBe('number');
 
-    // A.5 — slim payload: only the design-time fields are stored, and the plans deployed (#2946).
+    // A.5 — slim payload: only the design-time fields are stored, the routes the api adopts (#3014) included, and the
+    // plans deployed (#2946).
     const apiDef = latest.apiDefinition;
     const keys = Object.keys(apiDef).sort();
-    expect(keys).toEqual(['backends', 'documentation', 'flows', 'plans', 'routes']);
+    expect(keys).toEqual(['backends', 'documentation', 'external_routes', 'flows', 'plans', 'routes']);
 
     // B.4 (revised) — the draft is KEPT after publish so testing routes
     // (X-OTOROSHI-TESTING) continue to serve without a UI roundtrip via

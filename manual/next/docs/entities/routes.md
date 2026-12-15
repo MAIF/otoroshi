@@ -162,6 +162,7 @@ You can find all routes [here](http://otoroshi.oto.tools:8080/bo/dashboard/route
 | `backend` | object |    | Backend configuration (where to forward requests). See [backends](./backends.md) |
 | `backend_ref` | string | `null` | Reference to a global [stored backend](./backends.md) by ID. If set, takes precedence over inline `backend` |
 | `api_ref` | string | `null` | ID of the [API](./apis.mdx) this route was generated from. Set automatically, and also mirrored in the `Otoroshi-Api-Ref` metadata |
+| `api_only` | boolean | `false` | The route is written for the [APIs](./apis.mdx#adopted-routes) only: it is served once a published API adopts it, with the plans of that API, and not served otherwise. Only such a route can be adopted by an API |
 | `plugins` | object |    | Plugin chain configuration. See [below](#plugins) |
 
 ### Reserved metadata
