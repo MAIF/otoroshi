@@ -197,22 +197,19 @@ class ApiExternalRoutesSpec extends PluginsTestSpecBase {
       deleteRoute(route)
     }
 
-    "only be the routes located in the tenant and the teams of the api" in {
-      val elsewhere = teamRoute(location = EntityLocation(TenantId.default, Seq(TeamId("another-team"))))
-      val api       = newApi(ApiExternalRoutes(ids = Seq(elsewhere.id)))
+    "be the routes of the tenant of the api, whatever their teams" in {
+      // written by a technical team that is not the team of the api
+      val otherTeam   = teamRoute(location = EntityLocation(TenantId.default, Seq(TeamId("technical-team"))))
+      val otherTenant = teamRoute(location = EntityLocation(TenantId("another-tenant"), Seq(TeamId.default)))
+      val api         = newApi(ApiExternalRoutes(ids = Seq(otherTeam.id, otherTenant.id)))
       createApi(api)
+      waitFor("the route of another team adopted")(adoptedBy(otherTeam, api))
+      call(otherTeam).status mustBe 401
       afterSyncs()
-      served(elsewhere) mustBe false
-      // an api of both teams adopts it
-      val both      = newApi(
-        ApiExternalRoutes(ids = Seq(elsewhere.id)),
-        location = EntityLocation(TenantId.default, Seq(TeamId.default, TeamId("another-team")))
-      )
+      served(otherTenant) mustBe false
       deleteApi(api)
-      createApi(both)
-      waitFor("the route adopted")(adoptedBy(elsewhere, both))
-      deleteApi(both)
-      deleteRoute(elsewhere)
+      deleteRoute(otherTeam)
+      deleteRoute(otherTenant)
     }
 
     "be adopted by one api" in {
@@ -274,30 +271,6 @@ class ApiExternalRoutesSpec extends PluginsTestSpecBase {
       otoroshiApiCall("DELETE", s"$draftsPath/${api.id}").futureValue
       deleteApi(api)
       deleteRoute(route)
-    }
-  }
-
-  "the writer of an api adopting routes" should {
-
-    "write in every team of the api" in {
-      def user(teams: String*) = BackOfficeUser(
-        randomId = "external-routes@otoroshi.io",
-        name = "external-routes@otoroshi.io",
-        email = "external-routes@otoroshi.io",
-        profile = Json.obj(),
-        authConfigId = "basic",
-        simpleLogin = true,
-        tags = Seq.empty,
-        metadata = Map.empty,
-        rights = UserRights(Seq(UserRight(TenantAccess("default:rw"), teams.map(team => TeamAccess(s"$team:rw"))))),
-        adminEntityValidators = Map()
-      )
-      val location = EntityLocation(TenantId.default, Seq(TeamId("team-a"), TeamId("team-b")))
-      val adopting = newApi(ApiExternalRoutes(selector = ApiRouteSelector(tags = Seq("any"))), location = location)
-      Api.adoptsMoreThan(adopting, user("team-a")) mustBe true
-      Api.adoptsMoreThan(adopting, user("team-a", "team-b")) mustBe false
-      // the usual rights for an api that adopts nothing
-      Api.adoptsMoreThan(adopting.copy(externalRoutes = ApiExternalRoutes.empty), user("team-a")) mustBe false
     }
   }
 }

@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { nextClient } from '../services/BackOfficeServices';
 
 // the routes an api adopts without owning them (external_routes, #3014), as the proxy state does (Api.adoptions): only
-// a route written for the apis only (api_only), located in the tenant of the api and in teams of the api only, is
-// adopted. While its api is published or deprecated it is served with the plans of that api, otherwise it is not served
+// a route written for the apis only (api_only), located in the tenant of the api, is adopted, whatever its teams. While
+// its api is published or deprecated it is served with the plans of that api, otherwise it is not served
 
 const loc = (entity) => entity?._loc || { tenant: 'default', teams: ['default'] };
 
@@ -22,18 +22,10 @@ export const selectorMatches = (selector, route) =>
   (selector.tags || []).every((tag) => (route.tags || []).includes(tag)) &&
   Object.entries(selector.metadata || {}).every(([key, value]) => (route.metadata || {})[key] === value);
 
-const sameTeams = (api, route) => {
-  const apiTeams = (loc(api).teams || []).map(lower);
-  return (
-    apiTeams.includes('*') || (loc(route).teams || []).map(lower).every((team) => apiTeams.includes(team))
-  );
-};
-
 // why a route an api names or selects is not adopted by it, or null when it can be
 export const notAdoptableBecause = (api, route) => {
   if (!route.api_only) return 'not written for the apis only';
   if (lower(loc(route).tenant) !== lower(loc(api).tenant)) return 'located in another tenant';
-  if (!sameTeams(api, route)) return 'located in teams the api is not in';
   return null;
 };
 
@@ -157,7 +149,7 @@ export function RouteAdoptionState({ route }) {
       </p>
       <p className="mb-0">
         An api adopts it by naming it, or by a selector on its tags and its metadata, in its Adopted routes page (API
-        Gateway section). The api has to be located in the tenant and in every team of this route.
+        Gateway section). The api has to be located in the tenant of this route.
         {pending.length > 0 && (
           <>
             {' '}

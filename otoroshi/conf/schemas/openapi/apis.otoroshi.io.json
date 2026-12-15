@@ -1460,7 +1460,7 @@
     }
   },
   "ApiExternalRoutes": {
-    "description": "The stored routes an api adopts: named by their ids, or taken by a selector on their tags and their metadata. Only a route written for the apis only (`api_only`), located in the tenant of the api and in teams of the api only, is adopted. While the api is published or deprecated, the route is served with the plugins of the plans of the api (the extractors and the consumer enforcer), its frontend, backend and plugins staying the ones its team wrote. Otherwise it is not served. A route is adopted by one api: naming a route another api names is refused, and a route taken by several selectors is adopted by the api naming it, else by the first api by id. Only a user who can write in every team of the api writes an api, or the draft of an api, that adopts routes",
+    "description": "The stored routes an api adopts: named by their ids, or taken by a selector on their tags and their metadata. Only a route written for the apis only (`api_only`), located in the tenant of the api, is adopted, whatever its teams: marking it for the apis only is the consent of its team. While the api is published or deprecated, the route is served with the plugins of the plans of the api (the extractors and the consumer enforcer), its frontend, backend and plugins staying the ones its team wrote. Otherwise it is not served. A route is adopted by one api: naming a route another api names is refused, and a route taken by several selectors is adopted by the api naming it, else by the first api by id.",
     "type": "object",
     "properties": {
       "ids": {

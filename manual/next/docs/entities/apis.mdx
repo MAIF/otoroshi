@@ -221,14 +221,13 @@ An API can also serve routes it does not own: routes written by **another team**
 A route is adopted when:
 
 * its team marked it **for the APIs only** (`api_only: true` on the [route](./routes.md)). This is the consent of the team of the route, and a route written for the APIs only is **never served on its own**: it is served once a published API adopts it, and not served otherwise
-* it is located in the tenant of the API, and in teams of the API only
+* it is located in the tenant of the API, whatever its teams: the route is often written by a technical team that is not the team of the API
 
 While the API is `published` or `deprecated`, the route is served with the plans of the API: the consumers they identify (API keys, JWT, client certificates, OAuth2), the subscriptions and the quotas apply to every call, on top of the plugins of the route. The domain and the context path of the API do not apply to it, the route keeps its own frontend. While the API is in `staging`, `removed`, disabled or deleted, the route is not served.
 
 A few rules:
 
 * a route is adopted by one API: naming a route another API names is refused (`external_route_conflict`). A route taken by the selectors of several APIs is adopted by the API naming it, else by the first API by id
-* adopting a route changes who gets in, so an API, or the draft of an API, that adopts routes is only written by a user who can write in **every team** of the API
 * like `routes`, `external_routes` is read-only in production: it is edited in the draft and put in production by a deploy. In the [testing mode](#testing), the draft serves a copy of the routes it adopts, behind the testing header, with the plans of the draft
 * the stored route is never modified: a new version written by its team, or by its gitops source, stays adopted
 * an API key minted for another API (by a subscription, or by a plan of that API) is refused on the routes of an API, its own and the ones it adopts

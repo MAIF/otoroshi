@@ -3224,27 +3224,11 @@ object Api {
     )
   }
 
-  // a route an api can adopt (external_routes), by id or by selector: a stored route its team wrote for the apis only
-  // (api_only), located in the tenant of the api and in teams of the api only. The writer of the api writes in every
-  // team of the api (adoptsMoreThan), so it could write the route
+  // a route an api can adopt (external_routes), by id or by selector: a stored route located in the tenant of the api,
+  // that its team wrote for the apis only (api_only). Whatever its teams: the route is often written by a technical team
+  // that is not the team of the api, and marking it for the apis only is the consent of that team
   def adoptable(api: Api, route: NgRoute): Boolean =
-    route.apiOnly && route.location.tenant.value == api.location.tenant.value && (
-      api.location.teams.exists(_.value == TeamId.all.value) ||
-      route.location.teams.forall(team => api.location.teams.exists(_.value == team.value))
-    )
-
-  // adopting a route changes who gets in, the consumers of the plans of the api, and how: an api adopting routes is
-  // only written by a user who writes in every team of the api, the teams of the routes it can adopt. The usual rights
-  // only ask for one of them
-  def adoptsMoreThan(api: Api, user: otoroshi.models.BackOfficeUser)(using env: Env): Boolean =
-    !api.externalRoutes.isEmpty &&
-    !api.location.teams.forall(team => user.rights.canWriteTeams(api.location.tenant, Seq(team)))
-
-  val adoptsMoreThanError: JsObject = Json.obj(
-    "error"             -> "forbidden",
-    "error_description" -> "an api adopting routes (external_routes) is written by a user who can write in every team of the api",
-    "http_status_code"  -> 403
-  )
+    route.apiOnly && route.location.tenant.value == api.location.tenant.value
 
   // a route is adopted by one api: the routes another api already names
   def externalRouteConflicts(api: Api)(using env: Env): Seq[(String, String)] =

@@ -140,8 +140,9 @@ export function AdoptedRoutes({ item, updateItem, isDraft }) {
           ones its team wrote, the domain and the context path of the api do not apply to it.
         </p>
         <p>
-          Only a route marked <strong>for the apis only</strong> by its team, located in the tenant of the api
-          and in teams of the api, is adopted. It is not served while the api is not published. A route is
+          Only a route marked <strong>for the apis only</strong> by its team, located in the tenant of the api,
+          is adopted, whatever its teams: the route is often written by a technical team that is not the team of
+          the api. It is not served while the api is not published. A route is
           adopted by one api: naming a route another api names is refused. Like the endpoints, the adopted
           routes are edited in the draft and put in production by a deploy.
         </p>

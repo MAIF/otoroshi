@@ -738,41 +738,6 @@ class ApisResourceAccess(env: Env)
       writeChecker = Api.writeChecker
     ) {
   override def beforeDeleteMany: Option[(Seq[Api], Env) => Future[Unit]] = Some(Api.beforeDeleteMany)
-
-  // an api adopting routes it does not own (external_routes) is written by a user who writes in every team of the api
-  override def grantsMoreThan(json: JsValue, user: BackOfficeUser)(using env: Env): Boolean =
-    Api.format.reads(json) match {
-      case JsSuccess(api, _) => Api.adoptsMoreThan(api, user)
-      case _                 => false
-    }
-}
-
-// the access of the drafts: the draft of an api serves the routes it adopts in the testing mode, it is written by the
-// users who could write that api
-class DraftsResourceAccess(env: Env)
-    extends GenericResourceAccessApiWithStateAndWriteValidation[Draft](
-      Draft.format,
-      classOf[Draft],
-      env.datastores.draftsDataStore.key,
-      env.datastores.draftsDataStore.extractId,
-      json => json.select("id").asString,
-      () => "id",
-      (_v, _p, _ctx) => env.datastores.draftsDataStore.template(env).json,
-      stateAll = () => env.proxyState.allDrafts(),
-      stateOne = id => env.proxyState.draft(id),
-      stateUpdate = seq => env.proxyState.updateDrafts(seq),
-      writeValidator = Draft.writeValidator,
-      writeChecker = Draft.writeChecker
-    ) {
-  override def grantsMoreThan(json: JsValue, user: BackOfficeUser)(using env: Env): Boolean =
-    Draft.format.reads(json) match {
-      case JsSuccess(draft, _) =>
-        Api.format.reads(draft.content) match {
-          case JsSuccess(api, _) if draft.kind == "api" => Api.adoptsMoreThan(api, user)
-          case _                                        => false
-        }
-      case _                   => false
-    }
 }
 
 // the access of the apikeys: the credentials of an apikey are only answered to a caller that could have granted it, and
@@ -1321,7 +1286,20 @@ class OtoroshiResources(env: Env) {
       "draft",
       "proxy.otoroshi.io",
       ResourceVersion("v1", true, false, true),
-      new DraftsResourceAccess(env)
+      GenericResourceAccessApiWithStateAndWriteValidation[Draft](
+        Draft.format,
+        classOf[Draft],
+        env.datastores.draftsDataStore.key,
+        env.datastores.draftsDataStore.extractId,
+        json => json.select("id").asString,
+        () => "id",
+        (_v, _p, _ctx) => env.datastores.draftsDataStore.template(env).json,
+        stateAll = () => env.proxyState.allDrafts(),
+        stateOne = id => env.proxyState.draft(id),
+        stateUpdate = seq => env.proxyState.updateDrafts(seq),
+        writeValidator = Draft.writeValidator,
+        writeChecker = Draft.writeChecker
+      )
     ),
     //////
     Resource(
