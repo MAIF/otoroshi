@@ -1,12 +1,22 @@
 name: Server Tests
 on:
   push:
+    branches:
+    - master
+    tags:
+    - 'v**'
     paths:
     - 'otoroshi/**'
   pull_request:
     paths:
     - 'otoroshi/**'
-    
+  workflow_dispatch:
+
+# a branch is tested by its pull request, master and the tags by their push. a new commit on a pull request cancels
+# the run of the previous one, the runs of master and the tags always go to the end
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test-otoroshi:

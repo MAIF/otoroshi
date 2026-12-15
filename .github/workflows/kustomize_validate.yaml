@@ -2,6 +2,10 @@ name: Kustomize validate
 
 on:
   push:
+    branches:
+      - master
+    tags:
+      - 'v**'
     paths:
       - 'kubernetes/kustomize/**'
       - '.github/workflows/kustomize_validate.yaml'
@@ -10,6 +14,12 @@ on:
       - 'kubernetes/kustomize/**'
       - '.github/workflows/kustomize_validate.yaml'
   workflow_dispatch:
+
+# a branch is tested by its pull request, master and the tags by their push. a new commit on a pull request cancels
+# the run of the previous one, the runs of master and the tags always go to the end
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   kustomize-build:
