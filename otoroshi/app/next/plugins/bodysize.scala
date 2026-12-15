@@ -105,6 +105,15 @@ class RequestBodyLengthLimiter extends NgRequestTransformer {
   override def transformRequest(
       ctx: NgTransformerRequestContext
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpRequest]] = {
+    // the admin api, and the cluster sync of the workers with it, goes through this route: a limit set as a global
+    // plugin for the whole cluster must not cut it
+    if (ctx.route.id == env.backOfficeServiceId) Right(ctx.otoroshiRequest).vfuture
+    else limitRequest(ctx)
+  }
+
+  private def limitRequest(
+      ctx: NgTransformerRequestContext
+  )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpRequest]] = {
     val config    = ctx.cachedConfig(internalName)(BodyLengthLimiterConfig.format).getOrElse(BodyLengthLimiterConfig())
     val max: Long = config.maxLength.getOrElse(4 * 1024 * 1024)
 
@@ -113,11 +122,11 @@ class RequestBodyLengthLimiter extends NgRequestTransformer {
         case Some(contentLength) if contentLength > max =>
           Errors
             .craftResponseResult(
-              "Response entity too large",
+              "Request entity too large",
               Results.EntityTooLarge,
               ctx.request,
               None,
-              Some("errors.failed.response.entityTooLarge"),
+              Some("errors.failed.request.entityTooLarge"),
               duration = ctx.report.getDurationNow(),
               overhead = ctx.report.getOverheadInNow(),
               attrs = ctx.attrs,
@@ -174,6 +183,15 @@ class ResponseBodyLengthLimiter extends NgRequestTransformer {
   }
 
   override def transformResponse(
+      ctx: NgTransformerResponseContext
+  )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpResponse]] = {
+    // the admin api, and the cluster sync of the workers with it, goes through this route: a limit set as a global
+    // plugin for the whole cluster must not cut it
+    if (ctx.route.id == env.backOfficeServiceId) Right(ctx.otoroshiResponse).vfuture
+    else limitResponse(ctx)
+  }
+
+  private def limitResponse(
       ctx: NgTransformerResponseContext
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpResponse]] = {
     val config    = ctx.cachedConfig(internalName)(BodyLengthLimiterConfig.format).getOrElse(BodyLengthLimiterConfig())

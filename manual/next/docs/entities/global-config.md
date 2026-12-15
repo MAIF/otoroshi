@@ -17,6 +17,7 @@ The global config covers the following areas:
 - **Global throttling and rate limiting** -- system-wide request-per-second limits, both globally and per IP address
 - **IP address filtering** -- gateway-wide allow lists, block lists, and endless-response addresses that apply before any route matching
 - **Maintenance mode and read-only mode** -- instantly put every service into maintenance or freeze the datastore
+- **Body size limits** -- the maximum size of the request and response bodies on every route of the cluster
 - **Global plugins** -- plugins that run on every single request processed by Otoroshi, on top of any route-level plugins
 - **TLS settings** -- default certificate behavior, trusted CAs, SNI defaults, and automatic certificate generation
 - **Analytics and metrics** -- Elasticsearch datasource configuration, StatsD/Datadog integration, and live metrics toggle
@@ -76,6 +77,24 @@ All global config changes are **hot-reloadable**: they take effect immediately w
 
 * `Global throttling`: The max. number of requests allowed per second globally on Otoroshi
 * `Throttling per IP`: The max. number of requests allowed per second per IP address globally on Otoroshi
+
+### Body size limits
+
+Limits the size of the request and response bodies on every route, on every node of the cluster. The limits are the `Request body length limiter` and `Response body length limiter` plugins set in the [global plugins](#global-plugins): this section only adds them, sets them and switches them on or off, and the list of the global plugins shows them.
+
+* `Enabled`: turns the limits on or off on the whole cluster. Turning them off keeps the limiters, and the sizes set below, in the global plugins, ready to be turned on again
+* `Max request body`: the maximum size of the body of a request, in bytes. Empty or `0` removes the request limiter
+* `Max response body`: the maximum size of the body of a response, in bytes. Empty or `0` removes the response limiter
+* `Bigger bodies`: what happens to a bigger body
+    * `Rejected with a 413 status` (the default): a body with a bigger `Content-Length` gets a `413` status before it is sent. A body without `Content-Length` (chunked) makes the call fail when it goes past the limit, and never reaches its destination whole
+    * `Truncated to the max size`: the body is cut at the max size and reaches its destination incomplete
+
+A few things to know:
+
+* the section manages the first instance of each limiter in the global plugins. Other instances, added in the list of the global plugins, for instance with `include` or `exclude` paths, are left as they are
+* a route can lower the limits with its own limiter, not raise them: the global limiter and the route limiter both apply, the smallest wins. To leave some routes out, add `exclude` paths to the global limiter in the list of the global plugins
+* the admin api route is never limited by these plugins, so the admin api, and the workers of a cluster that sync their state with the leader through it, keep working whatever the limits
+* the limiters run when the request is transformed, after the access validation plugins: a plugin that reads the body in memory before that is not bounded by them
 
 ### Analytics: Elastic dashboard datasource (read)
 

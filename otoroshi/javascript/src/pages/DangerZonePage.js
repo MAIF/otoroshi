@@ -1,6 +1,6 @@
 import React, { Component, Suspense, useEffect, useState } from 'react';
 import * as BackOfficeServices from '../services/BackOfficeServices';
-import { Form, SelectInput, BooleanInput } from '../components/inputs';
+import { Form, SelectInput, BooleanInput, NumberInput } from '../components/inputs';
 import { Proxy } from '../components/Proxy';
 import { Scripts } from '../components/Scripts';
 import moment from 'moment';
@@ -1146,6 +1146,10 @@ export class DangerZonePage extends Component {
       type: GlobalPlugins,
       props: {},
     },
+    bodySizeLimits: {
+      type: BodySizeLimits,
+      props: {},
+    },
     'autoCert.enabled': {
       type: 'bool',
       props: {
@@ -1453,6 +1457,8 @@ export class DangerZonePage extends Component {
     '>>>Quotas settings',
     'throttlingQuota',
     'perIpThrottlingQuota',
+    '>>>Body size limits',
+    'bodySizeLimits',
     '>>>Analytics: Elastic dashboard datasource (read)',
     'elasticReadsConfig',
     '>>>Statsd settings',
@@ -2446,6 +2452,148 @@ class GlobalPlugins extends Component {
           schema={this.schema}
         />
       </div>
+    );
+  }
+}
+
+const REQUEST_BODY_LIMITER = 'cp:otoroshi.next.plugins.RequestBodyLengthLimiter';
+const RESPONSE_BODY_LIMITER = 'cp:otoroshi.next.plugins.ResponseBodyLengthLimiter';
+
+function humanSize(bytes) {
+  const units = ['bytes', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value = value / 1024;
+    unit = unit + 1;
+  }
+  return `${Number.isInteger(value) ? value : value.toFixed(2)} ${units[unit]}`;
+}
+
+// the body size limits of the whole cluster are the request and the response body length limiters set as global
+// plugins (plugins.config.ng): every route of every node gets them. this section reads and writes the first instance of
+// each of them in that list, so it stays in step with the global plugins below
+class BodySizeLimits extends Component {
+  // the behavior given to the first limiter, when there is none yet to take it from
+  state = { fail: true };
+
+  slots = () => this.props.rawValue?.plugins?.config?.ng || [];
+
+  slot = (plugin) => this.slots().find((s) => s && s.plugin === plugin);
+
+  setSlots = (ng) => this.props.changeValue('plugins.config.ng', ng);
+
+  updateSlots = (f) =>
+    this.setSlots(
+      this.slots().map((s) =>
+        s && (s.plugin === REQUEST_BODY_LIMITER || s.plugin === RESPONSE_BODY_LIMITER) ? f(s) : s
+      )
+    );
+
+  isEnabled = (slot) => !!slot && slot.enabled !== false;
+
+  limiters = () => [this.slot(REQUEST_BODY_LIMITER), this.slot(RESPONSE_BODY_LIMITER)].filter((s) => !!s);
+
+  // turning the limits off keeps the limiters, and their sizes, in the global plugins
+  setEnabled = (enabled) => this.updateSlots((s) => ({ ...s, enabled }));
+
+  setFail = (fail) => {
+    this.setState({ fail });
+    this.updateSlots((s) => ({ ...s, config: { ...(s.config || {}), fail } }));
+  };
+
+  // a size of 0, or none, removes the limiter
+  setMax = (plugin, max) => {
+    const slots = this.slots();
+    const index = slots.findIndex((s) => s && s.plugin === plugin);
+    if (!max || max <= 0) {
+      if (index > -1) this.setSlots(slots.filter((_, i) => i !== index));
+    } else if (index > -1) {
+      this.setSlots(
+        slots.map((s, i) => (i === index ? { ...s, config: { ...(s.config || {}), max_length: max } } : s))
+      );
+    } else {
+      // a new limiter follows the one already there, if any
+      const other = this.limiters()[0];
+      this.setSlots([
+        ...slots,
+        {
+          plugin,
+          enabled: other ? this.isEnabled(other) : true,
+          debug: false,
+          include: [],
+          exclude: [],
+          config: { max_length: max, fail: other ? !!other.config?.fail : this.state.fail },
+        },
+      ]);
+    }
+  };
+
+  maxOf = (plugin) => this.slot(plugin)?.config?.max_length || 0;
+
+  renderSize = (label, plugin, help) => {
+    const max = this.maxOf(plugin);
+    return (
+      <>
+        <NumberInput
+          label={label}
+          placeholder="no limit"
+          suffix="bytes"
+          value={max || ''}
+          onChange={(v) => this.setMax(plugin, v)}
+          help={help}
+        />
+        {max > 0 && (
+          <div className="row mb-3" style={{ marginTop: -10 }}>
+            <label className="col-xs-12 col-sm-2 col-form-label" />
+            <div className="col-sm-10" style={{ opacity: 0.7, fontSize: '0.9em' }}>
+              {humanSize(max)}
+            </div>
+          </div>
+        )}
+      </>
+    );
+  };
+
+  render() {
+    const limiters = this.limiters();
+    const enabled = limiters.some(this.isEnabled);
+    const fail = limiters.length > 0 ? !!limiters[0].config?.fail : this.state.fail;
+    return (
+      <>
+        <Message message="Limits the size of the request and response bodies on every route of every node of the cluster. They are the Request and Response body length limiter plugins, set in the global plugins below. A route can lower them with its own limiter, not raise them. The admin api, and the sync of the workers with it, is never limited." />
+        <BooleanInput
+          label="Enabled"
+          value={enabled}
+          disabled={limiters.length === 0}
+          onChange={this.setEnabled}
+          help={
+            limiters.length === 0
+              ? 'Set a max size below to limit the bodies'
+              : 'Turns the limits on or off on the whole cluster, keeping the sizes set below'
+          }
+        />
+        {this.renderSize(
+          'Max request body',
+          REQUEST_BODY_LIMITER,
+          'The maximum size of the body of a request, in bytes. Empty or 0: no limit'
+        )}
+        {this.renderSize(
+          'Max response body',
+          RESPONSE_BODY_LIMITER,
+          'The maximum size of the body of a response, in bytes. Empty or 0: no limit'
+        )}
+        <SelectInput
+          label="Bigger bodies"
+          value={fail ? 'reject' : 'truncate'}
+          onChange={(v) => this.setFail(v !== 'truncate')}
+          possibleValues={[
+            { label: 'Rejected with a 413 status', value: 'reject' },
+            { label: 'Truncated to the max size', value: 'truncate' },
+          ]}
+          help="Rejected: a body with a bigger Content-Length gets a 413 status, a body without Content-Length makes the call fail when it goes past the limit. Truncated: the body reaches its destination cut at the max size"
+        />
+      </>
     );
   }
 }
