@@ -119,7 +119,8 @@ class ApiEntityFormatSpec extends EntityFormatSpec {
     deployments = Seq(deployment),
     clients = Seq(apiClient),
     testing = testing,
-    hooks = Seq(hook)
+    hooks = Seq(hook),
+    externalRoutes = ApiExternalRoutes(ids = Seq("route-users-v1"), selector = ApiRouteSelector(tags = Seq("users-api")))
   )
 
   private val minimal = Api(
@@ -180,7 +181,8 @@ class ApiEntityFormatSpec extends EntityFormatSpec {
         "versions"               -> Json.arr(),
         "testing"                -> Json.obj("enabled" -> false, "headerKey" -> "X-OTOROSHI-TESTING", "headerValue" -> "fixed"),
         "clients"                -> Json.arr(),
-        "hooks"                  -> Json.arr()
+        "hooks"                  -> Json.arr(),
+        "external_routes"        -> Json.obj("ids" -> Json.arr(), "selector" -> Json.obj("tags" -> Json.arr(), "metadata" -> Json.obj()))
       )
     }
 
@@ -682,6 +684,10 @@ class ApiEntityFormatSpec extends EntityFormatSpec {
     "write the locked fields and the plans, as stored, in a deployment definition" in {
       Api.deploymentDefinition(full) mustBe Json.obj(
         "routes"        -> Json.arr(ApiRoute._fmt.writes(route)),
+        "external_routes" -> Json.obj(
+          "ids"      -> Json.arr("route-users-v1"),
+          "selector" -> Json.obj("tags" -> Json.arr("users-api"), "metadata" -> Json.obj())
+        ),
         "backends"      -> Json.arr(ApiBackend._fmt.writes(backend)),
         "flows"         -> Json.arr(ApiFlows._fmt.writes(flow)),
         "documentation" -> ApiDocumentation._fmt.writes(documentation),
