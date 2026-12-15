@@ -111,6 +111,7 @@ An API is the top-level entity that groups together routes, backends, flows, doc
 | `tags` | array of string | Free tags for categorization |
 | `metadata` | object | Free key/value metadata |
 | `routes` | array of [ApiRoute](#routes) | The routes that compose this API |
+| `external_routes` | [ApiExternalRoutes](#adopted-routes) | The stored routes the API adopts without owning them |
 | `backends` | array of [ApiBackend](#backends) | Backend definitions local to this API |
 | `flows` | array of [ApiFlows](#flows) | Plugin flow chains |
 | `clients_backend_config` | array of [ApiBackendClient](#backend-clients) | Backend client configurations |
@@ -196,6 +197,43 @@ A route can be enabled or disabled independently of the API's activation.
   "flow_ref": "default_plugin_chain"
 }
 ```
+
+## Adopted routes
+
+An API can also serve routes it does not own: routes written by **another team**, or by a **gitops source** (Kubernetes CRDs, Gateway API, remote catalogs). The product owner manages the documentation, the plans and the consumers of the API, the team of the route keeps its frontend, its backend and its plugins. The API **adopts** them in `external_routes`:
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `ids` | array of string | The ids of the routes the API adopts |
+| `selector.tags` | array of string | The API adopts the routes having all these tags |
+| `selector.metadata` | object | The API adopts the routes having all these metadata, with these values |
+
+```json
+"external_routes": {
+  "ids": ["route_users_v1"],
+  "selector": {
+    "tags": ["users-api"],
+    "metadata": {}
+  }
+}
+```
+
+A route is adopted when:
+
+* its team marked it **for the APIs only** (`api_only: true` on the [route](./routes.md)). This is the consent of the team of the route, and a route written for the APIs only is **never served on its own**: it is served once a published API adopts it, and not served otherwise
+* it is located in the tenant of the API, and in teams of the API only
+
+While the API is `published` or `deprecated`, the route is served with the plans of the API: the consumers they identify (API keys, JWT, client certificates, OAuth2), the subscriptions and the quotas apply to every call, on top of the plugins of the route. The domain and the context path of the API do not apply to it, the route keeps its own frontend. While the API is in `staging`, `removed`, disabled or deleted, the route is not served.
+
+A few rules:
+
+* a route is adopted by one API: naming a route another API names is refused (`external_route_conflict`). A route taken by the selectors of several APIs is adopted by the API naming it, else by the first API by id
+* adopting a route changes who gets in, so an API, or the draft of an API, that adopts routes is only written by a user who can write in **every team** of the API
+* like `routes`, `external_routes` is read-only in production: it is edited in the draft and put in production by a deploy. In the [testing mode](#testing), the draft serves a copy of the routes it adopts, behind the testing header, with the plans of the draft
+* the stored route is never modified: a new version written by its team, or by its gitops source, stays adopted
+* an API key minted for another API (by a subscription, or by a plan of that API) is refused on the routes of an API, its own and the ones it adopts
+
+In the backoffice, the adopted routes are set under the endpoints of the API, with the state of each route. The route designer shows whether a route written for the APIs only is served, and by which API.
 
 ## Backends
 

@@ -1,0 +1,179 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { nextClient } from '../../services/BackOfficeServices';
+import { NgForm } from '../../components/nginputs';
+import InfoCollapse from '../../components/InfoCollapse';
+import { FeedbackButton } from '../RouteDesigner/FeedbackButton';
+import {
+  adoptingApi,
+  isLiveApi,
+  notAdoptableBecause,
+  selectorMatches,
+  useApis,
+} from '../../components/ApiAdoption';
+
+const EMPTY = { ids: [], selector: { tags: [], metadata: {} } };
+
+const SCHEMA = {
+  ids: {
+    type: 'array-select',
+    label: 'Routes',
+    props: {
+      optionsFrom: '/bo/api/proxy/api/routes',
+      optionsTransformer: (arr) =>
+        arr.map((route) => ({
+          value: route.id,
+          label: route.api_only ? route.name : `${route.name} (not for the apis only)`,
+        })),
+    },
+  },
+  selector: {
+    type: 'form',
+    label: 'Selector',
+    schema: {
+      tags: {
+        type: 'array',
+        label: 'Tags',
+        props: { placeholder: 'A tag every route must have' },
+      },
+      metadata: {
+        type: 'object',
+        label: 'Metadata',
+      },
+    },
+    flow: ['tags', 'metadata'],
+  },
+};
+
+const FLOW = ['ids', 'selector'];
+
+const CELL = { padding: '6px 8px', borderBottom: '1px solid var(--border-color)', textAlign: 'left' };
+
+// what the api adopts, in a sentence
+const summary = (value) => {
+  const ids = value.ids || [];
+  const tags = value.selector?.tags || [];
+  const metadata = Object.entries(value.selector?.metadata || {});
+  const parts = [];
+  if (ids.length > 0) parts.push(`${ids.length} route${ids.length > 1 ? 's' : ''} named by id`);
+  if (tags.length > 0 || metadata.length > 0)
+    parts.push(
+      `the routes having ${[...tags.map((tag) => `the tag '${tag}'`), ...metadata.map(([k, v]) => `the metadata ${k}=${v}`)].join(' and ')}`
+    );
+  return parts.length === 0 ? 'This api adopts no route.' : `This api adopts ${parts.join(', and ')}.`;
+};
+
+// the stored routes the api adopts without owning them (external_routes, #3014), in its endpoints: named by their ids,
+// or taken by a selector on their tags and their metadata, and how each one is served
+export function AdoptedRoutes({ item, updateItem, isDraft }) {
+  const apis = useApis();
+  const [routes, setRoutes] = useState(undefined);
+  const [value, setValue] = useState(item.external_routes || EMPTY);
+
+  useEffect(() => setValue(item.external_routes || EMPTY), [item.external_routes]);
+
+  useEffect(() => {
+    nextClient
+      .forEntityNext(nextClient.ENTITIES.ROUTES)
+      .findAll()
+      .then((res) => setRoutes(Array.isArray(res) ? res : []))
+      .catch(() => setRoutes([]));
+  }, []);
+
+  const liveApi = (apis || []).find((api) => api.id === item.id);
+  const named = (value.ids || []).filter((id) => !!id);
+  const taken = (routes || []).filter(
+    (route) => named.includes(route.id) || selectorMatches(value.selector, route)
+  );
+  const missing = named.filter((id) => !(routes || []).some((route) => route.id === id));
+  const changed = JSON.stringify(value) !== JSON.stringify(item.external_routes || EMPTY);
+
+  const stateOf = (route) => {
+    const reason = notAdoptableBecause(item, route);
+    if (reason) return { color: 'secondary', text: `Not adopted: ${reason}` };
+    const adopting = apis ? adoptingApi(route, apis) : undefined;
+    if (adopting && adopting.id === item.id)
+      return { color: 'success', text: 'Served with the plans of this api' };
+    if (adopting) return { color: 'danger', text: `Adopted by the api ${adopting.name}` };
+    if (!isLiveApi(liveApi)) return { color: 'warning', text: 'Not served until the api is published' };
+    return { color: 'warning', text: 'Not served until this version is deployed' };
+  };
+
+  return (
+    <div className="mt-4">
+      <h4>Adopted routes</h4>
+      <InfoCollapse title="What is an adopted route?">
+        <p>
+          An adopted route is a route <strong>written by another team</strong>, or by a gitops source, that
+          this api serves <strong>with its plans</strong>: the consumers its plans identify, its subscriptions
+          and its quotas apply to every call. The frontend, the backend and the plugins of the route stay the
+          ones its team wrote, the domain and the context path of the api do not apply to it.
+        </p>
+        <p>
+          Only a route marked <strong>for the apis only</strong> by its team, located in the tenant of the api
+          and in teams of the api, is adopted. It is not served while the api is not published. A route is
+          adopted by one api: naming a route another api names is refused. Like the endpoints, the adopted
+          routes are edited in the draft and put in production by a deploy.
+        </p>
+      </InfoCollapse>
+
+      {isDraft ? (
+        <>
+          <NgForm schema={SCHEMA} flow={FLOW} value={value} onChange={(v) => setValue({ ...EMPTY, ...v })} />
+          <div className="d-flex justify-content-end mb-3">
+            <FeedbackButton
+              type="success"
+              className="btn-sm"
+              disabled={!changed}
+              onPress={() => updateItem({ ...item, external_routes: value })}
+              text="Save the adopted routes"
+            />
+          </div>
+        </>
+      ) : (
+        <p>{summary(value)} Edit them in the draft.</p>
+      )}
+
+      {routes && (taken.length > 0 || missing.length > 0) && (
+        // no bootstrap table here: its white background is unreadable with the dark theme
+        <table className="mt-2" style={{ width: '100%', color: 'var(--text)' }}>
+          <thead>
+            <tr>
+              <th style={CELL}>Route</th>
+              <th style={CELL}>Domains</th>
+              <th style={CELL}>Taken by</th>
+              <th style={CELL}>State</th>
+            </tr>
+          </thead>
+          <tbody>
+            {taken.map((route) => {
+              const state = stateOf(route);
+              return (
+                <tr key={route.id}>
+                  <td style={CELL}>
+                    <Link to={`/routes/${route.id}?tab=informations`}>{route.name}</Link>
+                  </td>
+                  <td style={CELL}>{(route.frontend?.domains || []).join(', ')}</td>
+                  <td style={CELL}>{named.includes(route.id) ? 'its id' : 'the selector'}</td>
+                  <td style={CELL}>
+                    <span className={`badge bg-${state.color}`}>{state.text}</span>
+                  </td>
+                </tr>
+              );
+            })}
+            {missing.map((id) => (
+              <tr key={id}>
+                <td style={CELL}>{id}</td>
+                <td style={CELL}>-</td>
+                <td style={CELL}>its id</td>
+                <td style={CELL}>
+                  <span className="badge bg-secondary">No such route yet</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}

@@ -188,6 +188,43 @@ object ApiRoute {
   }
 }
 
+// the stored routes an api adopts without owning them, written by another team or by a gitops source for the apis only
+// (api_only, #3014): named by their ids, or taken by a selector on their tags and their metadata. The api serves them
+// with the plugins of its plans, their frontend, backend and plugins stay the ones their team wrote
+case class ApiRouteSelector(tags: Seq[String] = Seq.empty, metadata: Map[String, String] = Map.empty) {
+  def isEmpty: Boolean                 = tags.isEmpty && metadata.isEmpty
+  // an empty selector takes no route
+  def matches(route: NgRoute): Boolean =
+    !isEmpty && tags.forall(route.tags.contains) && metadata.forall { case (key, value) =>
+      route.metadata.get(key).contains(value)
+    }
+  def json: JsValue                    = Json.obj("tags" -> tags, "metadata" -> metadata)
+}
+
+case class ApiExternalRoutes(ids: Seq[String] = Seq.empty, selector: ApiRouteSelector = ApiRouteSelector()) {
+  def isEmpty: Boolean = ids.isEmpty && selector.isEmpty
+  def json: JsValue    = ApiExternalRoutes.format.writes(this)
+}
+
+object ApiExternalRoutes {
+  val empty: ApiExternalRoutes = ApiExternalRoutes()
+  val format: Format[ApiExternalRoutes] = new Format[ApiExternalRoutes] {
+    override def writes(o: ApiExternalRoutes): JsValue             = Json.obj("ids" -> o.ids, "selector" -> o.selector.json)
+    override def reads(json: JsValue): JsResult[ApiExternalRoutes] = Try {
+      ApiExternalRoutes(
+        ids = json.select("ids").asOpt[Seq[String]].getOrElse(Seq.empty).map(_.trim).filter(_.nonEmpty).distinct,
+        selector = ApiRouteSelector(
+          tags = json.select("selector").select("tags").asOpt[Seq[String]].getOrElse(Seq.empty),
+          metadata = json.select("selector").select("metadata").asOpt[Map[String, String]].getOrElse(Map.empty)
+        )
+      )
+    } match {
+      case Failure(e) => JsError(e.getMessage)
+      case Success(v) => JsSuccess(v)
+    }
+  }
+}
+
 case class ApiFlows(id: String, name: String, plugins: NgPlugins)
 
 object ApiFlows {
@@ -2555,7 +2592,8 @@ case class Api(
                 deployments: Seq[ApiDeployment] = Seq.empty,
                 clients: Seq[ApiClient] = Seq.empty,
                 testing: ApiTesting,
-                hooks: Seq[ApiStateHook] = Seq.empty
+                hooks: Seq[ApiStateHook] = Seq.empty,
+                externalRoutes: ApiExternalRoutes = ApiExternalRoutes.empty
                 // TODO: monitoring and heath ????
 ) extends EntityLocationSupport {
   override def internalId: String = id
@@ -2645,6 +2683,22 @@ case class Api(
   }
 
   case class RouteWithApi(route: NgRoute, api: Api)
+
+  // a stored route this api adopts (external_routes), as the engine serves it: the frontend, the backend and the plugins
+  // its team wrote, with the ref of the api, its group, and the plugins of its plans (the extractors, the consumer
+  // enforcer), like the routes of the api
+  def adoptRoute(route: NgRoute, live: Boolean): NgRoute =
+    applyPlansPolicies(
+      RouteWithApi(
+        route.copy(
+          apiRef = RouteApiRef(id).some,
+          metadata = route.metadata + (RouteApiRef.metadataKey -> id),
+          groups = (s"virtual_group_for_$id" +: route.groups).distinct
+        ),
+        this
+      ),
+      live
+    )
 
   private def addPluginsToFlow(
       plugins: NgPlugins,
@@ -2843,9 +2897,8 @@ case class Api(
             // at the end of the access validation (index 1000, after the extractors of the plans and the
             // indexed plugins of the flows, the ones without index run after it): it requires a consumer and
             // is the only place where the call is counted.
-            // TODO: check that the apikey really belongs to this api. every plan kind namespaces the
-            // identities it mints now, so an apikey reaching a route it does not belong to can be
-            // turned away rather than served under the settings of another plan.
+            // an apikey minted for another api is turned away there rather than served under the settings of
+            // another plan.
             PluginWithConfig(
               pluginId[NgApiConsumerEnforcer],
               // without a served plan, only the callers a plugin of the flows of the api identified go through
@@ -3099,6 +3152,117 @@ object Api {
     "http_status_code"  -> 400
   )
 
+  // the stored routes as the engine serves them once adopted by the apis (live), and the copies the drafts in testing
+  // mode serve (testing). A route written for the apis only (api_only), the only ones an api adopts, is not served
+  // while no live api adopts it
+  case class Adoptions(live: Map[String, NgRoute], testing: Seq[NgRoute]) {
+    def serve(routes: Seq[NgRoute]): Seq[NgRoute] =
+      routes.flatMap(route => live.get(route.id).orElse(if (route.apiOnly) None else Some(route)))
+  }
+
+  private val warnedAdoptionConflicts = new scala.collection.concurrent.TrieMap[String, Unit]()
+
+  // the stored routes the apis adopt (external_routes). A live api (published or deprecated) serves the routes it adopts
+  // with its plans: a route is never served without the plans of its api. A route is adopted by one api: the one naming it
+  // by id, else the first one whose selector takes it, by id of api. The draft of an api in testing mode serves a copy
+  // of the routes it adopts, behind the testing header, with the plans of the draft, as for the routes of the api
+  def adoptions(apis: Seq[Api], routes: Seq[NgRoute])(using env: Env): Adoptions = {
+    val sorted = apis.sortBy(_.id)
+    val byId = routes.map(route => (route.id, route)).toMap
+    def adoptedBy(api: Api, externalRoutes: ApiExternalRoutes): Seq[NgRoute] =
+      (externalRoutes.ids.flatMap(byId.get) ++ routes.filter(externalRoutes.selector.matches))
+        .distinctBy(_.id)
+        .filter(route => adoptable(api, route))
+    val live =
+      sorted.filter(api => api.enabled && isLive(api.state) && !api.externalRoutes.isEmpty)
+    // the routes named by id first, then the ones taken by a selector
+    val claims =
+      live.flatMap(api => api.externalRoutes.ids.flatMap(byId.get).filter(adoptable(api, _)).map(r => (r.id, api))) ++
+      live.flatMap(api =>
+        routes.filter(r => api.externalRoutes.selector.matches(r) && adoptable(api, r)).map(r => (r.id, api))
+      )
+    val winners = claims.foldLeft(Map.empty[String, Api]) {
+      case (acc, (routeId, api)) =>
+        acc.get(routeId) match {
+          case None                                => acc + (routeId -> api)
+          case Some(winner) if winner.id == api.id => acc
+          case Some(winner)                        =>
+            val key = s"$routeId:${winner.id}:${api.id}"
+            if (warnedAdoptionConflicts.putIfAbsent(key, ()).isEmpty) {
+              logger.warn(s"route '$routeId' is adopted by api '${winner.id}', api '${api.id}' does not adopt it")
+            }
+            acc
+        }
+    }
+    val testing = sorted
+      .filter(api => api.enabled && api.state != ApiRemoved)
+      .flatMap { api =>
+        env.proxyState
+          .draft(api.id)
+          .flatMap(draft => Api.format.reads(draft.content).asOpt)
+          .filter(draft => draft.enabled && draft.testing.enabled && !draft.externalRoutes.isEmpty)
+          .toSeq
+          .flatMap { draft =>
+            adoptedBy(api, draft.externalRoutes).map { route =>
+              draft.adoptRoute(
+                route.copy(
+                  id = s"testing_route_${route.id}",
+                  frontend = route.frontend.copy(
+                    headers = route.frontend.headers + (draft.testing.headerKey -> draft.testing.headerValue)
+                  )
+                ),
+                live = false
+              )
+            }
+          }
+      }
+    Adoptions(
+      live = winners.flatMap { case (routeId, api) =>
+        byId.get(routeId).map(route => (routeId, api.adoptRoute(route, live = true)))
+      },
+      testing = testing
+    )
+  }
+
+  // a route an api can adopt (external_routes), by id or by selector: a stored route its team wrote for the apis only
+  // (api_only), located in the tenant of the api and in teams of the api only. The writer of the api writes in every
+  // team of the api (adoptsMoreThan), so it could write the route
+  def adoptable(api: Api, route: NgRoute): Boolean =
+    route.apiOnly && route.location.tenant.value == api.location.tenant.value && (
+      api.location.teams.exists(_.value == TeamId.all.value) ||
+      route.location.teams.forall(team => api.location.teams.exists(_.value == team.value))
+    )
+
+  // adopting a route changes who gets in, the consumers of the plans of the api, and how: an api adopting routes is
+  // only written by a user who writes in every team of the api, the teams of the routes it can adopt. The usual rights
+  // only ask for one of them
+  def adoptsMoreThan(api: Api, user: otoroshi.models.BackOfficeUser)(using env: Env): Boolean =
+    !api.externalRoutes.isEmpty &&
+    !api.location.teams.forall(team => user.rights.canWriteTeams(api.location.tenant, Seq(team)))
+
+  val adoptsMoreThanError: JsObject = Json.obj(
+    "error"             -> "forbidden",
+    "error_description" -> "an api adopting routes (external_routes) is written by a user who can write in every team of the api",
+    "http_status_code"  -> 403
+  )
+
+  // a route is adopted by one api: the routes another api already names
+  def externalRouteConflicts(api: Api)(using env: Env): Seq[(String, String)] =
+    if (api.externalRoutes.ids.isEmpty) Seq.empty
+    else
+      env.proxyState
+        .allApis()
+        .filter(_.id != api.id)
+        .flatMap(other => other.externalRoutes.ids.intersect(api.externalRoutes.ids).map(routeId => (routeId, other.id)))
+
+  def externalRouteConflictError(conflicts: Seq[(String, String)]): JsObject = Json.obj(
+    "error"             -> "external_route_conflict",
+    "error_description" -> conflicts
+      .map { case (routeId, apiId) => s"route '$routeId' is already adopted by api '$apiId'" }
+      .mkString(", "),
+    "http_status_code"  -> 400
+  )
+
   // Fields that MUST go through Draft + deploy when the API is not in staging.
   // Every other field on the Api case class is freely editable in production.
   def diffProtectedFields(oldApi: Api, newApi: Api): Seq[String] = {
@@ -3107,6 +3271,7 @@ object Api {
     if (oldApi.contextPath != newApi.contextPath) diffs += "contextPath"
     if (oldApi.stripContextPath != newApi.stripContextPath) diffs += "strip_context_path"
     if (oldApi.routes != newApi.routes) diffs += "routes"
+    if (oldApi.externalRoutes != newApi.externalRoutes) diffs += "external_routes"
     if (oldApi.backends != newApi.backends) diffs += "backends"
     if (oldApi.flows != newApi.flows) diffs += "flows"
     if (oldApi.documentation != newApi.documentation) diffs += "documentation"
@@ -3119,6 +3284,7 @@ object Api {
   // metadata are left out
   def deploymentDefinition(api: Api): JsValue = Json.obj(
     "routes"        -> JsArray(api.routes.map(ApiRoute._fmt.writes)),
+    "external_routes" -> api.externalRoutes.json,
     "backends"      -> JsArray(api.backends.map(ApiBackend._fmt.writes)),
     "flows"         -> JsArray(api.flows.map(ApiFlows._fmt.writes)),
     "documentation" -> api.documentation.map(ApiDocumentation._fmt.writes).getOrElse[JsValue](JsNull),
@@ -3309,6 +3475,8 @@ object Api {
       env: Env
   ): Future[Either[JsValue, Api]] = {
     oldEntity match {
+      case _ if externalRouteConflicts(entity)(using env).nonEmpty =>
+        externalRouteConflictError(externalRouteConflicts(entity)(using env)).leftf
       case _ if invalidPlan(entity).isDefined                   =>
         Json
           .obj("error" -> "invalid_plan", "error_description" -> invalidPlan(entity).get, "http_status_code" -> 400)
@@ -3485,7 +3653,8 @@ object Api {
       "versions"               -> o.versions,
       "testing"                -> ApiTesting._fmt.writes(o.testing),
       "clients"                -> o.clients.map(ApiClient.format.writes),
-      "hooks"                  -> JsArray(o.hooks.map(_.json))
+      "hooks"                  -> JsArray(o.hooks.map(_.json)),
+      "external_routes"        -> o.externalRoutes.json
     )
     override def reads(json: JsValue): JsResult[Api] = Try {
       Api(
@@ -3575,6 +3744,11 @@ object Api {
           .asOpt[Seq[JsValue]]
           .map(_.flatMap(v => ApiStateHook.format.reads(v).asOpt))
           .getOrElse(Seq.empty).toSeq,
+        externalRoutes = json
+          .select("external_routes")
+          .asOpt[JsObject]
+          .flatMap(o => ApiExternalRoutes.format.reads(o).asOpt)
+          .getOrElse(ApiExternalRoutes.empty),
         // the entries that are not objects are left out one by one: dropping every plan would leave the routes of the
         // api without any access plugin
         plans = json

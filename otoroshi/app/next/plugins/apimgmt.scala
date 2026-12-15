@@ -1309,6 +1309,15 @@ class NgApiConsumerEnforcer extends NgAccessValidator {
     // an apikey wins over a user session: it is the one carrying the plan quotas, so it has to be
     // enforced even when the caller also went through an auth. module
     ctx.attrs.get(otoroshi.plugins.Keys.ApiKeyKey) match {
+      // an apikey minted for another api (a subscription, a plan of that api) is not served under the plans of this
+      // one: the route of an api, or one it adopts, may carry plugins of its own that identified it (#3014)
+      case Some(apikey) if apikey.apiRef.exists(ref => ctx.route.apiRef.exists(_.id != ref.api)) =>
+        error(
+          Results.Forbidden,
+          "You're not authorized here !",
+          "errors.auth.unauthorized",
+          s"apikey '${apikey.clientId}' belongs to api '${apikey.apiRef.get.api}', not to api '${ctx.route.apiRef.get.id}'"
+        )
       case Some(apikey) =>
         ApikeyFromPlan.enforce(apikey, ctx).map {
           case result if result.header.status == 200 => NgAccess.NgAllowed

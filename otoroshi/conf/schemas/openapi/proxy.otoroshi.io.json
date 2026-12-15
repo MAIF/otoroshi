@@ -496,6 +496,11 @@
         "description": "The id of the api (apis.otoroshi.io.Api) the route was generated from, set by otoroshi and mirrored in the `Otoroshi-Api-Ref` metadata (which is read when it is missing). Null for a route created on its own",
         "example": "api_users"
       },
+      "api_only": {
+        "type": "boolean",
+        "description": "Whether the route is written for the apis only, the only routes an api adopts (the `external_routes` of the api): it is served once a published or deprecated api adopts it, with the plans of that api, and not served otherwise. Defaults to `false`",
+        "example": false
+      },
       "plugins": {
         "type": "array",
         "items": {
@@ -590,6 +595,7 @@
       },
       "backend_ref": null,
       "api_ref": null,
+      "api_only": false,
       "plugins": [
         {
           "enabled": true,
@@ -1433,6 +1439,7 @@
         },
         "backend_ref": null,
         "api_ref": null,
+        "api_only": false,
         "plugins": [
           {
             "enabled": true,

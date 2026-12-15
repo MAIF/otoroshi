@@ -787,6 +787,14 @@ class ApisController(ApiAction: ApiAction, cc: ControllerComponents)(using env: 
                       case JsError(_)             => Results.NotFound(Json.obj("error" -> "the draft of the api cannot be read")).future
                       case JsSuccess(apiDraft, _) =>
                         val targetState = if (apiDraft.state == ApiStaging) ApiPublished else api.state
+                        // the routes the draft adopts (external_routes), checked as Api.writeChecker and the
+                        // write rights of the apis do: a route adopted by one api, by a writer of every team of the api
+                        val conflicts   = Api.externalRouteConflicts(apiDraft.copy(id = api.id))
+                        if (conflicts.nonEmpty) {
+                          Results.BadRequest(Api.externalRouteConflictError(conflicts)).future
+                        } else if (ctx.backOfficeUser.toOption.flatten.exists(user => Api.adoptsMoreThan(apiDraft, user))) {
+                          Results.Forbidden(Api.adoptsMoreThanError).future
+                        } else
                         // Redundant with Api.writeValidator (which apiDataStore.set bypasses):
                         // guards against deploying e.g. a `removed` API back to published.
                         if (!Api.isValidStateTransition(api.state, targetState, viaDeploy = true)) {
