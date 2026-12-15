@@ -17,17 +17,28 @@ import {
 
 const EMPTY = { ids: [], selector: { tags: [], metadata: {} } };
 
-const SCHEMA = {
+// the routes offered to the api: the ones it can adopt (written for the apis only, in its tenant and its teams) that no
+// other api names, and the ones it already names, whatever they became, so that they keep their label
+const adoptableBy = (api, routes, apis, named) =>
+  (routes || []).filter(
+    (route) =>
+      named.includes(route.id) ||
+      (!notAdoptableBecause(api, route) &&
+        !(apis || []).some(
+          (other) => other.id !== api.id && ((other.external_routes || {}).ids || []).includes(route.id)
+        ))
+  );
+
+const schemaOf = (options) => ({
   ids: {
     type: 'array-select',
     label: 'Routes',
     props: {
-      optionsFrom: '/bo/api/proxy/api/routes',
-      optionsTransformer: (arr) =>
-        arr.map((route) => ({
-          value: route.id,
-          label: route.api_only ? route.name : `${route.name} (not for the apis only)`,
-        })),
+      placeholder: options.length === 0 ? 'No route can be adopted by this api' : 'Select a route',
+      options: options.map((route) => ({
+        value: route.id,
+        label: `${route.name} · ${(route.frontend?.domains || [])[0] || route.id}`,
+      })),
     },
   },
   selector: {
@@ -46,7 +57,7 @@ const SCHEMA = {
     },
     flow: ['tags', 'metadata'],
   },
-};
+});
 
 const FLOW = ['ids', 'selector'];
 
@@ -138,7 +149,12 @@ export function AdoptedRoutes({ item, updateItem, isDraft }) {
 
       {isDraft ? (
         <>
-          <NgForm schema={SCHEMA} flow={FLOW} value={value} onChange={(v) => setValue({ ...EMPTY, ...v })} />
+          <NgForm
+            schema={schemaOf(adoptableBy(item, routes, apis, named))}
+            flow={FLOW}
+            value={value}
+            onChange={(v) => setValue({ ...EMPTY, ...v })}
+          />
           <div className="d-flex justify-content-end mb-3">
             <FeedbackButton
               type="success"
