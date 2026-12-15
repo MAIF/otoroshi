@@ -220,7 +220,7 @@ A Remote Catalog entity has the following structure:
 
 ## Supported sources
 
-The `branch` of the git sources (`github`, `gitlab`, `bitbucket`, `gitea`, `forgejo`, `codeberg` and `git`) names a branch or a tag. Several catalogs can read the same repository at different versions of the config: one follows the branch of an environment, another the tag of a release. `bitbucketserver` only follows branches.
+The `branch` of the git sources (`github`, `gitlab`, `bitbucket`, `bitbucketserver`, `gitea`, `forgejo`, `codeberg` and `git`) names a branch or a tag. Several catalogs can read the same repository at different versions of the config: one follows the branch of an environment, another the tag of a release.
 
 ### HTTP
 
@@ -383,7 +383,7 @@ Fetches entities from a self-hosted Bitbucket Server or Data Center instance, us
   "source_kind": "bitbucketserver",
   "source_config": {
     "repo": "PRJ/my-repo",                             // projectKey/repoSlug, or a project key alone to scan it
-    "branch": "main",                                  // branch name (default: main)
+    "branch": "main",                                  // branch or tag (default: main)
     "path": "entities/",                               // file or directory path
     "token": "xxx",                                    // HTTP access token
     "username": "my-user",                             // optional username (switches to Basic auth)
@@ -393,13 +393,13 @@ Fetches entities from a self-hosted Bitbucket Server or Data Center instance, us
 }
 ```
 
-`branch` names a branch: unlike the other git sources, this one does not follow a tag. `base_url` is the root URL of the instance: the `/rest/api/1.0` prefix is appended automatically (providing it explicitly also works). The `repo` field accepts a project key and repository slug (`PRJ/my-repo`), or a browse URL such as `https://bitbucket.example.com/projects/PRJ/repos/my-repo/browse`. Personal repositories live in a project whose key is `~username`, so `~jdoe/my-repo` is a valid value.
+`branch` names a branch or a tag. A full ref (`refs/heads/main`, `refs/tags/v1.2.0`) is used as is. A short name is read as a branch, unless the repository has a tag of that name and no branch of that name: finding it out costs one or two calls to the API for each repository at each sync, which a full ref saves. `base_url` is the root URL of the instance: the `/rest/api/1.0` prefix is appended automatically (providing it explicitly also works). The `repo` field accepts a project key and repository slug (`PRJ/my-repo`), or a browse URL such as `https://bitbucket.example.com/projects/PRJ/repos/my-repo/browse`. Personal repositories live in a project whose key is `~username`, so `~jdoe/my-repo` is a valid value.
 
 If `username` is provided, authentication uses Basic auth (`username:token`). Otherwise the token is sent as a Bearer token, which is what Bitbucket Server HTTP access tokens expect.
 
 Unlike the Bitbucket Cloud source, this one supports glob patterns in catalog listing files, because the REST API 1.0 exposes a recursive file listing endpoint. All listing endpoints are paginated by Bitbucket Server (25 items per page by default) and Otoroshi follows every page.
 
-Supports webhook-triggered deployments (see the [Webhook deployment](#webhook-deployment) section). Configure a `repo:refs_changed` webhook on the repository.
+Supports webhook-triggered deployments (see the [Webhook deployment](#webhook-deployment) section). Configure a `repo:refs_changed` webhook on the repository. The webhook matches a pushed branch or tag by its name (`v1.2.0`) or its full ref (`refs/tags/v1.2.0`).
 
 #### Project scanning mode
 

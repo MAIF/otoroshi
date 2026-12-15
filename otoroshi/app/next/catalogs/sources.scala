@@ -2,6 +2,7 @@ package otoroshi.next.catalogs
 
 import org.apache.pekko.stream.connectors.s3.scaladsl.S3
 import play.api.libs.ws.WSBodyReadables.given
+import play.api.libs.ws.WSResponse
 import org.apache.pekko.stream.connectors.s3.*
 import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.stream.{Attributes, Materializer}
@@ -17,6 +18,7 @@ import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.regions.providers.AwsRegionProvider
 
 import java.io.File
+import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.nio.file.{FileSystems, Files, Path}
 import java.util.concurrent.TimeUnit
@@ -1634,7 +1636,7 @@ class CatalogSourceBitbucketServer extends CatalogSource {
       project: String,
       repo: String,
       filePath: String,
-      branch: String,
+      ref: String,
       token: String,
       username: String,
       env: Env
@@ -1642,7 +1644,7 @@ class CatalogSourceBitbucketServer extends CatalogSource {
     val apiUrl = s"$apiBase/projects/$project/repos/$repo/raw/$filePath"
     env.Ws
       .url(apiUrl)
-      .withQueryStringParameters("at" -> s"refs/heads/$branch")
+      .withQueryStringParameters("at" -> ref)
       .withHttpHeaders(bitbucketHeaders(token, username)*)
       .withRequestTimeout(Duration(30000L, TimeUnit.MILLISECONDS))
       .get()
@@ -1668,7 +1670,7 @@ class CatalogSourceBitbucketServer extends CatalogSource {
       project: String,
       repo: String,
       dirPath: String,
-      branch: String,
+      ref: String,
       token: String,
       username: String,
       env: Env
@@ -1679,7 +1681,7 @@ class CatalogSourceBitbucketServer extends CatalogSource {
       else s"$apiBase/projects/$project/repos/$repo/browse/$path"
     fetchPaged(
       url,
-      Seq("at" -> s"refs/heads/$branch"),
+      Seq("at" -> ref),
       json => json.select("children").asOpt[JsObject].getOrElse(Json.obj()),
       page =>
         page.select("values").asOpt[Seq[JsObject]].getOrElse(Seq.empty).toSeq.flatMap { item =>
@@ -1701,14 +1703,14 @@ class CatalogSourceBitbucketServer extends CatalogSource {
       apiBase: String,
       project: String,
       repo: String,
-      branch: String,
+      ref: String,
       token: String,
       username: String,
       env: Env
   )(using ec: ExecutionContext): Future[Either[JsValue, Seq[String]]] = {
     fetchPaged(
       s"$apiBase/projects/$project/repos/$repo/files",
-      Seq("at" -> s"refs/heads/$branch"),
+      Seq("at" -> ref),
       json => json.asOpt[JsObject].getOrElse(Json.obj()),
       page => page.select("values").asOpt[Seq[String]].getOrElse(Seq.empty).toSeq,
       token,
@@ -1744,12 +1746,14 @@ class CatalogSourceBitbucketServer extends CatalogSource {
   ): Future[Either[JsValue, Seq[RemoteCatalog]]] = {
     val projectKey = payload.select("repository").select("project").select("key").asOpt[String].getOrElse("")
     val slug       = payload.select("repository").select("slug").asOpt[String].getOrElse("")
+    // the short name (`main`, `v1.2.0`) and the full ref (`refs/heads/main`, `refs/tags/v1.2.0`) of every pushed ref,
+    // since `branch` can hold either (#3040)
     val branches   = payload
       .select("changes")
       .asOpt[Seq[JsObject]]
       .getOrElse(Seq.empty)
       .toSeq
-      .flatMap(c => c.select("ref").select("displayId").asOpt[String])
+      .flatMap(c => c.select("ref").select("displayId").asOpt[String] ++ c.select("ref").select("id").asOpt[String])
       .toSet
     val matched    = possibleCatalogs.filter { catalog =>
       catalog.sourceKind == "bitbucketserver" && {
@@ -1769,6 +1773,52 @@ class CatalogSourceBitbucketServer extends CatalogSource {
       env: Env
   ): Future[Either[JsValue, JsObject]] = Json.obj().rightf
 
+  // `branch` names a branch or a tag (#3040). The `at` of the api takes a commit id or a ref, and nothing says it
+  // resolves a short name: a full ref is sent as is, and a short name is the branch of that name, as before, unless
+  // the repository has a tag of that name and no branch of that name. A lookup that fails keeps the branch, and the
+  // calls that follow report the error
+  private def resolveRef(
+      apiBase: String,
+      project: String,
+      repo: String,
+      branch: String,
+      token: String,
+      username: String,
+      env: Env
+  )(using ec: ExecutionContext): Future[String] = {
+    if (branch.startsWith("refs/")) {
+      branch.vfuture
+    } else {
+      val repoApi = s"$apiBase/projects/$project/repos/$repo"
+      val tagName = branch.split("/").map(URLEncoder.encode(_, StandardCharsets.UTF_8).replace("+", "%20")).mkString("/")
+      def get(url: String, params: (String, String)*): Future[WSResponse] =
+        env.Ws
+          .url(url)
+          .withQueryStringParameters(params*)
+          .withHttpHeaders(bitbucketHeaders(token, username)*)
+          .withRequestTimeout(Duration(30000L, TimeUnit.MILLISECONDS))
+          .get()
+      get(s"$repoApi/tags/$tagName")
+        .flatMap { tag =>
+          if (tag.status != 200) {
+            s"refs/heads/$branch".vfuture
+          } else {
+            get(s"$repoApi/branches", "filterText" -> branch, "boostMatches" -> "true", "limit" -> "100").map {
+              branches =>
+                val isBranch = branches.status != 200 || branches.json
+                  .select("values")
+                  .asOpt[Seq[JsObject]]
+                  .getOrElse(Seq.empty)
+                  .exists(_.select("displayId").asOpt[String].contains(branch))
+                if (isBranch) s"refs/heads/$branch"
+                else tag.json.select("id").asOpt[String].getOrElse(s"refs/tags/$branch")
+            }
+          }
+        }
+        .recover { case _: Throwable => s"refs/heads/$branch" }
+    }
+  }
+
   private def fetchFromSingleRepo(
       apiBase: String,
       project: String,
@@ -1781,8 +1831,26 @@ class CatalogSourceBitbucketServer extends CatalogSource {
       env: Env,
       skipIfMissing: Boolean = false
   )(using ec: ExecutionContext): Future[Either[JsValue, Seq[RemoteEntity]]] = {
+    resolveRef(apiBase, project, repo, branch, token, username, env).flatMap { ref =>
+      fetchFromSingleRepoAt(apiBase, project, repo, branch, ref, path, token, username, allRes, env, skipIfMissing)
+    }
+  }
+
+  private def fetchFromSingleRepoAt(
+      apiBase: String,
+      project: String,
+      repo: String,
+      branch: String,
+      ref: String,
+      path: String,
+      token: String,
+      username: String,
+      allRes: Seq[Resource],
+      env: Env,
+      skipIfMissing: Boolean
+  )(using ec: ExecutionContext): Future[Either[JsValue, Seq[RemoteEntity]]] = {
     if (SourceUtils.hasFileExtension(path)) {
-      fetchFileContent(apiBase, project, repo, path, branch, token, username, env).flatMap {
+      fetchFileContent(apiBase, project, repo, path, ref, token, username, env).flatMap {
         case Left(err) if skipIfMissing && SourceUtils.isNotFound(err) => Seq.empty[RemoteEntity].rightf
         case Left(err)                                                 => err.leftf
         case Right(rawContent)                                         =>
@@ -1793,12 +1861,12 @@ class CatalogSourceBitbucketServer extends CatalogSource {
                 arr,
                 relativePath => {
                   val fullPath = if (basePath.nonEmpty) s"$basePath/$relativePath" else relativePath
-                  fetchFileContent(apiBase, project, repo, fullPath, branch, token, username, env)
+                  fetchFileContent(apiBase, project, repo, fullPath, ref, token, username, env)
                 },
                 s"bitbucketserver://$project/$repo/$path@$branch",
                 allRes,
                 resolveGlob = Some(glob =>
-                  listAllFilesRecursive(apiBase, project, repo, branch, token, username, env).map {
+                  listAllFilesRecursive(apiBase, project, repo, ref, token, username, env).map {
                     case Left(err)    => Left(err)
                     case Right(files) => Right(SourceUtils.resolveRemoteGlob(files, basePath, glob))
                   }
@@ -1811,13 +1879,13 @@ class CatalogSourceBitbucketServer extends CatalogSource {
           }
       }
     } else {
-      listDirectory(apiBase, project, repo, path, branch, token, username, env).flatMap {
+      listDirectory(apiBase, project, repo, path, ref, token, username, env).flatMap {
         case Left(err) if skipIfMissing && SourceUtils.isNotFound(err) => Seq.empty[RemoteEntity].rightf
         case Left(err)                                                 => err.leftf
         case Right(files)                                              =>
           files
             .mapAsync { filePath =>
-              fetchFileContent(apiBase, project, repo, filePath, branch, token, username, env).map(
+              fetchFileContent(apiBase, project, repo, filePath, ref, token, username, env).map(
                 _.flatMap(rawContent =>
                   SourceUtils.parseEntityContent(
                     rawContent,

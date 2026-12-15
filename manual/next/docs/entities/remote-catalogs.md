@@ -109,7 +109,7 @@ Each source kind requires specific configuration. Common fields include:
 |----------|------|-------------|
 | `url` | string | Source URL or endpoint |
 | `token` | string | Authentication token (for Git providers) |
-| `branch` | string | Git branch or tag to sync from (default: `main`). `bitbucketserver` only follows branches |
+| `branch` | string | Git branch or tag to sync from (default: `main`) |
 | `path` | string | Path or prefix within the source |
 | `headers` | object | Additional HTTP headers (for HTTP sources) |
 
