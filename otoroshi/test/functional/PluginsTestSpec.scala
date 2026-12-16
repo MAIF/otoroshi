@@ -297,6 +297,9 @@ class ApiSubscriptionKindSpec extends PluginsTestSpecBase {
     "give their keys a rate limiting of their own, in place of the one of their plan" in {
       new ApiSubscriptionRateLimitingTests(this)
     }
+    "keep the metadata and the tags of their keys in step with their own" in {
+      new ApiSubscriptionManagedMetadataTests(this)
+    }
     "be deleted with their plan, and only with it" in {
       new ApiPlanRemovalTests(this)
     }
@@ -1293,6 +1296,9 @@ class PluginsTestSpec extends PluginsTestSpecBase {
     }
     "Rate limiting - a denied call is never counted" in {
       new RateLimitingTests(this).deniedCallIsNeverCounted()
+    }
+    "Rate limiting - a key whose throttling settings change gets a counter that follows them" in {
+      new RateLimitingTests(this).strategyFollowsItsConfig()
     }
     "Rate limiting - a call denied by the daily quota counts nothing" in {
       new RateLimitingTests(this).deniedByDailyQuotaCountsNothing()

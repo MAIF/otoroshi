@@ -1875,15 +1875,24 @@ object ApiSubscription {
       plan.apikeyTemplate
     )
 
+  // the names a key lists under one of its bookkeeping entries, as the separator joined them
+  private def listedIn(currentApikeyMetadata: Map[String, String], key: String): Seq[String] =
+    currentApikeyMetadata
+      .get(key)
+      .map(_.split(java.util.regex.Pattern.quote(METADATA_AND_TAGS_SEPARATOR)).toIndexedSeq)
+      .getOrElse(Seq.empty)
+
+  // the lists of what the plan and the subscription manage on a key: the ones of the key being built say it, the ones
+  // of the existing key are out of date as soon as the plan or the subscription changed
+  private val BOOKKEEPING_METADATA = Seq(PLAN_METADATA_KEY, SUBSCRIPTION_METADATA_KEY, PLAN_TAGS_KEY, SUBSCRIPTION_TAGS_KEY)
+
   private def removeManagedMetadata(currentApikeyMetadata: Map[String, String]): Map[String, String] = {
     val managed_keys: Seq[String] =
-      currentApikeyMetadata.get(PLAN_METADATA_KEY).map(_.split(METADATA_AND_TAGS_SEPARATOR)).getOrElse(Array.empty[String]).toIndexedSeq ++
-      currentApikeyMetadata
-        .get(SUBSCRIPTION_METADATA_KEY)
-        .map(_.split(METADATA_AND_TAGS_SEPARATOR))
-        .getOrElse(Array.empty[String])
+      listedIn(currentApikeyMetadata, PLAN_METADATA_KEY) ++ listedIn(currentApikeyMetadata, SUBSCRIPTION_METADATA_KEY)
 
-    currentApikeyMetadata.view.filterKeys(key => !managed_keys.contains(key) && !CORE_METADATA.contains(key)).toMap
+    currentApikeyMetadata.view
+      .filterKeys(key => !managed_keys.contains(key) && !CORE_METADATA.contains(key) && !BOOKKEEPING_METADATA.contains(key))
+      .toMap
   }
 
   private def removeManagedTags(
@@ -1891,8 +1900,7 @@ object ApiSubscription {
       currentApikeyTags: Seq[String]
   ): Seq[String] = {
     val managed_keys: Seq[String] =
-      currentApikeyMetadata.get(PLAN_TAGS_KEY).map(_.split(METADATA_AND_TAGS_SEPARATOR)).getOrElse(Array.empty[String]).toIndexedSeq ++
-      currentApikeyMetadata.get(SUBSCRIPTION_TAGS_KEY).map(_.split(METADATA_AND_TAGS_SEPARATOR)).getOrElse(Array.empty[String])
+      listedIn(currentApikeyMetadata, PLAN_TAGS_KEY) ++ listedIn(currentApikeyMetadata, SUBSCRIPTION_TAGS_KEY)
 
     currentApikeyTags.filter(key => !managed_keys.contains(key))
   }
