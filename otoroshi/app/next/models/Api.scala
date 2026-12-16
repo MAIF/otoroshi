@@ -1518,6 +1518,9 @@ object ApiSubscription {
     val credential = sharedCredential(subscription)
 
     val defaultApikey = ApiKey(
+      // the key of a subscription is located where its subscription is, as the shared credential it may use: the
+      // administrators of a tenant see the keys of its subscriptions. A rebuilt key follows its subscription
+      location = subscription.location,
       enabled = false,
       clientId = keyId,
       clientSecret = IdGenerator.lowerCaseToken(64),

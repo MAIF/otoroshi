@@ -303,6 +303,9 @@ class ApiSubscriptionKindSpec extends PluginsTestSpecBase {
     "be deleted with their plan, and only with it" in {
       new ApiPlanRemovalTests(this)
     }
+    "locate their keys where they are" in {
+      new ApiSubscriptionKeyLocationTests(this)
+    }
   }
 }
 
