@@ -37,6 +37,19 @@ class RateLimitingTests(parent: PluginsTestSpec) {
     state.quotas.daily.consumed mustBe 2
   }
 
+  // a key whose throttling settings change, the same kind of strategy: its counter takes the new window and quotas
+  def strategyFollowsItsConfig(): Unit = {
+    val key    = keyFor("config")
+    val first  = FixedWindowStrategyConfig(windowDurationMs = 1000, quota = AllowedQuota(window = 10, daily = 100, monthly = 1000))
+    val second = FixedWindowStrategyConfig(windowDurationMs = 60000, quota = AllowedQuota(window = 2, daily = 100, monthly = 1000))
+    val made   = env.rateLimiter.getOrCreate(key, TypedMap.empty, Some(first))
+    made.config mustBe first
+    // the same settings: the same counter
+    (env.rateLimiter.getOrCreate(key, TypedMap.empty, Some(first)) eq made) mustBe true
+    // other settings: a counter that follows them
+    env.rateLimiter.getOrCreate(key, TypedMap.empty, Some(second)).config mustBe second
+  }
+
   def deniedByDailyQuotaCountsNothing(): Unit = {
     val key      = keyFor("daily")
     val quota    = AllowedQuota(window = 100, daily = 2, monthly = 100)

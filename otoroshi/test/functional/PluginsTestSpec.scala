@@ -1294,6 +1294,9 @@ class PluginsTestSpec extends PluginsTestSpecBase {
     "Rate limiting - a denied call is never counted" in {
       new RateLimitingTests(this).deniedCallIsNeverCounted()
     }
+    "Rate limiting - a key whose throttling settings change gets a counter that follows them" in {
+      new RateLimitingTests(this).strategyFollowsItsConfig()
+    }
     "Rate limiting - a call denied by the daily quota counts nothing" in {
       new RateLimitingTests(this).deniedByDailyQuotaCountsNothing()
     }
