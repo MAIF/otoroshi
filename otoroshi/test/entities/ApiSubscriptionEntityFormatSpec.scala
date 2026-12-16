@@ -3,6 +3,7 @@ package entities
 import org.joda.time.DateTime
 import otoroshi.models.EntityLocation
 import otoroshi.next.models.*
+import otoroshi.next.plugins.{AllowedQuota, FixedWindowStrategyConfig}
 import play.api.libs.json.*
 
 class ApiSubscriptionEntityFormatSpec extends EntityFormatSpec {
@@ -74,8 +75,29 @@ class ApiSubscriptionEntityFormatSpec extends EntityFormatSpec {
         "api_ref"           -> "api-1",
         "subscription_kind" -> "apikey",
         "token_refs"        -> Json.arr(Json.obj("apikey" -> "client-id-1")),
-        "client_id"         -> JsNull
+        "client_id"         -> JsNull,
+        "rate_limiting"     -> JsNull
       )
+    }
+
+    val strategy = FixedWindowStrategyConfig(windowDurationMs = 1000L, quota = AllowedQuota(window = 50L, daily = 1000L, monthly = 10000L))
+
+    "write the rate_limiting of a subscription like the one of a plan" in {
+      (written(format, full.copy(rateLimiting = Some(strategy))) \ "rate_limiting").as[JsObject] mustBe Json.obj("strategy" -> strategy.json)
+    }
+
+    "round trip the rate_limiting of a subscription" in {
+      roundTrip(format, full.copy(rateLimiting = Some(strategy))).rateLimiting mustBe Some(strategy)
+    }
+
+    "read the rate_limiting of a subscription from rateLimiting too" in {
+      readOk(format, minimalJson ++ Json.obj("rateLimiting" -> Json.obj("strategy" -> strategy.json))).rateLimiting mustBe Some(strategy)
+    }
+
+    "read a missing, null or strategy-less rate_limiting as none" in {
+      readOk(format, minimalJson).rateLimiting mustBe None
+      readOk(format, minimalJson ++ Json.obj("rate_limiting" -> JsNull)).rateLimiting mustBe None
+      readOk(format, minimalJson ++ Json.obj("rate_limiting" -> Json.obj())).rateLimiting mustBe None
     }
 
     "write the client_id of a subscription" in {
