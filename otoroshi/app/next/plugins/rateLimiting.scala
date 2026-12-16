@@ -1610,9 +1610,11 @@ class RateLimiter(_env: Env) {
   // the strategy of a key until its config changes: lets a test, or a tool, stand in for the counter of a consumer
   def overrideStrategy(key: String, strategy: ThrottlingStrategy): Unit = strategies.put(key, strategy)
 
+  // the strategy of a key is kept while its config stays the same: another window or other quotas, of the same kind
+  // of strategy, make a new one — otherwise the counter would keep the window and the quotas it was made with
   private def getOrCreateWithConfig(key: String, config: ThrottlingStrategyConfig): ThrottlingStrategy = {
     strategies.getIfPresent(key) match {
-      case Some(strategy) if strategy.config.id == config.id => strategy
+      case Some(strategy) if strategy.config.id == config.id && strategy.config.json == config.json => strategy
       case _                                                 =>
         val newStrategy = ThrottlingStrategy.apply(config, key)(using env)
         strategies.put(key, newStrategy)
