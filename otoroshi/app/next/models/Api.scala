@@ -1251,7 +1251,10 @@ case class ApiSubscription(
     tokenRefs: Seq[JsValue], // ref to apikey, cert, etc
     // the client id a consumer of a jwt, mtls or oauth2-remote plan calls with, as the plan reads it (token claim,
     // certificate field), without prefix: the subscription provisions the api key the extractor of the plan resolves
-    clientId: Option[String] = None
+    clientId: Option[String] = None,
+    // the throttling strategy of the keys of this subscription in place of the one of its plan (its rate limit and its
+    // daily and monthly quotas): none, the plan decides, as before
+    rateLimiting: Option[ThrottlingStrategyConfig] = None
 ) extends EntityLocationSupport {
   override def internalId: String               = id
   override def json: JsValue                    = ApiSubscription.format.writes(this)
@@ -1532,7 +1535,8 @@ object ApiSubscription {
       restrictions = configPlan.restrictions,
       rotation = if (credential.isDefined) configPlan.rotation.copy(enabled = false, nextSecret = None) else configPlan.rotation,
       authorizedEntities = Seq(ApiIdentifier(api.id)),
-      throttlingStrategy = plan.rateLimiting,
+      // the subscription may have a throttling strategy of its own, the one of its plan otherwise
+      throttlingStrategy = subscription.rateLimiting.orElse(plan.rateLimiting),
       apiRef = ApiRef(api = api.id, plan = plan.id, subscription = subscription.id, credential = credential).some,
       metadata = (configPlan.metadata ++ subscription.metadata +
         (PLAN_METADATA_KEY         -> configPlan.metadata.keySet.mkString(METADATA_AND_TAGS_SEPARATOR)) +
@@ -2268,7 +2272,13 @@ object ApiSubscription {
         },
         apiRef = json.select("api_ref").asString,
         tokenRefs = json.select("token_refs").asOpt[Seq[JsValue]].getOrElse(Seq.empty).toSeq,
-        clientId = json.select("client_id").asOpt[String].filter(_.trim.nonEmpty)
+        clientId = json.select("client_id").asOpt[String].filter(_.trim.nonEmpty),
+        // read like the rate limiting of a plan: { "strategy": <throttling strategy> }, under rate_limiting or rateLimiting
+        rateLimiting = json
+          .select("rate_limiting")
+          .asOpt[JsObject]
+          .orElse(json.select("rateLimiting").asOpt[JsObject])
+          .flatMap(_.select("strategy").asOpt(using ThrottlingStrategyConfig.fmt))
       )
     } match {
       case Failure(ex)    => JsError(ex.getMessage)
@@ -2288,7 +2298,8 @@ object ApiSubscription {
       "api_ref"           -> o.apiRef,
       "subscription_kind" -> o.subscriptionKind.name,
       "token_refs"        -> o.tokenRefs,
-      "client_id"         -> o.clientId
+      "client_id"         -> o.clientId,
+      "rate_limiting"     -> o.rateLimiting.map(strategy => Json.obj("strategy" -> strategy.json)).getOrElse(JsNull).as[JsValue]
     )
   }
 }
