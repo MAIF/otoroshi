@@ -142,6 +142,8 @@ object ApikeyFromPlan {
       config.apiId.map(id => Seq(ApiIdentifier(id))).getOrElse(Seq(RouteIdentifier(ctx.route.id)))
     }
     val apk = ApiKey(
+      // located where the route that mints it is: the route of an api is located where the api is
+      location = ctx.route.location,
       clientId = clientId,
       clientSecret = IdGenerator.token(128),
       clientName = template.clientNamePattern.map(_.evaluateEl(attrs)(using env)).getOrElse(clientId),

@@ -14,6 +14,8 @@ import otoroshi.models.{
   HSAlgoSettings,
   InHeader,
   PassThrough,
+  TeamId,
+  TenantId,
   VerificationSettings
 }
 import otoroshi.next.models.*
@@ -248,6 +250,7 @@ class ApiManagementSpec extends OtoroshiSpec {
   // two published apis with plans of the same ids: a jwt plan on the verifier of the jwt api, and a keyless plan
   private val partnerA = "api-mgmt-partner-a"
   private val partnerB = "api-mgmt-partner-b"
+  private val partnerC = "api-mgmt-partner-c"
 
   private def partnerDomain(api: String): String = s"$api.oto.tools"
 
@@ -1022,6 +1025,23 @@ class ApiManagementSpec extends OtoroshiSpec {
         storedApikey(s"keyless_${partnerA}_plan_free_127.0.0.1").isDefined &&
         storedApikey(s"keyless_${partnerB}_plan_free_127.0.0.1").isDefined
       }
+    }
+    "mint the keys of the consumers of an api where the api is located" in {
+      given env: Env = otoroshiComponents.env
+      val located    = EntityLocation(TenantId("tenant-consumers"), Seq(TeamId("team-consumers")))
+      val api        = partnerApi(partnerC, 100).copy(location = located)
+      env.datastores.apiDataStore.set(api).futureValue mustBe true
+      waitUntil("the routes of the located api reach the router") {
+        env.proxyState.allRoutes().exists(_.apiRef.exists(_.id == partnerC))
+      }
+      callPartner(partnerC, None) mustBe 200
+      callPartner(partnerC, Some("c1")) mustBe 200
+      waitUntil("the keys minted for its consumers are stored") {
+        storedApikey(s"keyless_${partnerC}_plan_free_127.0.0.1").isDefined &&
+        storedApikey(s"jwt_${partnerC}_plan_partner_c1").isDefined
+      }
+      storedApikey(s"keyless_${partnerC}_plan_free_127.0.0.1").map(_.location) mustBe Some(located)
+      storedApikey(s"jwt_${partnerC}_plan_partner_c1").map(_.location) mustBe Some(located)
     }
     // on the jwt api, whose only plan is the jwt one: on an api with a keyless plan, a call the jwt plan does not
     // identify is identified by the keyless plan, as it would be without any token
