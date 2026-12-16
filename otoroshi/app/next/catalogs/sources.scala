@@ -2270,26 +2270,21 @@ class CatalogSourceGit extends CatalogSource {
     }.getOrElse(Left(s"git ${args.head} execution failed"))
   }
 
+  // `branch` names a branch or a tag (#3038). Every sync fetches the last commit of that ref from the url of the
+  // config, not from a remote of the clone: a tag has no remote tracking ref, a single branch clone only fetches its
+  // first ref, and the config can change. The work tree is then reset on that commit
   private def cloneOrPull(catalog: RemoteCatalog): Either[String, File] = {
-    val config = catalog.sourceConfig
-    val branch = config.select("branch").asOpt[String].getOrElse("main")
-    val dir    = repoDir(catalog)
-    val gitDir = new File(dir, ".git")
+    val config  = catalog.sourceConfig
+    val ref     = config.select("branch").asOpt[String].getOrElse("main")
+    val dir     = repoDir(catalog)
+    val gitDir  = new File(dir, ".git")
+    val repoUrl = buildRepoUrl(config)
 
-    if (gitDir.isDirectory) {
-      for {
-        _ <- runGit(Seq("fetch", "--all"), Some(dir), config)
-        _ <- runGit(Seq("checkout", branch), Some(dir), config)
-        _ <- runGit(Seq("reset", "--hard", s"origin/$branch"), Some(dir), config)
-      } yield dir
-    } else {
-      val repoUrl = buildRepoUrl(config)
-      runGit(
-        Seq("clone", "--branch", branch, "--single-branch", "--depth", "1", repoUrl, dir.getAbsolutePath),
-        None,
-        config
-      ).map(_ => dir)
-    }
+    for {
+      _ <- if (gitDir.isDirectory) Right("") else runGit(Seq("init", "--quiet", dir.getAbsolutePath), None, config)
+      _ <- runGit(Seq("fetch", "--depth", "1", "--no-tags", "--", repoUrl, ref), Some(dir), config)
+      _ <- runGit(Seq("reset", "--hard", "FETCH_HEAD"), Some(dir), config)
+    } yield dir
   }
 
   private def readLocalEntities(

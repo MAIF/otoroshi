@@ -113,7 +113,7 @@
           },
           "branch": {
             "type": "string",
-            "description": "Git sources: the branch to read, `main` when absent",
+            "description": "Git sources: the branch or the tag to read, `main` when absent. `bitbucketserver` only reads branches",
             "example": "main"
           },
           "token": {
