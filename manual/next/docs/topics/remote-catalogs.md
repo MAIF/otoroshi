@@ -220,6 +220,8 @@ A Remote Catalog entity has the following structure:
 
 ## Supported sources
 
+The `branch` of the git sources (`github`, `gitlab`, `bitbucket`, `bitbucketserver`, `gitea`, `forgejo`, `codeberg` and `git`) names a branch or a tag. Several catalogs can read the same repository at different versions of the config: one follows the branch of an environment, another the tag of a release.
+
 ### HTTP
 
 Fetches entities from an HTTP endpoint.
@@ -262,7 +264,7 @@ Fetches entities from a GitHub repository using the GitHub API.
   "source_kind": "github",
   "source_config": {
     "repo": "owner/repo",                      // repository (owner/repo) or organization name
-    "branch": "main",                          // branch name (default: main)
+    "branch": "main",                          // branch or tag (default: main)
     "path": "entities/",                       // file or directory path in the repo
     "token": "ghp_xxx",                        // optional personal access token
     "base_url": "https://api.github.com",      // API base URL (for GitHub Enterprise)
@@ -300,7 +302,7 @@ Fetches entities from a GitLab repository using the GitLab API.
   "source_kind": "gitlab",
   "source_config": {
     "repo": "group/project",                    // project path or group name
-    "branch": "main",                           // branch name (default: main)
+    "branch": "main",                           // branch or tag (default: main)
     "path": "entities/",                        // file or directory path in the repo
     "token": "glpat-xxx",                       // optional private token
     "base_url": "https://gitlab.com",           // GitLab instance URL (for self-hosted)
@@ -338,7 +340,7 @@ Fetches entities from a Bitbucket Cloud repository using the Bitbucket API 2.0.
   "source_kind": "bitbucket",
   "source_config": {
     "repo": "workspace/repo",                          // repository (workspace/repo) or workspace name
-    "branch": "main",                                  // branch name (default: main)
+    "branch": "main",                                  // branch or tag (default: main)
     "path": "entities/",                               // file or directory path
     "token": "xxx",                                    // app password or OAuth token
     "username": "my-user",                             // username (for Basic auth with app password)
@@ -381,7 +383,7 @@ Fetches entities from a self-hosted Bitbucket Server or Data Center instance, us
   "source_kind": "bitbucketserver",
   "source_config": {
     "repo": "PRJ/my-repo",                             // projectKey/repoSlug, or a project key alone to scan it
-    "branch": "main",                                  // branch name (default: main)
+    "branch": "main",                                  // branch or tag (default: main)
     "path": "entities/",                               // file or directory path
     "token": "xxx",                                    // HTTP access token
     "username": "my-user",                             // optional username (switches to Basic auth)
@@ -391,13 +393,13 @@ Fetches entities from a self-hosted Bitbucket Server or Data Center instance, us
 }
 ```
 
-`base_url` is the root URL of the instance: the `/rest/api/1.0` prefix is appended automatically (providing it explicitly also works). The `repo` field accepts a project key and repository slug (`PRJ/my-repo`), or a browse URL such as `https://bitbucket.example.com/projects/PRJ/repos/my-repo/browse`. Personal repositories live in a project whose key is `~username`, so `~jdoe/my-repo` is a valid value.
+`branch` names a branch or a tag. A full ref (`refs/heads/main`, `refs/tags/v1.2.0`) is used as is. A short name is read as a branch, unless the repository has a tag of that name and no branch of that name: finding it out costs one or two calls to the API for each repository at each sync, which a full ref saves. `base_url` is the root URL of the instance: the `/rest/api/1.0` prefix is appended automatically (providing it explicitly also works). The `repo` field accepts a project key and repository slug (`PRJ/my-repo`), or a browse URL such as `https://bitbucket.example.com/projects/PRJ/repos/my-repo/browse`. Personal repositories live in a project whose key is `~username`, so `~jdoe/my-repo` is a valid value.
 
 If `username` is provided, authentication uses Basic auth (`username:token`). Otherwise the token is sent as a Bearer token, which is what Bitbucket Server HTTP access tokens expect.
 
 Unlike the Bitbucket Cloud source, this one supports glob patterns in catalog listing files, because the REST API 1.0 exposes a recursive file listing endpoint. All listing endpoints are paginated by Bitbucket Server (25 items per page by default) and Otoroshi follows every page.
 
-Supports webhook-triggered deployments (see the [Webhook deployment](#webhook-deployment) section). Configure a `repo:refs_changed` webhook on the repository.
+Supports webhook-triggered deployments (see the [Webhook deployment](#webhook-deployment) section). Configure a `repo:refs_changed` webhook on the repository. The webhook matches a pushed branch or tag by its name (`v1.2.0`) or its full ref (`refs/tags/v1.2.0`).
 
 #### Project scanning mode
 
@@ -427,7 +429,7 @@ Fetches entities from a Gitea instance using the Gitea API v1.
   "source_kind": "gitea",
   "source_config": {
     "repo": "owner/repo",                        // repository (owner/repo) or organization name
-    "branch": "main",                            // branch name (default: main)
+    "branch": "main",                            // branch or tag (default: main)
     "path": "entities/",                         // file or directory path in the repo
     "token": "xxx",                              // optional personal access token
     "base_url": "http://localhost:3000",          // Gitea instance URL (default: http://localhost:3000)
@@ -466,7 +468,7 @@ Fetches entities from a Forgejo instance. Forgejo is a fork of Gitea and uses th
   "source_kind": "forgejo",
   "source_config": {
     "repo": "owner/repo",                        // repository (owner/repo) or organization name
-    "branch": "main",                            // branch name (default: main)
+    "branch": "main",                            // branch or tag (default: main)
     "path": "entities/",                         // file or directory path in the repo
     "token": "xxx",                              // optional personal access token
     "base_url": "http://localhost:3000",          // Forgejo instance URL (default: http://localhost:3000)
@@ -488,7 +490,7 @@ Fetches entities from Codeberg (a hosted Forgejo instance at codeberg.org). Uses
   "source_kind": "codeberg",
   "source_config": {
     "repo": "owner/repo",                        // repository (owner/repo) or organization name
-    "branch": "main",                            // branch name (default: main)
+    "branch": "main",                            // branch or tag (default: main)
     "path": "entities/",                         // file or directory path in the repo
     "token": "xxx",                              // optional personal access token
     "base_url": "https://codeberg.org",          // API base URL (default: https://codeberg.org)
@@ -508,7 +510,7 @@ Clones a Git repository and reads entities from the local clone. Works with any 
   "source_kind": "git",
   "source_config": {
     "repo": "https://github.com/owner/repo.git",  // repository URL (HTTPS or SSH)
-    "branch": "main",                               // branch name (default: main)
+    "branch": "main",                               // branch or tag (default: main)
     "path": "entities/",                            // file or directory path in the repo
     "token": "ghp_xxx",                             // optional token (injected in HTTPS URL)
     "username": "oauth2",                           // optional username for HTTPS auth
@@ -517,7 +519,7 @@ Clones a Git repository and reads entities from the local clone. Works with any 
 }
 ```
 
-The git source uses shallow clones (`--depth 1`) for efficiency. Subsequent fetches reuse the existing clone directory and do a `git fetch --all` + `git reset --hard` to update.
+The git source keeps a shallow clone of the repository (`--depth 1`) for each catalog, in the temporary directory of Otoroshi. Every sync fetches the last commit of `branch` from `repo` (`git fetch --depth 1 <repo> <branch>`) and resets the clone on it (`git reset --hard FETCH_HEAD`). `branch` can be a branch or a tag (a full ref such as `refs/tags/v1.2.0` works too), and every sync takes the new commits of the branch, a tag that was moved, and a new `branch` or `repo` in the config.
 
 For SSH authentication, the `ssh_private_key_path` is passed via `GIT_SSH_COMMAND` environment variable with `StrictHostKeyChecking=no`.
 
@@ -740,6 +742,8 @@ When a push event is received:
 1. The plugin identifies the source type and parses the webhook payload
 2. It matches the repository and branch against configured catalogs
 3. Matched catalogs are deployed automatically
+
+The GitHub, GitLab, Gitea, Forgejo and Codeberg webhooks only match the pushes to a branch: a catalog that follows a tag is deployed by hand or by its schedule.
 
 ### GitHub webhook
 

@@ -2710,6 +2710,32 @@
         "nullable": true,
         "description": "For a `jwt`, `mtls` or `oauth2-remote` subscription: the client id its consumer calls with, as the plan reads it and without prefix (the claim at `client_id_path` of a `jwt` or `oauth2-remote` plan, the `client_id_field` of the certificate of an `mtls` plan). The subscription provisions the api key the extractor of the plan resolves for that consumer, `<prefix><client_id>` (`jwt_<api id>_<plan id>_`, `mtls_<api id>_<plan id>_` or `oauth2_<api id>_<plan id>_`), taking over the one the extractor minted on the fly if any, and references it in `token_refs`: the key is enabled only while the subscription is `enabled`, follows the plan, is disabled (not deleted, it would be minted again) when the subscription is deleted, and deleted when the plan is closed. Two subscriptions of a plan cannot share it, and it cannot change once the subscription exists. Ignored on the other kinds. A blank value is read as `null`. Defaults to `null`: nothing is provisioned, any consumer of the plan keeps being identified at call time",
         "example": "client-1"
+      },
+      "rate_limiting": {
+        "type": "object",
+        "nullable": true,
+        "description": "The rate limiting of the api keys of this subscription, in place of the one of its plan: its rate limit and its daily and monthly quotas, for this consumer only. Read like the `rate_limiting` of a plan, also from `rateLimiting`. Adding, changing or removing it rebuilds the keys of the subscription. Defaults to `null`: the keys follow the rate limiting of the plan",
+        "properties": {
+          "strategy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThrottlingStrategyConfig"
+              }
+            ],
+            "description": "The throttling strategy of the keys of this subscription"
+          }
+        },
+        "example": {
+          "strategy": {
+            "id": "FixedWindowStrategyConfig",
+            "windowDurationMs": 1000,
+            "quota": {
+              "window": 50,
+              "daily": 100000,
+              "monthly": 1000000
+            }
+          }
+        }
       }
     },
     "example": {
