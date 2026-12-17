@@ -135,5 +135,801 @@
       "error": "resource kind 'Unknown' unknown",
       "name": "my-route"
     }
+  },
+  "ResourcesPlanEntry": {
+    "type": "object",
+    "description": "An entity to plan: flat (its `kind`, `proxy.otoroshi.io/Route` or `Route`, then its fields) or kubernetes style (`apiVersion`, `kind`, `metadata.name` as its id when the entity has none, and the entity in `spec`). `\"$delete\": true` asks for the deletion of the entity: its kind and its id are enough",
+    "additionalProperties": true,
+    "example": {
+      "kind": "proxy.otoroshi.io/Route",
+      "id": "route_users",
+      "name": "users",
+      "frontend": {
+        "domains": [
+          "api.oto.tools/users"
+        ]
+      },
+      "backend_ref": "backend_users"
+    }
+  },
+  "ResourcesPlanOptions": {
+    "type": "object",
+    "description": "The options of a plan, given in the query string or in a json envelope (the query string wins)",
+    "properties": {
+      "missing_refs": {
+        "type": "string",
+        "enum": [
+          "error",
+          "warn",
+          "ignore"
+        ],
+        "description": "What a reference to an entity that is neither in the payload nor stored does to the plan",
+        "default": "error"
+      },
+      "dangling_refs": {
+        "type": "string",
+        "enum": [
+          "error",
+          "warn",
+          "ignore"
+        ],
+        "description": "What a reference to an entity the plan deletes, or the deletion of an entity still referenced, does to the plan",
+        "default": "error"
+      },
+      "schema": {
+        "type": "string",
+        "enum": [
+          "error",
+          "warn",
+          "ignore"
+        ],
+        "description": "What a violation of the json schema of an entity does to the plan",
+        "default": "warn"
+      },
+      "unknown_fields": {
+        "type": "string",
+        "enum": [
+          "error",
+          "warn",
+          "ignore"
+        ],
+        "description": "What a field the format of an entity ignores does to the plan",
+        "default": "warn"
+      },
+      "takeover": {
+        "type": "boolean",
+        "description": "Writes and deletes the entities a remote catalog or an outside tool manages as code",
+        "default": false
+      },
+      "strict": {
+        "type": "boolean",
+        "description": "Every warning fails the plan",
+        "default": false
+      },
+      "show_secrets": {
+        "type": "boolean",
+        "description": "Shows the values of the secrets in the diffs",
+        "default": false
+      },
+      "plan_hash": {
+        "type": "string",
+        "description": "For an apply: the hash of the plan it is expected to do"
+      }
+    },
+    "example": {
+      "missing_refs": "error",
+      "dangling_refs": "error",
+      "schema": "warn",
+      "unknown_fields": "warn",
+      "takeover": false,
+      "strict": false,
+      "show_secrets": false
+    }
+  },
+  "ResourcesPlanEnvelope": {
+    "type": "object",
+    "description": "The entities to plan, with the options of the plan",
+    "required": [
+      "resources"
+    ],
+    "properties": {
+      "options": {
+        "$ref": "#/components/schemas/ResourcesPlanOptions"
+      },
+      "resources": {
+        "type": "array",
+        "description": "The entities to plan",
+        "items": {
+          "$ref": "#/components/schemas/ResourcesPlanEntry"
+        }
+      }
+    },
+    "example": {
+      "options": {
+        "missing_refs": "warn"
+      },
+      "resources": [
+        {
+          "kind": "proxy.otoroshi.io/Route",
+          "id": "route_users",
+          "name": "users",
+          "frontend": {
+            "domains": [
+              "api.oto.tools/users"
+            ]
+          },
+          "backend_ref": "backend_users"
+        }
+      ]
+    }
+  },
+  "ResourcesPlanPayload": {
+    "description": "The entities to plan: a list of entities, an envelope with the options of the plan, or a single entity",
+    "anyOf": [
+      {
+        "type": "array",
+        "description": "The entities to plan",
+        "items": {
+          "$ref": "#/components/schemas/ResourcesPlanEntry"
+        }
+      },
+      {
+        "$ref": "#/components/schemas/ResourcesPlanEnvelope"
+      },
+      {
+        "$ref": "#/components/schemas/ResourcesPlanEntry"
+      }
+    ],
+    "example": [
+      {
+        "kind": "proxy.otoroshi.io/Route",
+        "id": "route_users",
+        "name": "users",
+        "frontend": {
+          "domains": [
+            "api.oto.tools/users"
+          ]
+        },
+        "backend_ref": "backend_users"
+      },
+      {
+        "kind": "proxy.otoroshi.io/Backend",
+        "id": "backend_legacy",
+        "$delete": true
+      }
+    ]
+  },
+  "ResourcesPlanSummary": {
+    "type": "object",
+    "description": "The counts of a plan: the actions count the entities without error",
+    "properties": {
+      "documents": {
+        "type": "integer",
+        "description": "The documents of the payload (yaml documents, lines of ndjson, items of a json array)"
+      },
+      "entities": {
+        "type": "integer",
+        "description": "The entities of the payload"
+      },
+      "create": {
+        "type": "integer",
+        "description": "The entities created"
+      },
+      "update": {
+        "type": "integer",
+        "description": "The entities updated"
+      },
+      "unchanged": {
+        "type": "integer",
+        "description": "The entities left as they are stored"
+      },
+      "delete": {
+        "type": "integer",
+        "description": "The entities deleted"
+      },
+      "invalid": {
+        "type": "integer",
+        "description": "The entities holding an error"
+      },
+      "refused": {
+        "type": "integer",
+        "description": "The entities the caller cannot write, or managed as code by someone else"
+      },
+      "errors": {
+        "type": "integer",
+        "description": "The errors of the plan"
+      },
+      "warnings": {
+        "type": "integer",
+        "description": "The warnings of the plan"
+      }
+    },
+    "example": {
+      "documents": 2,
+      "entities": 2,
+      "create": 1,
+      "update": 0,
+      "unchanged": 0,
+      "delete": 1,
+      "invalid": 0,
+      "refused": 0,
+      "errors": 0,
+      "warnings": 0
+    }
+  },
+  "ResourcesPlanInputError": {
+    "type": "object",
+    "description": "A document of the payload that cannot be read",
+    "properties": {
+      "document": {
+        "type": "integer",
+        "description": "The position of the document in the payload"
+      },
+      "line": {
+        "type": "integer",
+        "description": "The line where the document starts, for yaml and ndjson"
+      },
+      "stage": {
+        "type": "string",
+        "description": "Always `parse`"
+      },
+      "message": {
+        "type": "string",
+        "description": "Why the document cannot be read"
+      }
+    },
+    "example": {
+      "document": 3,
+      "line": 27,
+      "stage": "parse",
+      "message": "the document is not valid yaml: ..."
+    }
+  },
+  "ResourcesPlanIssue": {
+    "type": "object",
+    "description": "An error or a warning about an entity of a plan",
+    "properties": {
+      "stage": {
+        "type": "string",
+        "description": "The check that found it",
+        "enum": [
+          "kind",
+          "id",
+          "duplicate",
+          "rights",
+          "ownership",
+          "schema",
+          "format",
+          "unknown_fields",
+          "validation",
+          "references",
+          "dangling",
+          "delete"
+        ]
+      },
+      "message": {
+        "type": "string",
+        "description": "What it is"
+      },
+      "path": {
+        "type": "string",
+        "description": "The json pointer of what it is about in the entity"
+      }
+    },
+    "example": {
+      "stage": "references",
+      "path": "/backend_ref",
+      "message": "proxy.otoroshi.io/Backend 'backend_users' does not exist and is not in the plan"
+    }
+  },
+  "ResourcesPlanDiffOperation": {
+    "type": "object",
+    "description": "A difference between the stored entity and the planned one, as a json patch operation (RFC 6902) with the value it replaces or removes",
+    "properties": {
+      "op": {
+        "type": "string",
+        "description": "The operation",
+        "enum": [
+          "add",
+          "remove",
+          "replace"
+        ]
+      },
+      "path": {
+        "type": "string",
+        "description": "The json pointer of the value in the entity"
+      },
+      "old_value": {
+        "description": "The stored value, for a replace or a remove (masked for a secret)"
+      },
+      "value": {
+        "description": "The planned value, for an add or a replace (masked for a secret)"
+      }
+    },
+    "example": {
+      "op": "replace",
+      "path": "/name",
+      "old_value": "users",
+      "value": "users api"
+    }
+  },
+  "ResourcesPlanReference": {
+    "type": "object",
+    "description": "A reference of an entity to another entity, a plugin, a plan of an api or a part of the entity itself, and what it resolves to",
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "The json pointer of the reference in the entity"
+      },
+      "id": {
+        "type": "string",
+        "description": "What the reference points to"
+      },
+      "type": {
+        "type": "string",
+        "description": "What kind of thing it points to",
+        "enum": [
+          "entity",
+          "plugin",
+          "api_plan",
+          "inner"
+        ]
+      },
+      "kind": {
+        "type": "string",
+        "description": "The kind of the entity it points to (`<group>/<kind>`)"
+      },
+      "api": {
+        "type": "string",
+        "description": "For a plan of an api, the id of the api"
+      },
+      "of": {
+        "type": "string",
+        "description": "For a part of the entity itself, what it is one of"
+      },
+      "status": {
+        "type": "string",
+        "description": "What the reference resolves to: an entity left as it is stored, an entity the plan writes, an entity the plan deletes, nothing, a part of the entity, something otoroshi provides, a plugin of the classpath, a value computed at runtime or a pattern, a kind this instance does not serve",
+        "enum": [
+          "stored",
+          "planned",
+          "deleted",
+          "missing",
+          "inner",
+          "builtin",
+          "available",
+          "unchecked",
+          "unavailable"
+        ]
+      },
+      "action": {
+        "type": "string",
+        "description": "What the plan does to the entity it points to, when the plan writes or deletes it"
+      },
+      "message": {
+        "type": "string",
+        "description": "More about the resolution"
+      }
+    },
+    "example": {
+      "path": "/backend_ref",
+      "id": "backend_users",
+      "type": "entity",
+      "kind": "proxy.otoroshi.io/Backend",
+      "status": "planned",
+      "action": "create"
+    }
+  },
+  "ResourcesPlanReferencer": {
+    "type": "object",
+    "description": "An entity that points to an entity the plan deletes",
+    "properties": {
+      "kind": {
+        "type": "string",
+        "description": "Its kind (`<group>/<kind>`)"
+      },
+      "id": {
+        "type": "string",
+        "nullable": true,
+        "description": "Its id, null when the caller cannot read it"
+      },
+      "path": {
+        "type": "string",
+        "description": "The json pointer of the reference in it"
+      },
+      "stored": {
+        "type": "boolean",
+        "description": "True for a stored entity the plan leaves in place, false for an entity of the plan"
+      },
+      "hidden": {
+        "type": "boolean",
+        "description": "True when the caller cannot read it"
+      }
+    },
+    "example": {
+      "kind": "proxy.otoroshi.io/Route",
+      "id": "route_legacy",
+      "path": "/backend_ref",
+      "stored": true
+    }
+  },
+  "ResourcesPlanEntity": {
+    "type": "object",
+    "description": "An entity of the payload and what the plan does with it",
+    "properties": {
+      "index": {
+        "type": "integer",
+        "description": "Its position among the entities of the payload"
+      },
+      "document": {
+        "type": "integer",
+        "description": "The document it comes from"
+      },
+      "position": {
+        "type": "integer",
+        "description": "Its position in its document, when the document is a list of entities"
+      },
+      "line": {
+        "type": "integer",
+        "description": "The line where its document starts, for yaml and ndjson"
+      },
+      "kind": {
+        "type": "string",
+        "nullable": true,
+        "description": "Its kind (`<group>/<kind>`), as written when it is unknown"
+      },
+      "id": {
+        "type": "string",
+        "nullable": true,
+        "description": "Its id"
+      },
+      "name": {
+        "type": "string",
+        "nullable": true,
+        "description": "Its name"
+      },
+      "action": {
+        "type": "string",
+        "nullable": true,
+        "description": "What the plan does with it, when it holds no error",
+        "enum": [
+          "create",
+          "update",
+          "unchanged",
+          "delete"
+        ]
+      },
+      "status": {
+        "type": "string",
+        "description": "ok, with warnings, invalid (it holds errors), or refused (the caller cannot write it, or someone else manages it as code)",
+        "enum": [
+          "ok",
+          "warning",
+          "invalid",
+          "refused"
+        ]
+      },
+      "location": {
+        "type": "object",
+        "nullable": true,
+        "description": "Its location",
+        "properties": {
+          "tenant": {
+            "type": "string",
+            "description": "Its tenant"
+          },
+          "teams": {
+            "type": "array",
+            "description": "Its teams",
+            "items": {
+              "type": "string",
+              "description": "A team"
+            }
+          }
+        }
+      },
+      "owner": {
+        "type": "object",
+        "description": "Who manages it, from its `metadata.created_by`",
+        "properties": {
+          "stored": {
+            "type": "string",
+            "nullable": true,
+            "description": "The one of the stored entity"
+          },
+          "planned": {
+            "type": "string",
+            "nullable": true,
+            "description": "The one of the planned entity"
+          }
+        }
+      },
+      "diff": {
+        "type": "array",
+        "description": "The differences between the stored entity and the planned one",
+        "items": {
+          "$ref": "#/components/schemas/ResourcesPlanDiffOperation"
+        }
+      },
+      "references": {
+        "type": "array",
+        "description": "Its references, resolved",
+        "items": {
+          "$ref": "#/components/schemas/ResourcesPlanReference"
+        }
+      },
+      "referenced_by": {
+        "type": "array",
+        "description": "For a deletion, the entities that point to it",
+        "items": {
+          "$ref": "#/components/schemas/ResourcesPlanReferencer"
+        }
+      },
+      "errors": {
+        "type": "array",
+        "description": "What prevents the plan from being applied",
+        "items": {
+          "$ref": "#/components/schemas/ResourcesPlanIssue"
+        }
+      },
+      "warnings": {
+        "type": "array",
+        "description": "What does not prevent it",
+        "items": {
+          "$ref": "#/components/schemas/ResourcesPlanIssue"
+        }
+      }
+    },
+    "example": {
+      "index": 0,
+      "document": 0,
+      "kind": "proxy.otoroshi.io/Route",
+      "id": "route_users",
+      "name": "users api",
+      "action": "update",
+      "status": "ok",
+      "location": {
+        "tenant": "default",
+        "teams": [
+          "default"
+        ]
+      },
+      "owner": {
+        "stored": null,
+        "planned": null
+      },
+      "diff": [
+        {
+          "op": "replace",
+          "path": "/name",
+          "old_value": "users",
+          "value": "users api"
+        }
+      ],
+      "references": [
+        {
+          "path": "/backend_ref",
+          "id": "backend_users",
+          "type": "entity",
+          "kind": "proxy.otoroshi.io/Backend",
+          "status": "stored"
+        }
+      ],
+      "referenced_by": [],
+      "errors": [],
+      "warnings": []
+    }
+  },
+  "ResourcesApplyOperation": {
+    "type": "object",
+    "description": "An operation of an apply",
+    "properties": {
+      "kind": {
+        "type": "string",
+        "description": "The kind of the entity"
+      },
+      "id": {
+        "type": "string",
+        "description": "The id of the entity"
+      },
+      "action": {
+        "type": "string",
+        "description": "What the operation does",
+        "enum": [
+          "create",
+          "update",
+          "delete"
+        ]
+      },
+      "status": {
+        "type": "string",
+        "description": "What became of it: done, undone, not undone, failed, or not run after a failure",
+        "enum": [
+          "done",
+          "rolled_back",
+          "rollback_failed",
+          "failed",
+          "not_run"
+        ]
+      },
+      "error": {
+        "type": "string",
+        "description": "Why it failed, or why it could not be undone"
+      }
+    },
+    "example": {
+      "kind": "proxy.otoroshi.io/Route",
+      "id": "route_users",
+      "action": "update",
+      "status": "done"
+    }
+  },
+  "ResourcesApplyOutcome": {
+    "type": "object",
+    "description": "What an apply did",
+    "properties": {
+      "status": {
+        "type": "string",
+        "description": "applied, nothing to apply, rolled back (an operation failed and the ones done before it were undone), rollback failed (some of them could not be undone), refused (nothing was written)",
+        "enum": [
+          "applied",
+          "nothing_to_apply",
+          "rolled_back",
+          "rollback_failed",
+          "refused"
+        ]
+      },
+      "reason": {
+        "type": "string",
+        "description": "Why the apply was refused or failed"
+      },
+      "operations": {
+        "type": "array",
+        "description": "The operations, in the order they were run",
+        "items": {
+          "$ref": "#/components/schemas/ResourcesApplyOperation"
+        }
+      }
+    },
+    "example": {
+      "status": "applied",
+      "operations": [
+        {
+          "kind": "proxy.otoroshi.io/Route",
+          "id": "route_users",
+          "action": "update",
+          "status": "done"
+        }
+      ]
+    }
+  },
+  "ResourcesPlanReport": {
+    "type": "object",
+    "description": "The plan of a set of entities, and the outcome of its apply",
+    "properties": {
+      "mode": {
+        "type": "string",
+        "description": "plan, or apply",
+        "enum": [
+          "plan",
+          "apply"
+        ]
+      },
+      "valid": {
+        "type": "boolean",
+        "description": "True when no entity holds an error and every document can be read"
+      },
+      "applied": {
+        "type": "boolean",
+        "description": "True when the plan was applied"
+      },
+      "plan_hash": {
+        "type": "string",
+        "description": "The hash of the plan: of the entities, of the stored ones they replace and of what their references point to"
+      },
+      "options": {
+        "$ref": "#/components/schemas/ResourcesPlanOptions"
+      },
+      "summary": {
+        "$ref": "#/components/schemas/ResourcesPlanSummary"
+      },
+      "errors": {
+        "type": "array",
+        "description": "The documents that cannot be read",
+        "items": {
+          "$ref": "#/components/schemas/ResourcesPlanInputError"
+        }
+      },
+      "entities": {
+        "type": "array",
+        "description": "The entities of the payload, in its order",
+        "items": {
+          "$ref": "#/components/schemas/ResourcesPlanEntity"
+        }
+      },
+      "order": {
+        "type": "array",
+        "description": "The writes then the deletions of an apply, in their order (`<action> <kind>:<id>`)",
+        "items": {
+          "type": "string",
+          "description": "An operation"
+        }
+      },
+      "apply": {
+        "$ref": "#/components/schemas/ResourcesApplyOutcome"
+      }
+    },
+    "example": {
+      "mode": "plan",
+      "valid": true,
+      "applied": false,
+      "plan_hash": "sha256:9f2c0e7a51b4d3e8c6a1f0b2d4e6a8c0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2",
+      "options": {
+        "missing_refs": "error",
+        "dangling_refs": "error",
+        "schema": "warn",
+        "unknown_fields": "warn",
+        "takeover": false,
+        "strict": false,
+        "show_secrets": false
+      },
+      "summary": {
+        "documents": 1,
+        "entities": 1,
+        "create": 0,
+        "update": 1,
+        "unchanged": 0,
+        "delete": 0,
+        "invalid": 0,
+        "refused": 0,
+        "errors": 0,
+        "warnings": 0
+      },
+      "errors": [],
+      "entities": [
+        {
+          "index": 0,
+          "document": 0,
+          "kind": "proxy.otoroshi.io/Route",
+          "id": "route_users",
+          "name": "users api",
+          "action": "update",
+          "status": "ok",
+          "location": {
+            "tenant": "default",
+            "teams": [
+              "default"
+            ]
+          },
+          "owner": {
+            "stored": null,
+            "planned": null
+          },
+          "diff": [
+            {
+              "op": "replace",
+              "path": "/name",
+              "old_value": "users",
+              "value": "users api"
+            }
+          ],
+          "references": [
+            {
+              "path": "/backend_ref",
+              "id": "backend_users",
+              "type": "entity",
+              "kind": "proxy.otoroshi.io/Backend",
+              "status": "stored"
+            }
+          ],
+          "referenced_by": [],
+          "errors": [],
+          "warnings": []
+        }
+      ],
+      "order": [
+        "update proxy.otoroshi.io/Route:route_users"
+      ]
+    }
   }
 }

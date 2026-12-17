@@ -289,6 +289,8 @@ Response (also NDJSON):
 
 A bulk endpoint never returns a single `4xx` for the whole stream — each line carries its own status, so partial successes are normal.
 
+To write entities of several kinds at once, all or nothing, after checking their references to each other and reviewing the diff of each one, see [Plan and apply a set of entities](./resources-plan-and-apply.md).
+
 ## Templates and schemas
 
 Two helpers are available to build clients, forms or generators:

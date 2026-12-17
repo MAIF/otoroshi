@@ -67,5 +67,386 @@
         }
       }
     }
+  },
+  "/api/resources/_plan": {
+    "post": {
+      "tags": [
+        "resources"
+      ],
+      "summary": "Plan the creation, the update and the deletion of a set of entities",
+      "description": "Answers what an apply of the entities would do, without writing anything: for each entity, whether it is created, updated (with the diff between the stored entity and the new one), deleted or left unchanged, and what prevents it. Each entity goes through the checks of a write of the generic api (rights, format, write checks), its json schema, the fields its format ignores, its ownership (an entity a remote catalog or an outside tool manages as code), and its references to other entities, resolved against the entities of the payload and the stored ones. The deletion of an entity other entities still reference is reported. The plan gives the order an apply follows, and a hash an apply can be asked to match. An entity has to have an id, so that applying a plan twice does the same",
+      "operationId": "otoroshi.controllers.adminapi.ResourcesPlanController.planResources",
+      "parameters": [
+        {
+          "name": "missing_refs",
+          "in": "query",
+          "required": false,
+          "description": "What a reference to an entity that is neither in the payload nor stored does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `error`. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warn",
+              "ignore"
+            ],
+            "default": "error"
+          }
+        },
+        {
+          "name": "dangling_refs",
+          "in": "query",
+          "required": false,
+          "description": "What a reference to an entity the plan deletes, or the deletion of an entity other entities still reference does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `error`. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warn",
+              "ignore"
+            ],
+            "default": "error"
+          }
+        },
+        {
+          "name": "schema",
+          "in": "query",
+          "required": false,
+          "description": "What a violation of the json schema of an entity does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `warn`. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warn",
+              "ignore"
+            ],
+            "default": "warn"
+          }
+        },
+        {
+          "name": "unknown_fields",
+          "in": "query",
+          "required": false,
+          "description": "What a field the format of an entity ignores (a typo, a field read under another name, items dropped from an array) does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `warn`. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warn",
+              "ignore"
+            ],
+            "default": "warn"
+          }
+        },
+        {
+          "name": "takeover",
+          "in": "query",
+          "required": false,
+          "description": "Writes and deletes the entities a remote catalog or an outside tool manages as code (`metadata.created_by` set to `remote_catalog=<id>` or `external=<tool>`), refused otherwise. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        {
+          "name": "strict",
+          "in": "query",
+          "required": false,
+          "description": "Every warning fails the plan. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        {
+          "name": "show_secrets",
+          "in": "query",
+          "required": false,
+          "description": "Shows the values of the secrets in the diffs (the fields named like a secret, a password, a private key), masked otherwise. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      ],
+      "security": [
+        {
+          "otoroshi_auth": []
+        }
+      ],
+      "requestBody": {
+        "description": "The entities to plan: a json array of entities, a json envelope with options, a single entity, ndjson (one entity per line), or yaml documents separated by `---` lines. An entity is flat (its `kind` then its fields) or kubernetes style (`apiVersion`, `kind`, `metadata.name`, `spec`); `\"$delete\": true` asks for its deletion",
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ResourcesPlanPayload"
+            }
+          },
+          "application/yaml": {
+            "schema": {
+              "type": "string",
+              "description": "Yaml documents separated by `---` lines, one entity (or a list of entities) per document",
+              "example": "apiVersion: proxy.otoroshi.io/v1\nkind: Backend\nmetadata:\n  name: backend_users\nspec:\n  name: users backend\n  backend:\n    targets:\n      - hostname: users.internal.oto.tools\n        port: 8080\n---\nkind: proxy.otoroshi.io/Route\nid: route_users\nname: users\nfrontend:\n  domains:\n    - api.oto.tools/users\nbackend_ref: backend_users\n"
+            }
+          },
+          "application/x-ndjson": {
+            "schema": {
+              "$ref": "#/components/schemas/ResourcesPlanEntry"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "The plan, valid or not: `valid` is false when an entity holds an error or a document cannot be read",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResourcesPlanReport"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "An option has an invalid value, or the credentials are missing",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "The credentials are wrong, or they do not give access to the admin api",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "The quotas of the credentials, or the number of calls allowed per ip address, are exceeded",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/resources/_apply": {
+    "post": {
+      "tags": [
+        "resources"
+      ],
+      "summary": "Apply the creation, the update and the deletion of a set of entities at once",
+      "description": "Computes the plan of the entities (see `POST /api/resources/_plan`) and applies it when it holds no error, all or nothing: the entities are written then deleted in the order of the plan, through the write and delete paths of the generic api. When a write or a deletion fails, the ones done before it are undone in reverse order, by putting back each entity as it was stored just before. What a deletion takes with it (the subscriptions and the apikeys of an api, the apikeys of a subscription) is not put back. The answer is the plan, with the outcome of the apply",
+      "operationId": "otoroshi.controllers.adminapi.ResourcesPlanController.applyResources",
+      "parameters": [
+        {
+          "name": "missing_refs",
+          "in": "query",
+          "required": false,
+          "description": "What a reference to an entity that is neither in the payload nor stored does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `error`. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warn",
+              "ignore"
+            ],
+            "default": "error"
+          }
+        },
+        {
+          "name": "dangling_refs",
+          "in": "query",
+          "required": false,
+          "description": "What a reference to an entity the plan deletes, or the deletion of an entity other entities still reference does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `error`. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warn",
+              "ignore"
+            ],
+            "default": "error"
+          }
+        },
+        {
+          "name": "schema",
+          "in": "query",
+          "required": false,
+          "description": "What a violation of the json schema of an entity does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `warn`. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warn",
+              "ignore"
+            ],
+            "default": "warn"
+          }
+        },
+        {
+          "name": "unknown_fields",
+          "in": "query",
+          "required": false,
+          "description": "What a field the format of an entity ignores (a typo, a field read under another name, items dropped from an array) does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `warn`. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warn",
+              "ignore"
+            ],
+            "default": "warn"
+          }
+        },
+        {
+          "name": "takeover",
+          "in": "query",
+          "required": false,
+          "description": "Writes and deletes the entities a remote catalog or an outside tool manages as code (`metadata.created_by` set to `remote_catalog=<id>` or `external=<tool>`), refused otherwise. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        {
+          "name": "strict",
+          "in": "query",
+          "required": false,
+          "description": "Every warning fails the plan. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        {
+          "name": "show_secrets",
+          "in": "query",
+          "required": false,
+          "description": "Shows the values of the secrets in the diffs (the fields named like a secret, a password, a private key), masked otherwise. Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        {
+          "name": "plan_hash",
+          "in": "query",
+          "required": false,
+          "description": "The `plan_hash` of the plan this apply is expected to do: the apply is refused when the plan computed again differs (an entity changed since). Also accepted in the `options` of a json envelope",
+          "schema": {
+            "type": "string",
+            "example": "sha256:9f2c0e7a51b4d3e8c6a1f0b2d4e6a8c0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2"
+          }
+        }
+      ],
+      "security": [
+        {
+          "otoroshi_auth": []
+        }
+      ],
+      "requestBody": {
+        "description": "The entities to plan: a json array of entities, a json envelope with options, a single entity, ndjson (one entity per line), or yaml documents separated by `---` lines. An entity is flat (its `kind` then its fields) or kubernetes style (`apiVersion`, `kind`, `metadata.name`, `spec`); `\"$delete\": true` asks for its deletion",
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ResourcesPlanPayload"
+            }
+          },
+          "application/yaml": {
+            "schema": {
+              "type": "string",
+              "description": "Yaml documents separated by `---` lines, one entity (or a list of entities) per document",
+              "example": "apiVersion: proxy.otoroshi.io/v1\nkind: Backend\nmetadata:\n  name: backend_users\nspec:\n  name: users backend\n  backend:\n    targets:\n      - hostname: users.internal.oto.tools\n        port: 8080\n---\nkind: proxy.otoroshi.io/Route\nid: route_users\nname: users\nfrontend:\n  domains:\n    - api.oto.tools/users\nbackend_ref: backend_users\n"
+            }
+          },
+          "application/x-ndjson": {
+            "schema": {
+              "$ref": "#/components/schemas/ResourcesPlanEntry"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "The plan is applied: every entity was written or deleted (or there was nothing to do)",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResourcesPlanReport"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "The plan holds errors and nothing was written (the plan is answered), an option has an invalid value, or the credentials are missing",
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ResourcesPlanReport"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ErrorResponse"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "The credentials are wrong, or they do not give access to the admin api",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "Nothing was written: the plan differs from the `plan_hash` expected, or another apply is writing some of its entities",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResourcesPlanReport"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "The quotas of the credentials, or the number of calls allowed per ip address, are exceeded",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "A write or a deletion failed: the operations done before it were undone, `apply.status` says whether all of them could be",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResourcesPlanReport"
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }

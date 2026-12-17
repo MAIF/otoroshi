@@ -509,6 +509,7 @@ class ProgrammaticOtoroshiComponents(_serverConfig: play.core.server.ServerConfi
   lazy val pkiController             = wire[PkiController]
   lazy val usersController           = wire[UsersController]
   lazy val templatesController       = wire[TemplatesController]
+  lazy val resourcesPlanController   = wire[ResourcesPlanController]
 
   lazy val healthController = wire[HealthController]
   lazy val eventsController = wire[EventsController]

@@ -348,6 +348,9 @@ class RemoteCatalogEngine(env: Env) {
     }
   }
 
+  // TODO: compute the dry run of a catalog with the plans of the admin api (otoroshi.api.plan.ResourcesPlanner, #3053):
+  //  its report would give the diff of each entity, the fields its format ignores, the violations of its json schema and
+  //  its references to other entities, instead of counts per kind
   def dryRun(catalog: RemoteCatalog, args: JsObject, trigger: RemoteCatalogTrigger)(using
       ec: ExecutionContext,
       ev: Env
