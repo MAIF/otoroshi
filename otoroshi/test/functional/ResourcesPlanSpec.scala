@@ -184,6 +184,40 @@ class ResourcesPlanSpec extends PluginsTestSpecBase {
       }
     }
 
+    "read ndjson, one entity per line, flat and kubernetes style, and report the lines it cannot read" in {
+      val (b, r, k)        = (uid("plan-backend"), uid("plan-route"), uid("plan-backend"))
+      val kube             = Json.obj(
+        "apiVersion" -> "proxy.otoroshi.io/v1",
+        "kind"       -> "Backend",
+        "metadata"   -> Json.obj("name" -> k),
+        "spec"       -> ((backend(k) - "kind") - "id")
+      )
+      val ndjson           = Seq(
+        Json.stringify(backend(b)),
+        "",
+        Json.stringify(route(r, b)),
+        Json.stringify(kube),
+        """{"kind":"Route", "id": broken"""
+      ).mkString("\n")
+      val (report, status) = call("/api/resources/_plan", ndjson, "application/x-ndjson")
+      withClue(clue(report)) {
+        status mustBe 200
+        (report \ "valid").as[Boolean] mustBe false
+        (report \ "summary" \ "create").as[Int] mustBe 3
+        // the blank line is no entity, but it counts in the lines
+        (report \ "entities").as[Seq[JsValue]].map(e => ((e \ "id").as[String], (e \ "document").as[Int], (e \ "line").as[Int])) mustBe Seq(
+          (b, 0, 1),
+          (r, 2, 3),
+          (k, 3, 4)
+        )
+        (reference(report, r, "/backend_ref") \ "status").as[String] mustBe "planned"
+        (report \ "errors").as[Seq[JsValue]].map(e => ((e \ "document").as[Int], (e \ "line").as[Int], (e \ "stage").as[String])) mustBe Seq(
+          (4, 5, "parse")
+        )
+      }
+      this.status(s"/apis/proxy.otoroshi.io/v1/backends/$b") mustBe 404
+    }
+
     "report an entity given twice, and refuse bad options" in {
       val b                = uid("plan-backend")
       val (report, status) = plan(Seq(backend(b), backend(b, "again")))
