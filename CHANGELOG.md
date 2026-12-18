@@ -6,6 +6,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [18.3.0] - 2026-12-18
+
+
+https://github.com/MAIF/otoroshi/milestone/146?closed=1
+https://github.com/MAIF/otoroshi/compare/v18.2.1...v18.3.0
+https://github.com/MAIF/otoroshi/releases/tag/v18.3.0
+
+
+### Added 
+
+- Exact routes and routes with named params cannot strip a public path prefix the backend does not know about (#3008 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- Fallback on legacy throttling/quotas mechanism when distributed redis breaks (#3009 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- Add metadata on plugins to display useful informations in UI and documentation (#3012 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- `Apis`: Apis should be able to manage external route (#3014 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- redirect to user analytics dashboard when no global ES (#3020 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- Admin api to plan and apply a set of resources (#3053 fixed by [mathieuancelin](https://github.com/mathieuancelin))       
+      
+
+### Fixed 
+
+- Legacy quotas disappears after showing throttling strategy in apikey UI (#2996 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- No feedback when clicking update button on an entity (#2997 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- Generic admin api does not send yaml on /_template when asked (#2999 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- Negative Content-Length for downloads larger than 2 GiB (#3000 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- The HTTP/3 server delays streamed responses and reads the whole body of the backend without backpressure (#3004 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- The HTTP/3 client waits for the end of the response, buffers whole bodies and corrupts binary ones (#3006 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- Canary plugin UI breaks config. (#3010 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- Remote catalog does not emit audit events (#3015 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- Documentation still has some 404 links (#3017 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- TLS on the User Analytics data exporter only works with a public certificate (#3024 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- The redis stateful clients cannot trust otoroshi certificates nor present a client certificate (#3026 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- Traffic mirroring sends an empty body to the mirror target (#3029 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- Eureka target plugins never get the instances of their Eureka server (#3030 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- A git remote catalog that follows a tag fails on every sync after the first one (#3038 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- A bitbucketserver remote catalog cannot follow a tag (#3040 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- An api subscription cannot have a rate limit and quotas of its own (#3043 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- A metadata entry or a tag removed from an api subscription stays on its key when it was added after the key was minted (#3044 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- A key whose throttling settings change keeps counting with the old ones until its counter is idle (#3045 fixed by [mathieuancelin](https://github.com/mathieuancelin))
+- The api key of an api subscription is created in the default location, not in the one of its subscription (#3050 fixed by [mathieuancelin](https://github.com/mathieuancelin))       
+      
+
+### Contributors
+
+* @mathieuancelin
+* @firesalp
+
 ## [18.2.1] - 2026-12-07
 
 
