@@ -98,6 +98,9 @@ export function ResourceLoaderPage({ setTitle }) {
     setTitle('Resources loader');
   }, []);
 
+  // TODO: show the plan of the resources before importing them (POST /api/resources/_plan, #3053: the diff of each
+  //  entity, its references to other entities, its errors), then import them all or nothing with
+  //  POST /api/resources/_apply instead of one call per entity
   const loadResources = () => {
     BackOfficeServices.createResources(rawResources).then((res) => {
       if (Array.isArray(res.created))

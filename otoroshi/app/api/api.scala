@@ -1390,11 +1390,24 @@ class OtoroshiResources(env: Env) {
 
 object GenericApiController {
 
+  // resources whose typed controllers require a role on top of the location rights: the generic api requires the same,
+  // and so do the plans of the admin api (otoroshi.api.plan)
+  val resourcesRole: Map[(String, String), RightsChecker] = Map(
+    ("security.otoroshi.io", "admins")            -> RightsChecker.TenantAdminOnly,
+    ("security.otoroshi.io", "admin-sessions")    -> RightsChecker.TenantAdminOnly,
+    ("security.otoroshi.io", "auth-module-users") -> RightsChecker.TenantAdminOnly,
+    // a policy can take rights away from any user, a super admin included: only a super admin writes them
+    ("security.otoroshi.io", "user-rights-policies") -> RightsChecker.SuperAdminOnly,
+    ("config.otoroshi.io", "global-configs")      -> RightsChecker.SuperAdminOnly,
+    // a remote catalog writes any entity it describes, and its sources can run commands
+    ("catalogs.otoroshi.io", "remote-catalogs")   -> RightsChecker.SuperAdminOnly
+  )
+
   // whether a write changed the stored entity: the json stored before it and the one it stored, without the timestamps
   // every write stamps. The defaults and the normalisations of the format and of the write validators are covered
   def changed(before: JsValue, after: JsValue): Boolean = withoutStamps(before) != withoutStamps(after)
 
-  private def withoutStamps(json: JsValue): JsValue = json match {
+  def withoutStamps(json: JsValue): JsValue = json match {
     case obj: JsObject =>
       obj.value.get("metadata") match {
         case Some(metadata: JsObject) =>
@@ -1968,17 +1981,7 @@ class GenericApiController(ApiAction: ApiAction, DocAction: DocAction, cc: Contr
     }
   }
 
-  // resources whose typed controllers require a role on top of the location rights: the generic api requires the same
-  private val resourcesRole: Map[(String, String), RightsChecker] = Map(
-    ("security.otoroshi.io", "admins")            -> RightsChecker.TenantAdminOnly,
-    ("security.otoroshi.io", "admin-sessions")    -> RightsChecker.TenantAdminOnly,
-    ("security.otoroshi.io", "auth-module-users") -> RightsChecker.TenantAdminOnly,
-    // a policy can take rights away from any user, a super admin included: only a super admin writes them
-    ("security.otoroshi.io", "user-rights-policies") -> RightsChecker.SuperAdminOnly,
-    ("config.otoroshi.io", "global-configs")      -> RightsChecker.SuperAdminOnly,
-    // a remote catalog writes any entity it describes, and its sources can run commands
-    ("catalogs.otoroshi.io", "remote-catalogs")   -> RightsChecker.SuperAdminOnly
-  )
+  private def resourcesRole: Map[(String, String), RightsChecker] = GenericApiController.resourcesRole
 
   // the location of a stored entity is not enough for the ones that carry the rights of their holder (admins,
   // apikeys): rewriting or deleting one that has more rights than the caller would let it take over, or lock out, a

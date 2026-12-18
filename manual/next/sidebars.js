@@ -97,6 +97,7 @@ const sidebars = {
         'topics/workflows-input',
         'topics/workflows-editor',
         'topics/remote-catalogs',
+        'topics/resources-plan-and-apply',
         'topics/kubernetes-gateway-api',
         'topics/admin-extensions',
         'topics/otoroshictl',

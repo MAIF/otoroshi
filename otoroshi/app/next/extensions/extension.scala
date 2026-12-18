@@ -187,6 +187,10 @@ trait AdminExtension {
   // extension can emit all the events it likes and none of them are ever stored, which is why
   // `analyticsQueries` above had nothing of anyone's to query
   def analyticsProjections(): Seq[otoroshi.next.analytics.exporter.AnalyticsProjection] = Seq.empty
+  // the references of the entities of this extension to other entities, and the ones in the configurations of its
+  // plugins: the plans of the admin api check them (see otoroshi.api.plan.EntityReferences)
+  def entityReferences(): Seq[otoroshi.api.plan.EntityReferencesRule]             = Seq.empty
+  def pluginReferences(): Seq[otoroshi.api.plan.PluginReferencesRule]             = Seq.empty
   def configuration: Configuration                                                = env.configuration
     .getOptional[Configuration](s"otoroshi.admin-extensions.configurations.${id.cleanup}")
     .getOrElse(Configuration.empty)
@@ -305,6 +309,12 @@ class AdminExtensions(env: Env, _extensions: Seq[AdminExtension]) {
   private val _analyticsProjections: Seq[otoroshi.next.analytics.exporter.AnalyticsProjection] =
     extensions.flatMap(_.analyticsProjections())
   def analyticsProjections(): Seq[otoroshi.next.analytics.exporter.AnalyticsProjection] = _analyticsProjections
+  private val _entityReferences: Seq[otoroshi.api.plan.EntityReferencesRule]           =
+    extensions.flatMap(_.entityReferences())
+  def entityReferences(): Seq[otoroshi.api.plan.EntityReferencesRule]                  = _entityReferences
+  private val _pluginReferences: Seq[otoroshi.api.plan.PluginReferencesRule]           =
+    extensions.flatMap(_.pluginReferences())
+  def pluginReferences(): Seq[otoroshi.api.plan.PluginReferencesRule]                  = _pluginReferences
   //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
   private val extCache = new UnboundedTrieMap[Class[?], Any]
