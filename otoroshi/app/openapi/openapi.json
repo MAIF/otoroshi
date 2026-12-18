@@ -3,7 +3,7 @@
   "info" : {
     "title" : "Otoroshi Admin API",
     "description" : "Admin API of the Otoroshi reverse proxy",
-    "version" : "18.2.1",
+    "version" : "18.3.0",
     "contact" : {
       "name" : "Otoroshi Team",
       "email" : "oss@maif.fr"
@@ -18,7 +18,7 @@
     "description" : "Otoroshi website"
   },
   "servers" : [ {
-    "url" : "http://otoroshi-api.oto.tools:42103",
+    "url" : "http://otoroshi-api.oto.tools:34527",
     "description" : "your local otoroshi server"
   } ],
   "tags" : [ {
@@ -200,7 +200,7 @@
     "description" : "The live and the past statistics of the traffic"
   }, {
     "name" : "resources",
-    "description" : "Build complete entities from partial definitions (json or yaml), ready to be created through the api"
+    "description" : "Build complete entities from partial definitions, and plan or apply a set of entities at once (json or yaml)"
   } ],
   "paths" : {
     "/api/analytics/alerts/{alertId}/events/{eventId}/seen" : {
@@ -5389,17 +5389,46 @@
         "summary" : "Build a new draft",
         "description" : "Answers a draft holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "proxy.otoroshi.io.Draft.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new draft",
+            "description" : "A new draft, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/proxy.otoroshi.io.Draft"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.Draft"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.Draft"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -5682,9 +5711,18 @@
       "post" : {
         "tags" : [ "user-analytics" ],
         "summary" : "Restore the default user dashboards",
-        "description" : "Creates again the default user dashboards that are missing (the ones whose `otoroshi-default-id` metadata no dashboard holds anymore). Existing dashboards are never modified. Super admins only.",
+        "description" : "Creates again the default user dashboards that are missing (the ones whose `otoroshi-default-id` metadata no dashboard holds anymore), only the ones of `default_id` when it is given. Existing dashboards are never modified. Super admins only.",
         "operationId" : "otoroshi.next.analytics.controllers.UserDashboardController.restoreDefaults",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "default_id",
+          "in" : "query",
+          "required" : false,
+          "description" : "The `otoroshi-default-id` of the default dashboards to create again, separated by commas (`analytics-default-overview`, `analytics-default-performance`, `analytics-default-errors`, `analytics-default-apis-routes`, `analytics-default-consumers`, `analytics-default-route`, `analytics-default-apikey`, `analytics-default-group`, `analytics-default-events`, `analytics-default-audit`, `analytics-default-alerts`, `analytics-default-health`). All the missing ones without it",
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "analytics-default-route"
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
@@ -5886,17 +5924,46 @@
         "summary" : "Build a new team",
         "description" : "Answers a team holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "organize.otoroshi.io.Team.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new team",
+            "description" : "A new team, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/organize.otoroshi.io.Team"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/organize.otoroshi.io.Team"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/organize.otoroshi.io.Team"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -6010,17 +6077,46 @@
         "summary" : "Build a new api",
         "description" : "Answers a api holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "apis.otoroshi.io.Api.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new api",
+            "description" : "A new api, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/apis.otoroshi.io.Api"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/apis.otoroshi.io.Api"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/apis.otoroshi.io.Api"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -8311,80 +8407,6 @@
         }
       }
     },
-    "/apis/security.otoroshi.io/v1/user-rights-policies/_template" : {
-      "get" : {
-        "tags" : [ "user-rights-policy", "security.otoroshi.io" ],
-        "summary" : "Build a new user-rights-policy",
-        "description" : "Answers a user-rights-policy holding the default value of each field, and a new id, ready to be changed and created.",
-        "operationId" : "security.otoroshi.io.UserRightsPolicy.template",
-        "parameters" : [ ],
-        "security" : [ {
-          "otoroshi_auth" : [ ]
-        } ],
-        "responses" : {
-          "200" : {
-            "description" : "A new user-rights-policy",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/security.otoroshi.io.UserRightsPolicy"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "The credentials are missing",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "The credentials are wrong, or they do not give access to this entity",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "The admin behind the credentials is not a super admin",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404" : {
-            "description" : "The kind of entity does not exist, or has no template",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429" : {
-            "description" : "The quotas of the credentials, or the number of calls allowed per ip address, are exceeded",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/apis/green-score.extensions.otoroshi.io/v1/green-scores/_bulk" : {
       "post" : {
         "tags" : [ "green-score", "green-score.extensions.otoroshi.io" ],
@@ -9227,17 +9249,46 @@
         "summary" : "Build a new apisubscription",
         "description" : "Answers a apisubscription holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "apis.otoroshi.io.ApiSubscription.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new apisubscription",
+            "description" : "A new apisubscription, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/apis.otoroshi.io.ApiSubscription"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/apis.otoroshi.io.ApiSubscription"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/apis.otoroshi.io.ApiSubscription"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -9264,6 +9315,253 @@
           },
           "404" : {
             "description" : "The kind of entity does not exist, or has no template",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "The quotas of the credentials, or the number of calls allowed per ip address, are exceeded",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/apis/security.otoroshi.io/v1/user-rights-policies/_template" : {
+      "get" : {
+        "tags" : [ "user-rights-policy", "security.otoroshi.io" ],
+        "summary" : "Build a new user-rights-policy",
+        "description" : "Answers a user-rights-policy holding the default value of each field, and a new id, ready to be changed and created.",
+        "operationId" : "security.otoroshi.io.UserRightsPolicy.template",
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "security" : [ {
+          "otoroshi_auth" : [ ]
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A new user-rights-policy, with its kind",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/security.otoroshi.io.UserRightsPolicy"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/security.otoroshi.io.UserRightsPolicy"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The credentials are missing",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The credentials are wrong, or they do not give access to this entity",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The admin behind the credentials is not a super admin",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The kind of entity does not exist, or has no template",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "The quotas of the credentials, or the number of calls allowed per ip address, are exceeded",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resources/_plan" : {
+      "post" : {
+        "tags" : [ "resources" ],
+        "summary" : "Plan the creation, the update and the deletion of a set of entities",
+        "description" : "Answers what an apply of the entities would do, without writing anything: for each entity, whether it is created, updated (with the diff between the stored entity and the new one), deleted or left unchanged, and what prevents it. Each entity goes through the checks of a write of the generic api (rights, format, write checks), its json schema, the fields its format ignores, its ownership (an entity a remote catalog or an outside tool manages as code), and its references to other entities, resolved against the entities of the payload and the stored ones. The deletion of an entity other entities still reference is reported. The plan gives the order an apply follows, and a hash an apply can be asked to match. An entity has to have an id, so that applying a plan twice does the same",
+        "operationId" : "otoroshi.controllers.adminapi.ResourcesPlanController.planResources",
+        "parameters" : [ {
+          "name" : "missing_refs",
+          "in" : "query",
+          "required" : false,
+          "description" : "What a reference to an entity that is neither in the payload nor stored does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `error`. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "default" : "error"
+          }
+        }, {
+          "name" : "dangling_refs",
+          "in" : "query",
+          "required" : false,
+          "description" : "What a reference to an entity the plan deletes, or the deletion of an entity other entities still reference does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `error`. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "default" : "error"
+          }
+        }, {
+          "name" : "schema",
+          "in" : "query",
+          "required" : false,
+          "description" : "What a violation of the json schema of an entity does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `warn`. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "default" : "warn"
+          }
+        }, {
+          "name" : "unknown_fields",
+          "in" : "query",
+          "required" : false,
+          "description" : "What a field the format of an entity ignores (a typo, a field read under another name, items dropped from an array) does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `warn`. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "default" : "warn"
+          }
+        }, {
+          "name" : "takeover",
+          "in" : "query",
+          "required" : false,
+          "description" : "Writes and deletes the entities a remote catalog or an outside tool manages as code (`metadata.created_by` set to `remote_catalog=<id>` or `external=<tool>`), refused otherwise. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "name" : "strict",
+          "in" : "query",
+          "required" : false,
+          "description" : "Every warning fails the plan. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "name" : "show_secrets",
+          "in" : "query",
+          "required" : false,
+          "description" : "Shows the values of the secrets in the diffs (the fields named like a secret, a password, a private key), masked otherwise. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        } ],
+        "security" : [ {
+          "otoroshi_auth" : [ ]
+        } ],
+        "requestBody" : {
+          "description" : "The entities to plan: a json array of entities, a json envelope with options, a single entity, ndjson (one entity per line), or yaml documents separated by `---` lines. An entity is flat (its `kind` then its fields) or kubernetes style (`apiVersion`, `kind`, `metadata.name`, `spec`); `\"$delete\": true` asks for its deletion",
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResourcesPlanPayload"
+              }
+            },
+            "application/yaml" : {
+              "schema" : {
+                "type" : "string",
+                "description" : "Yaml documents separated by `---` lines, one entity (or a list of entities) per document",
+                "example" : "apiVersion: proxy.otoroshi.io/v1\nkind: Backend\nmetadata:\n  name: backend_users\nspec:\n  name: users backend\n  backend:\n    targets:\n      - hostname: users.internal.oto.tools\n        port: 8080\n---\nkind: proxy.otoroshi.io/Route\nid: route_users\nname: users\nfrontend:\n  domains:\n    - api.oto.tools/users\nbackend_ref: backend_users\n"
+              }
+            },
+            "application/x-ndjson" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResourcesPlanEntry"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The plan, valid or not: `valid` is false when an entity holds an error or a document cannot be read",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResourcesPlanReport"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "An option has an invalid value, or the credentials are missing",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The credentials are wrong, or they do not give access to the admin api",
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -9627,17 +9925,46 @@
         "summary" : "Build a new apikey",
         "description" : "Answers a apikey holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "apim.otoroshi.io.Apikey.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new apikey",
+            "description" : "A new apikey, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/apim.otoroshi.io.Apikey"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/apim.otoroshi.io.Apikey"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/apim.otoroshi.io.Apikey"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -11483,17 +11810,46 @@
         "summary" : "Build a new script",
         "description" : "Deprecated: the scripts will be removed in a later version. Answers a script holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "plugins.otoroshi.io.Script.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new script",
+            "description" : "A new script, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/plugins.otoroshi.io.Script"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/plugins.otoroshi.io.Script"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/plugins.otoroshi.io.Script"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -12115,17 +12471,46 @@
         "summary" : "Build a new user-dashboard",
         "description" : "Answers a user-dashboard holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "analytics.otoroshi.io.UserDashboard.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new user-dashboard",
+            "description" : "A new user-dashboard, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/analytics.otoroshi.io.UserDashboard"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/analytics.otoroshi.io.UserDashboard"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/analytics.otoroshi.io.UserDashboard"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -14021,17 +14406,46 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new admins",
+            "description" : "A new admins, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/security.otoroshi.io.SimpleAdminUser"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/security.otoroshi.io.SimpleAdminUser"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/security.otoroshi.io.SimpleAdminUser"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -14420,17 +14834,46 @@
         "summary" : "Build a new organization",
         "description" : "Answers a organization holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "organize.otoroshi.io.Organization.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new organization",
+            "description" : "A new organization, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/organize.otoroshi.io.Organization"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/organize.otoroshi.io.Organization"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/organize.otoroshi.io.Organization"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -17233,17 +17676,46 @@
         "summary" : "Build a new workflow",
         "description" : "Answers a workflow holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "plugins.otoroshi.io.Workflow.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new workflow",
+            "description" : "A new workflow, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/plugins.otoroshi.io.Workflow"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/plugins.otoroshi.io.Workflow"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/plugins.otoroshi.io.Workflow"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -22456,17 +22928,46 @@
         "summary" : "Build a new error-templates",
         "description" : "Answers a error-templates holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "proxy.otoroshi.io.ErrorTemplate.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new error-templates",
+            "description" : "A new error-templates, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/proxy.otoroshi.io.ErrorTemplate"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.ErrorTemplate"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.ErrorTemplate"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -25424,17 +25925,46 @@
         "summary" : "Build a new certificate",
         "description" : "Answers a certificate holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "pki.otoroshi.io.Certificate.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new certificate",
+            "description" : "A new certificate, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/pki.otoroshi.io.Certificate"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/pki.otoroshi.io.Certificate"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/pki.otoroshi.io.Certificate"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -28528,17 +29058,46 @@
         "summary" : "Build a new service-group",
         "description" : "Answers a service-group holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "organize.otoroshi.io.ServiceGroup.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new service-group",
+            "description" : "A new service-group, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/organize.otoroshi.io.ServiceGroup"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/organize.otoroshi.io.ServiceGroup"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/organize.otoroshi.io.ServiceGroup"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -32486,17 +33045,46 @@
         "summary" : "Build a new remote-catalog",
         "description" : "Answers a remote-catalog holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "catalogs.otoroshi.io.RemoteCatalog.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new remote-catalog",
+            "description" : "A new remote-catalog, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/catalogs.otoroshi.io.RemoteCatalog"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/catalogs.otoroshi.io.RemoteCatalog"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/catalogs.otoroshi.io.RemoteCatalog"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -33644,17 +34232,46 @@
         "summary" : "Build a new route-template",
         "description" : "Answers a route-template holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "proxy.otoroshi.io.RouteTemplate.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new route-template",
+            "description" : "A new route-template, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/proxy.otoroshi.io.RouteTemplate"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.RouteTemplate"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.RouteTemplate"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -35040,17 +35657,46 @@
         "summary" : "Build a new route-composition",
         "description" : "Answers a route-composition holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "proxy.otoroshi.io.RouteComposition.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new route-composition",
+            "description" : "A new route-composition, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/proxy.otoroshi.io.RouteComposition"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.RouteComposition"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.RouteComposition"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -35830,17 +36476,46 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new auth-module",
+            "description" : "A new auth-module, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/security.otoroshi.io.AuthModule"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/security.otoroshi.io.AuthModule"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/security.otoroshi.io.AuthModule"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -37439,17 +38114,46 @@
         "summary" : "Build a new jwt-verifier",
         "description" : "Answers a jwt-verifier holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "security.otoroshi.io.JwtVerifier.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new jwt-verifier",
+            "description" : "A new jwt-verifier, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/security.otoroshi.io.JwtVerifier"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/security.otoroshi.io.JwtVerifier"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/security.otoroshi.io.JwtVerifier"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -40385,17 +41089,46 @@
         "summary" : "Build a new tcp-service",
         "description" : "Answers a tcp-service holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "proxy.otoroshi.io.TcpService.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new tcp-service",
+            "description" : "A new tcp-service, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/proxy.otoroshi.io.TcpService"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.TcpService"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.TcpService"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -40601,17 +41334,46 @@
         "summary" : "Build a new route",
         "description" : "Answers a route holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "proxy.otoroshi.io.Route.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new route",
+            "description" : "A new route, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/proxy.otoroshi.io.Route"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.Route"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.Route"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -41469,6 +42231,183 @@
         }
       }
     },
+    "/api/resources/_apply" : {
+      "post" : {
+        "tags" : [ "resources" ],
+        "summary" : "Apply the creation, the update and the deletion of a set of entities at once",
+        "description" : "Computes the plan of the entities (see `POST /api/resources/_plan`) and applies it when it holds no error, all or nothing: the entities are written then deleted in the order of the plan, through the write and delete paths of the generic api. When a write or a deletion fails, the ones done before it are undone in reverse order, by putting back each entity as it was stored just before. What a deletion takes with it (the subscriptions and the apikeys of an api, the apikeys of a subscription) is not put back. The answer is the plan, with the outcome of the apply",
+        "operationId" : "otoroshi.controllers.adminapi.ResourcesPlanController.applyResources",
+        "parameters" : [ {
+          "name" : "missing_refs",
+          "in" : "query",
+          "required" : false,
+          "description" : "What a reference to an entity that is neither in the payload nor stored does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `error`. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "default" : "error"
+          }
+        }, {
+          "name" : "dangling_refs",
+          "in" : "query",
+          "required" : false,
+          "description" : "What a reference to an entity the plan deletes, or the deletion of an entity other entities still reference does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `error`. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "default" : "error"
+          }
+        }, {
+          "name" : "schema",
+          "in" : "query",
+          "required" : false,
+          "description" : "What a violation of the json schema of an entity does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `warn`. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "default" : "warn"
+          }
+        }, {
+          "name" : "unknown_fields",
+          "in" : "query",
+          "required" : false,
+          "description" : "What a field the format of an entity ignores (a typo, a field read under another name, items dropped from an array) does to the plan: `error` fails it, `warn` reports it as a warning, `ignore` says nothing. Default `warn`. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "default" : "warn"
+          }
+        }, {
+          "name" : "takeover",
+          "in" : "query",
+          "required" : false,
+          "description" : "Writes and deletes the entities a remote catalog or an outside tool manages as code (`metadata.created_by` set to `remote_catalog=<id>` or `external=<tool>`), refused otherwise. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "name" : "strict",
+          "in" : "query",
+          "required" : false,
+          "description" : "Every warning fails the plan. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "name" : "show_secrets",
+          "in" : "query",
+          "required" : false,
+          "description" : "Shows the values of the secrets in the diffs (the fields named like a secret, a password, a private key), masked otherwise. Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "name" : "plan_hash",
+          "in" : "query",
+          "required" : false,
+          "description" : "The `plan_hash` of the plan this apply is expected to do: the apply is refused when the plan computed again differs (an entity changed since). Also accepted in the `options` of a json envelope",
+          "schema" : {
+            "type" : "string",
+            "example" : "sha256:9f2c0e7a51b4d3e8c6a1f0b2d4e6a8c0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2"
+          }
+        } ],
+        "security" : [ {
+          "otoroshi_auth" : [ ]
+        } ],
+        "requestBody" : {
+          "description" : "The entities to plan: a json array of entities, a json envelope with options, a single entity, ndjson (one entity per line), or yaml documents separated by `---` lines. An entity is flat (its `kind` then its fields) or kubernetes style (`apiVersion`, `kind`, `metadata.name`, `spec`); `\"$delete\": true` asks for its deletion",
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResourcesPlanPayload"
+              }
+            },
+            "application/yaml" : {
+              "schema" : {
+                "type" : "string",
+                "description" : "Yaml documents separated by `---` lines, one entity (or a list of entities) per document",
+                "example" : "apiVersion: proxy.otoroshi.io/v1\nkind: Backend\nmetadata:\n  name: backend_users\nspec:\n  name: users backend\n  backend:\n    targets:\n      - hostname: users.internal.oto.tools\n        port: 8080\n---\nkind: proxy.otoroshi.io/Route\nid: route_users\nname: users\nfrontend:\n  domains:\n    - api.oto.tools/users\nbackend_ref: backend_users\n"
+              }
+            },
+            "application/x-ndjson" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResourcesPlanEntry"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The plan is applied: every entity was written or deleted (or there was nothing to do)",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResourcesPlanReport"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The plan holds errors and nothing was written (the plan is answered), an option has an invalid value, or the credentials are missing",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/ResourcesPlanReport"
+                  }, {
+                    "$ref" : "#/components/schemas/ErrorResponse"
+                  } ]
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The credentials are wrong, or they do not give access to the admin api",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Nothing was written: the plan differs from the `plan_hash` expected, or another apply is writing some of its entities",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResourcesPlanReport"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "The quotas of the credentials, or the number of calls allowed per ip address, are exceeded",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "A write or a deletion failed: the operations done before it were undone, `apply.status` says whether all of them could be",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResourcesPlanReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/apis/proxy.otoroshi.io/v1/drafts/_bulk" : {
       "post" : {
         "tags" : [ "draft", "proxy.otoroshi.io" ],
@@ -42058,17 +42997,46 @@
         "summary" : "Build a new coraza-config",
         "description" : "Answers a coraza-config holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "coraza-waf.extensions.otoroshi.io.CorazaConfig.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new coraza-config",
+            "description" : "A new coraza-config, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/coraza-waf.extensions.otoroshi.io.CorazaConfig"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/coraza-waf.extensions.otoroshi.io.CorazaConfig"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/coraza-waf.extensions.otoroshi.io.CorazaConfig"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -43500,17 +44468,46 @@
         "summary" : "Build a new global-config",
         "description" : "Answers a global-config holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "config.otoroshi.io.GlobalConfig.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new global-config",
+            "description" : "A new global-config, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/config.otoroshi.io.GlobalConfig"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/config.otoroshi.io.GlobalConfig"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/config.otoroshi.io.GlobalConfig"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -45267,17 +46264,46 @@
         "summary" : "Build a new http-listener",
         "description" : "Answers a http-listener holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "http-listeners.proxy.otoroshi.io.HttpListener.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new http-listener",
+            "description" : "A new http-listener, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/http-listeners.proxy.otoroshi.io.HttpListener"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/http-listeners.proxy.otoroshi.io.HttpListener"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/http-listeners.proxy.otoroshi.io.HttpListener"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -47146,17 +48172,46 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new data-exporter",
+            "description" : "A new data-exporter, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/events.otoroshi.io.DataExporter"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/events.otoroshi.io.DataExporter"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/events.otoroshi.io.DataExporter"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -48124,17 +49179,46 @@
         "summary" : "Build a new wasm-plugin",
         "description" : "Answers a wasm-plugin holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "plugins.otoroshi.io.WasmPlugin.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new wasm-plugin",
+            "description" : "A new wasm-plugin, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/plugins.otoroshi.io.WasmPlugin"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/plugins.otoroshi.io.WasmPlugin"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/plugins.otoroshi.io.WasmPlugin"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -49041,17 +50125,46 @@
         "summary" : "Build a new green-score",
         "description" : "Answers a green-score holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "green-score.extensions.otoroshi.io.GreenScore.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new green-score",
+            "description" : "A new green-score, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/green-score.extensions.otoroshi.io.GreenScore"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/green-score.extensions.otoroshi.io.GreenScore"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/green-score.extensions.otoroshi.io.GreenScore"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -50319,17 +51432,46 @@
         "summary" : "Build a new user-alert",
         "description" : "Answers a user-alert holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "analytics.otoroshi.io.UserAlert.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new user-alert",
+            "description" : "A new user-alert, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/analytics.otoroshi.io.UserAlert"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/analytics.otoroshi.io.UserAlert"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/analytics.otoroshi.io.UserAlert"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -51580,17 +52722,46 @@
         "summary" : "Build a new backend",
         "description" : "Answers a backend holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "proxy.otoroshi.io.Backend.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new backend",
+            "description" : "A new backend, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/proxy.otoroshi.io.Backend"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.Backend"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/proxy.otoroshi.io.Backend"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -52720,17 +53891,46 @@
         "summary" : "Build a new tenant",
         "description" : "Answers a tenant holding the default value of each field, and a new id, ready to be changed and created.",
         "operationId" : "organize.otoroshi.io.Tenant.template",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "fields",
+          "in" : "query",
+          "description" : "Comma separated list of the fields to answer, for instance `id,name,frontend.domains`. Every field is answered when absent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pretty",
+          "in" : "query",
+          "description" : "Indents the json answered. The default comes from the otoroshi.options.defaultPrettyAdminApi setting",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
         "security" : [ {
           "otoroshi_auth" : [ ]
         } ],
         "responses" : {
           "200" : {
-            "description" : "A new tenant",
+            "description" : "A new tenant, with its kind",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/organize.otoroshi.io.Tenant"
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/organize.otoroshi.io.Tenant"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
+                }
+              },
+              "application/yaml" : {
+                "schema" : {
+                  "allOf" : [ {
+                    "$ref" : "#/components/schemas/organize.otoroshi.io.Tenant"
+                  }, {
+                    "$ref" : "#/components/schemas/ApiEntityKind"
+                  } ]
                 }
               }
             }
@@ -55656,7 +56856,7 @@
   "components" : {
     "schemas" : {
       "TargetPredicate" : {
-        "description" : "Which requests a target can serve, the predicate being chosen by its `type`. The targets whose predicate does not match a request are left out of the load balancing of that request. An unknown type is read as `AlwaysMatch`",
+        "description" : "Which requests a target can serve, the predicate being chosen by its `type`. The targets whose predicate does not match a request are left out of the load balancing of that request. An unknown or missing type is read as `AlwaysMatch`",
         "type" : "object",
         "oneOf" : [ {
           "$ref" : "#/components/schemas/TargetPredicateAlwaysMatch"
@@ -55961,7 +57161,12 @@
           },
           "strip_path" : {
             "type" : "boolean",
-            "description" : "Whether the matched path is removed from the path of the request forwarded to the backend. Defaults to `true`"
+            "description" : "Whether the matched path is removed from the path of the request forwarded to the backend. With `exact`, the matched path is the whole path of the request. Ignored when `strip_prefix` is set. Defaults to `true`"
+          },
+          "strip_prefix" : {
+            "type" : "string",
+            "description" : "A path prefix removed from the path of the request forwarded to the backend, in place of `strip_path`: `/v1` forwards `/v1/pets/42?limit=10` as `/pets/42?limit=10`, whatever the way the route matched the request (an exact path, named parameters, wildcards). It is removed as text, on a segment boundary: a request whose path does not start with it is forwarded unchanged. The leading and trailing slashes are optional. In a route of an api, it is relative to the context path of the api, which is removed with it. Defaults to an empty string, which removes nothing",
+            "example" : "/v1"
           },
           "exact" : {
             "type" : "boolean",
@@ -56342,6 +57547,18 @@
             },
             "example" : [ "ValidateAccess" ]
           },
+          "plugin_flags" : {
+            "type" : "array",
+            "description" : "What the plugin may do that is worth knowing before adding it to a route: the cost it adds to a call, what it depends on, how it behaves in a cluster. Empty when the plugin declares none",
+            "items" : {
+              "$ref" : "#/components/schemas/NgPluginFlag"
+            },
+            "example" : [ {
+              "name" : "DatastoreAccess",
+              "label" : "Datastore access",
+              "description" : "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
+            } ]
+          },
           "plugin_tags" : {
             "type" : "array",
             "description" : "Free tags the plugin declares, empty for the plugins shipped with otoroshi",
@@ -56391,6 +57608,11 @@
           "plugin_visibility" : "userland",
           "plugin_categories" : [ "AccessControl" ],
           "plugin_steps" : [ "MatchRoute", "ValidateAccess", "TransformRequest" ],
+          "plugin_flags" : [ {
+            "name" : "DatastoreAccess",
+            "label" : "Datastore access",
+            "description" : "The plugin can read or write the datastore of otoroshi on each call (quotas, counters, sessions, ...). On the workers of a cluster, that datastore lives in memory and is synchronized with the leader in the background, so an access costs little. On a standalone instance or a leader with a remote datastore (Redis, PostgreSQL, ...), each access is a network call"
+          } ],
           "plugin_tags" : [ ],
           "plugin_multi_inst" : true,
           "plugin_backend_call_delegates" : false,
@@ -56462,6 +57684,37 @@
           "arrayFields" : {
             "roles" : "admin"
           }
+        }
+      },
+      "ResourcesApplyOutcome" : {
+        "type" : "object",
+        "description" : "What an apply did",
+        "properties" : {
+          "status" : {
+            "type" : "string",
+            "description" : "applied, nothing to apply, rolled back (an operation failed and the ones done before it were undone), rollback failed (some of them could not be undone), refused (nothing was written)",
+            "enum" : [ "applied", "nothing_to_apply", "rolled_back", "rollback_failed", "refused" ]
+          },
+          "reason" : {
+            "type" : "string",
+            "description" : "Why the apply was refused or failed"
+          },
+          "operations" : {
+            "type" : "array",
+            "description" : "The operations, in the order they were run",
+            "items" : {
+              "$ref" : "#/components/schemas/ResourcesApplyOperation"
+            }
+          }
+        },
+        "example" : {
+          "status" : "applied",
+          "operations" : [ {
+            "kind" : "proxy.otoroshi.io/Route",
+            "id" : "route_users",
+            "action" : "update",
+            "status" : "done"
+          } ]
         }
       },
       "ResourcesToBuild" : {
@@ -57564,6 +58817,37 @@
           "banner" : null,
           "metadata" : { },
           "tags" : [ ]
+        }
+      },
+      "ResourcesPlanEnvelope" : {
+        "type" : "object",
+        "description" : "The entities to plan, with the options of the plan",
+        "required" : [ "resources" ],
+        "properties" : {
+          "options" : {
+            "$ref" : "#/components/schemas/ResourcesPlanOptions"
+          },
+          "resources" : {
+            "type" : "array",
+            "description" : "The entities to plan",
+            "items" : {
+              "$ref" : "#/components/schemas/ResourcesPlanEntry"
+            }
+          }
+        },
+        "example" : {
+          "options" : {
+            "missing_refs" : "warn"
+          },
+          "resources" : [ {
+            "kind" : "proxy.otoroshi.io/Route",
+            "id" : "route_users",
+            "name" : "users",
+            "frontend" : {
+              "domains" : [ "api.oto.tools/users" ]
+            },
+            "backend_ref" : "backend_users"
+          } ]
         }
       },
       "ApiBackend" : {
@@ -59389,7 +60673,7 @@
               },
               "branch" : {
                 "type" : "string",
-                "description" : "Git sources: the branch to read, `main` when absent",
+                "description" : "Git sources: the branch or the tag to read, `main` when absent. `git` and `bitbucketserver` also take a full ref, like `refs/tags/v1.2.0`",
                 "example" : "main"
               },
               "token" : {
@@ -59824,6 +61108,32 @@
           } ]
         }
       },
+      "NgPluginFlag" : {
+        "type" : "object",
+        "description" : "Something a plugin may do that is worth knowing before adding it to a route, possibly only with some configuration. The flags of otoroshi are `ExpressionLanguage` (values of its configuration can use the expression language), `RequestBodyInMemory` and `ResponseBodyInMemory` (it can load the whole body of the request or of the response in memory), `ExternalCalls` (it can call another service than the backend of the route), `DatastoreAccess` (it can read or write the datastore on each call), `LocalState` (it keeps a state in the memory of an instance, not shared in a cluster) and `CpuIntensive` (it can do heavy work on each call). A plugin can define flags of its own",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "The identifier of the flag",
+            "example" : "RequestBodyInMemory"
+          },
+          "label" : {
+            "type" : "string",
+            "description" : "The readable name of the flag",
+            "example" : "Request body in memory"
+          },
+          "description" : {
+            "type" : "string",
+            "description" : "What the flag means for a route that uses the plugin",
+            "example" : "The plugin can load the whole body of the request in memory instead of streaming it: memory use grows with the size of the bodies, and the backend gets the request only once its body is fully read"
+          }
+        },
+        "example" : {
+          "name" : "ExpressionLanguage",
+          "label" : "Expression language",
+          "description" : "Some values of the configuration of the plugin can use the expression language of otoroshi (`${req.headers.foo}` for instance), evaluated on each call"
+        }
+      },
       "ESKPAlgoSettings" : {
         "type" : "object",
         "description" : "Tokens signed with ECDSA and SHA-2 (`ES256`, `ES384`, `ES512`) using the key pair of a certificate of otoroshi",
@@ -59851,21 +61161,6 @@
           "type" : "ESKPAlgoSettings",
           "size" : 256,
           "certId" : "otoroshi-jwt-signing-ec"
-        }
-      },
-      "ConsoleMailerSettings" : {
-        "description" : "A mailer that only writes the emails to the logs of otoroshi, for tests",
-        "type" : "object",
-        "required" : [ "type" ],
-        "properties" : {
-          "type" : {
-            "type" : "string",
-            "enum" : [ "console" ],
-            "description" : "The type of the mailer, `console`"
-          }
-        },
-        "example" : {
-          "type" : "console"
         }
       },
       "JWKSAlgoSettings" : {
@@ -59969,6 +61264,55 @@
         },
         "example" : {
           "id" : "api_3e7b1c9a-5d2f-4a8e-b6c0-1f4d7a9e2b5c"
+        }
+      },
+      "ResourcesApplyOperation" : {
+        "type" : "object",
+        "description" : "An operation of an apply",
+        "properties" : {
+          "kind" : {
+            "type" : "string",
+            "description" : "The kind of the entity"
+          },
+          "id" : {
+            "type" : "string",
+            "description" : "The id of the entity"
+          },
+          "action" : {
+            "type" : "string",
+            "description" : "What the operation does",
+            "enum" : [ "create", "update", "delete" ]
+          },
+          "status" : {
+            "type" : "string",
+            "description" : "What became of it: done, undone, not undone, failed, or not run after a failure",
+            "enum" : [ "done", "rolled_back", "rollback_failed", "failed", "not_run" ]
+          },
+          "error" : {
+            "type" : "string",
+            "description" : "Why it failed, or why it could not be undone"
+          }
+        },
+        "example" : {
+          "kind" : "proxy.otoroshi.io/Route",
+          "id" : "route_users",
+          "action" : "update",
+          "status" : "done"
+        }
+      },
+      "ConsoleMailerSettings" : {
+        "description" : "A mailer that only writes the emails to the logs of otoroshi, for tests",
+        "type" : "object",
+        "required" : [ "type" ],
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "enum" : [ "console" ],
+            "description" : "The type of the mailer, `console`"
+          }
+        },
+        "example" : {
+          "type" : "console"
         }
       },
       "UserAnalyticsTimeseriesSeries" : {
@@ -62330,6 +63674,11 @@
             "description" : "The id of the api (apis.otoroshi.io.Api) the route was generated from, set by otoroshi and mirrored in the `Otoroshi-Api-Ref` metadata (which is read when it is missing). Null for a route created on its own",
             "example" : "api_users"
           },
+          "api_only" : {
+            "type" : "boolean",
+            "description" : "Whether the route is written for the apis only, the only routes an api adopts (the `external_routes` of the api): it is served once a published or deprecated api adopts it, with the plans of that api, and not served otherwise. Defaults to `false`",
+            "example" : false
+          },
           "plugins" : {
             "type" : "array",
             "items" : {
@@ -62413,6 +63762,7 @@
           },
           "backend_ref" : null,
           "api_ref" : null,
+          "api_only" : false,
           "plugins" : [ {
             "enabled" : true,
             "debug" : false,
@@ -62822,8 +64172,21 @@
           },
           "ssl" : {
             "type" : "boolean",
-            "description" : "Whether the connection to the database requires tls (`sslmode=require`). Ignored when `uri` is set: the uri tells it",
+            "description" : "Whether the connection to the database uses tls, in the mode `ssl_mode`. Ignored when `uri` is set: its `sslmode` parameter tells it",
             "default" : false
+          },
+          "ssl_mode" : {
+            "type" : "string",
+            "enum" : [ "disable", "allow", "prefer", "require", "verify-ca", "verify-full" ],
+            "description" : "What is verified when `ssl` is true: `require` and `verify-ca` check the certificate chain of the server (against the jdk truststore, or the certificates of `mtlsConfig`), `verify-full` its host name too. Unlike libpq, `require` checks the chain. An unknown value is read as `require`. Ignored when `uri` is set: its `sslmode` parameter tells it",
+            "default" : "require",
+            "example" : "verify-full"
+          },
+          "mtlsConfig" : {
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/MtlsConfig"
+            } ],
+            "description" : "The tls settings of the connection to the database, with `ssl` or with the `sslmode` of `uri`: when `mtls` is true, the certificates of otoroshi trusted to verify the server (on top of the jdk truststore) and the client certificate presented. The host name is checked according to the ssl mode, `loose` is not used. Without them, the certificate of the server has to be trusted by the jdk truststore"
           },
           "retention_days" : {
             "type" : "integer",
@@ -62864,7 +64227,15 @@
           "table_prefix" : "otoroshi_analytics_events",
           "table" : "otoroshi_analytics_events",
           "pool_size" : 10,
-          "ssl" : false,
+          "ssl" : true,
+          "ssl_mode" : "verify-full",
+          "mtlsConfig" : {
+            "certs" : [ ],
+            "trustedCerts" : [ "postgres-ca" ],
+            "mtls" : true,
+            "loose" : false,
+            "trustAll" : false
+          },
           "retention_days" : 30,
           "statement_timeout_ms" : 30000,
           "rollup_enabled" : false,
@@ -63058,6 +64429,157 @@
           "reducer" : "max",
           "operator" : ">",
           "threshold" : 0.05
+        }
+      },
+      "ResourcesPlanEntity" : {
+        "type" : "object",
+        "description" : "An entity of the payload and what the plan does with it",
+        "properties" : {
+          "index" : {
+            "type" : "integer",
+            "description" : "Its position among the entities of the payload"
+          },
+          "document" : {
+            "type" : "integer",
+            "description" : "The document it comes from"
+          },
+          "position" : {
+            "type" : "integer",
+            "description" : "Its position in its document, when the document is a list of entities"
+          },
+          "line" : {
+            "type" : "integer",
+            "description" : "The line where its document starts, for yaml and ndjson"
+          },
+          "kind" : {
+            "type" : "string",
+            "nullable" : true,
+            "description" : "Its kind (`<group>/<kind>`), as written when it is unknown"
+          },
+          "id" : {
+            "type" : "string",
+            "nullable" : true,
+            "description" : "Its id"
+          },
+          "name" : {
+            "type" : "string",
+            "nullable" : true,
+            "description" : "Its name"
+          },
+          "action" : {
+            "type" : "string",
+            "nullable" : true,
+            "description" : "What the plan does with it, when it holds no error",
+            "enum" : [ "create", "update", "unchanged", "delete" ]
+          },
+          "status" : {
+            "type" : "string",
+            "description" : "ok, with warnings, invalid (it holds errors), or refused (the caller cannot write it, or someone else manages it as code)",
+            "enum" : [ "ok", "warning", "invalid", "refused" ]
+          },
+          "location" : {
+            "type" : "object",
+            "nullable" : true,
+            "description" : "Its location",
+            "properties" : {
+              "tenant" : {
+                "type" : "string",
+                "description" : "Its tenant"
+              },
+              "teams" : {
+                "type" : "array",
+                "description" : "Its teams",
+                "items" : {
+                  "type" : "string",
+                  "description" : "A team"
+                }
+              }
+            }
+          },
+          "owner" : {
+            "type" : "object",
+            "description" : "Who manages it, from its `metadata.created_by`",
+            "properties" : {
+              "stored" : {
+                "type" : "string",
+                "nullable" : true,
+                "description" : "The one of the stored entity"
+              },
+              "planned" : {
+                "type" : "string",
+                "nullable" : true,
+                "description" : "The one of the planned entity"
+              }
+            }
+          },
+          "diff" : {
+            "type" : "array",
+            "description" : "The differences between the stored entity and the planned one",
+            "items" : {
+              "$ref" : "#/components/schemas/ResourcesPlanDiffOperation"
+            }
+          },
+          "references" : {
+            "type" : "array",
+            "description" : "Its references, resolved",
+            "items" : {
+              "$ref" : "#/components/schemas/ResourcesPlanReference"
+            }
+          },
+          "referenced_by" : {
+            "type" : "array",
+            "description" : "For a deletion, the entities that point to it",
+            "items" : {
+              "$ref" : "#/components/schemas/ResourcesPlanReferencer"
+            }
+          },
+          "errors" : {
+            "type" : "array",
+            "description" : "What prevents the plan from being applied",
+            "items" : {
+              "$ref" : "#/components/schemas/ResourcesPlanIssue"
+            }
+          },
+          "warnings" : {
+            "type" : "array",
+            "description" : "What does not prevent it",
+            "items" : {
+              "$ref" : "#/components/schemas/ResourcesPlanIssue"
+            }
+          }
+        },
+        "example" : {
+          "index" : 0,
+          "document" : 0,
+          "kind" : "proxy.otoroshi.io/Route",
+          "id" : "route_users",
+          "name" : "users api",
+          "action" : "update",
+          "status" : "ok",
+          "location" : {
+            "tenant" : "default",
+            "teams" : [ "default" ]
+          },
+          "owner" : {
+            "stored" : null,
+            "planned" : null
+          },
+          "diff" : [ {
+            "op" : "replace",
+            "path" : "/name",
+            "old_value" : "users",
+            "value" : "users api"
+          } ],
+          "references" : [ {
+            "path" : "/backend_ref",
+            "id" : "backend_users",
+            "type" : "entity",
+            "kind" : "proxy.otoroshi.io/Backend",
+            "status" : "stored"
+          } ],
+          "referenced_by" : [ ],
+          "errors" : [ ],
+          "warnings" : [ ]
         }
       },
       "MailerSettings" : {
@@ -66903,6 +68425,58 @@
           } ]
         }
       },
+      "ResourcesPlanReference" : {
+        "type" : "object",
+        "description" : "A reference of an entity to another entity, a plugin, a plan of an api or a part of the entity itself, and what it resolves to",
+        "properties" : {
+          "path" : {
+            "type" : "string",
+            "description" : "The json pointer of the reference in the entity"
+          },
+          "id" : {
+            "type" : "string",
+            "description" : "What the reference points to"
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "What kind of thing it points to",
+            "enum" : [ "entity", "plugin", "api_plan", "inner" ]
+          },
+          "kind" : {
+            "type" : "string",
+            "description" : "The kind of the entity it points to (`<group>/<kind>`)"
+          },
+          "api" : {
+            "type" : "string",
+            "description" : "For a plan of an api, the id of the api"
+          },
+          "of" : {
+            "type" : "string",
+            "description" : "For a part of the entity itself, what it is one of"
+          },
+          "status" : {
+            "type" : "string",
+            "description" : "What the reference resolves to: an entity left as it is stored, an entity the plan writes, an entity the plan deletes, nothing, a part of the entity, something otoroshi provides, a plugin of the classpath, a value computed at runtime or a pattern, a kind this instance does not serve",
+            "enum" : [ "stored", "planned", "deleted", "missing", "inner", "builtin", "available", "unchecked", "unavailable" ]
+          },
+          "action" : {
+            "type" : "string",
+            "description" : "What the plan does to the entity it points to, when the plan writes or deletes it"
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "More about the resolution"
+          }
+        },
+        "example" : {
+          "path" : "/backend_ref",
+          "id" : "backend_users",
+          "type" : "entity",
+          "kind" : "proxy.otoroshi.io/Backend",
+          "status" : "planned",
+          "action" : "create"
+        }
+      },
       "TcpRule" : {
         "description" : "A routing rule of a tcp service: the targets of the connections to a domain",
         "type" : "object",
@@ -67169,32 +68743,6 @@
             "service" : "api-gateway",
             "hostname" : "otoroshi-prod"
           }
-        }
-      },
-      "GroupFilter" : {
-        "type" : "object",
-        "description" : "An LDAP group whose members can log in, with the tenant (organization) and the team their rights apply to",
-        "properties" : {
-          "group" : {
-            "type" : "string",
-            "description" : "The LDAP filter selecting the group, searched under `searchBase`. Empty when missing",
-            "example" : "(&(objectClass=groupOfUniqueNames)(ou=chemists))"
-          },
-          "team" : {
-            "type" : "string",
-            "description" : "The team the members of the group get access to. Empty when missing",
-            "example" : "default"
-          },
-          "tenant" : {
-            "type" : "string",
-            "description" : "The tenant (organization) the members of the group get access to, followed by the access level they get on the tenant and on the team: `<tenant>:r`, `<tenant>:rw` or `<tenant>:not`. `*:rw` when missing",
-            "example" : "default:rw"
-          }
-        },
-        "example" : {
-          "group" : "(&(objectClass=groupOfUniqueNames)(ou=chemists))",
-          "team" : "default",
-          "tenant" : "default:rw"
         }
       },
       "JsonValidator" : {
@@ -67486,6 +69034,10 @@
             "description" : "The path prefix of every route of the api, between the domain and the path of the route. Defaults to an empty string",
             "example" : "/v1"
           },
+          "strip_context_path" : {
+            "type" : "boolean",
+            "description" : "Whether the context path is removed from the path of the requests forwarded to the backends: with `/v1`, a call to `/v1/users/42` reaches the backend as `/users/42` after its root. A route that strips the path it matched (`strip_path` without `strip_prefix`) removes the context path with it anyway. Defaults to `false`: the backends get the context path"
+          },
           "metadata" : {
             "type" : "object",
             "additionalProperties" : {
@@ -67644,6 +69196,12 @@
               "$ref" : "#/components/schemas/ApiStateHook"
             },
             "description" : "The hooks of the lifecycle of the api. Otoroshi stores them, it does not call them itself"
+          },
+          "external_routes" : {
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/ApiExternalRoutes"
+            } ],
+            "description" : "The stored routes the api adopts without owning them, written by another team or by a gitops source. Read-only in production, like `routes`: edited in the draft and applied by a deploy. Defaults to none"
           }
         },
         "example" : {
@@ -67657,6 +69215,7 @@
           "description" : "Manage the users of the platform",
           "domain" : "api.oto.tools",
           "contextPath" : "/v1",
+          "strip_context_path" : false,
           "metadata" : {
             "team" : "platform"
           },
@@ -67866,7 +69425,65 @@
               "contact" : "dev@acme.com"
             }
           } ],
-          "hooks" : [ ]
+          "hooks" : [ ],
+          "external_routes" : {
+            "ids" : [ ],
+            "selector" : {
+              "tags" : [ ],
+              "metadata" : { }
+            },
+            "mount" : false
+          }
+        }
+      },
+      "GroupFilter" : {
+        "type" : "object",
+        "description" : "An LDAP group whose members can log in, with the tenant (organization) and the team their rights apply to",
+        "properties" : {
+          "group" : {
+            "type" : "string",
+            "description" : "The LDAP filter selecting the group, searched under `searchBase`. Empty when missing",
+            "example" : "(&(objectClass=groupOfUniqueNames)(ou=chemists))"
+          },
+          "team" : {
+            "type" : "string",
+            "description" : "The team the members of the group get access to. Empty when missing",
+            "example" : "default"
+          },
+          "tenant" : {
+            "type" : "string",
+            "description" : "The tenant (organization) the members of the group get access to, followed by the access level they get on the tenant and on the team: `<tenant>:r`, `<tenant>:rw` or `<tenant>:not`. `*:rw` when missing",
+            "example" : "default:rw"
+          }
+        },
+        "example" : {
+          "group" : "(&(objectClass=groupOfUniqueNames)(ou=chemists))",
+          "team" : "default",
+          "tenant" : "default:rw"
+        }
+      },
+      "ResourcesPlanIssue" : {
+        "type" : "object",
+        "description" : "An error or a warning about an entity of a plan",
+        "properties" : {
+          "stage" : {
+            "type" : "string",
+            "description" : "The check that found it",
+            "enum" : [ "kind", "id", "duplicate", "rights", "ownership", "schema", "format", "unknown_fields", "validation", "references", "dangling", "delete" ]
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "What it is"
+          },
+          "path" : {
+            "type" : "string",
+            "description" : "The json pointer of what it is about in the entity"
+          }
+        },
+        "example" : {
+          "stage" : "references",
+          "path" : "/backend_ref",
+          "message" : "proxy.otoroshi.io/Backend 'backend_users' does not exist and is not in the plan"
         }
       },
       "DataExporterConfig.goreplayfile" : {
@@ -68621,6 +70238,37 @@
         },
         "example" : {
           "done" : true
+        }
+      },
+      "ApiRouteSelector" : {
+        "description" : "Takes the routes that have all its tags and all its metadata. An empty selector takes no route",
+        "type" : "object",
+        "properties" : {
+          "tags" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "description" : "A tag the route has"
+            },
+            "description" : "The tags a route must all have. Defaults to none",
+            "example" : [ "users-api" ]
+          },
+          "metadata" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "The metadata a route must all have, with these values. Defaults to none",
+            "example" : {
+              "api" : "users"
+            }
+          }
+        },
+        "example" : {
+          "tags" : [ "users-api" ],
+          "metadata" : {
+            "api" : "users"
+          }
         }
       },
       "UserAnalyticsQueryCatalog" : {
@@ -69568,32 +71216,6 @@
           "adminEntityValidatorsOverride" : { }
         }
       },
-      "KeylessAccessModeConfiguration" : {
-        "description" : "The access mode `keyless`: no credential is asked, the consumer of a call is identified by an expression evaluated on the call, and gets an api key of its own built from the plan",
-        "type" : "object",
-        "properties" : {
-          "expr" : {
-            "type" : "string",
-            "nullable" : true,
-            "description" : "The expression language template giving the identity of the consumer of a call. `null` for `${req.ip}`, one consumer per ip address. A value missing from the call resolves to `no-header-<field>` and puts every such caller on the same quota: an empty default (`${req.headers.x-consumer:}`) has them rejected instead",
-            "example" : "${req.headers.x-consumer-id}"
-          },
-          "create_if_missing" : {
-            "type" : "boolean",
-            "description" : "Whether the api key minted for a consumer seen for the first time is stored, and shows up in the api keys of otoroshi. Otherwise it only lives for the duration of the call. Either way the call is served and counted. `true` when the configuration does not say, and for a plan without any configuration"
-          },
-          "restrictions" : {
-            "allOf" : [ {
-              "$ref" : "#/components/schemas/Restrictions"
-            } ],
-            "description" : "The restrictions of the api key of each consumer of the plan, enforced at the end of the access validation. Changing them, or the `rateLimiting` of the plan, rewrites the api keys already minted for the plan (a restriction set by hand on one of them is replaced). Defaults to no restriction"
-          }
-        },
-        "example" : {
-          "expr" : "${req.ip}",
-          "create_if_missing" : true
-        }
-      },
       "TCPExporterSettings" : {
         "type" : "object",
         "description" : "The settings of a TCP exporter: the events are sent as json lines over a TCP connection (or a unix socket), optionally over tls",
@@ -70041,6 +71663,60 @@
         "example" : {
           "default_key_pair" : "otoroshi-jwt-signing",
           "expiration" : 3600000
+        }
+      },
+      "KeylessAccessModeConfiguration" : {
+        "description" : "The access mode `keyless`: no credential is asked, the consumer of a call is identified by an expression evaluated on the call, and gets an api key of its own built from the plan",
+        "type" : "object",
+        "properties" : {
+          "expr" : {
+            "type" : "string",
+            "nullable" : true,
+            "description" : "The expression language template giving the identity of the consumer of a call. `null` for `${req.ip}`, one consumer per ip address. A value missing from the call resolves to `no-header-<field>` and puts every such caller on the same quota: an empty default (`${req.headers.x-consumer:}`) has them rejected instead",
+            "example" : "${req.headers.x-consumer-id}"
+          },
+          "create_if_missing" : {
+            "type" : "boolean",
+            "description" : "Whether the api key minted for a consumer seen for the first time is stored, and shows up in the api keys of otoroshi. Otherwise it only lives for the duration of the call. Either way the call is served and counted. `true` when the configuration does not say, and for a plan without any configuration"
+          },
+          "restrictions" : {
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/Restrictions"
+            } ],
+            "description" : "The restrictions of the api key of each consumer of the plan, enforced at the end of the access validation. Changing them, or the `rateLimiting` of the plan, rewrites the api keys already minted for the plan (a restriction set by hand on one of them is replaced). Defaults to no restriction"
+          }
+        },
+        "example" : {
+          "expr" : "${req.ip}",
+          "create_if_missing" : true
+        }
+      },
+      "ResourcesPlanInputError" : {
+        "type" : "object",
+        "description" : "A document of the payload that cannot be read",
+        "properties" : {
+          "document" : {
+            "type" : "integer",
+            "description" : "The position of the document in the payload"
+          },
+          "line" : {
+            "type" : "integer",
+            "description" : "The line where the document starts, for yaml and ndjson"
+          },
+          "stage" : {
+            "type" : "string",
+            "description" : "Always `parse`"
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "Why the document cannot be read"
+          }
+        },
+        "example" : {
+          "document" : 3,
+          "line" : 27,
+          "stage" : "parse",
+          "message" : "the document is not valid yaml: ..."
         }
       },
       "GeolocationSettings" : {
@@ -73543,65 +75219,6 @@
           }
         }
       },
-      "ServiceStatus" : {
-        "type" : "object",
-        "description" : "The health of a route, day by day, read from the health check events of the Elasticsearch cluster of the global configuration",
-        "properties" : {
-          "descriptor" : {
-            "type" : "string",
-            "description" : "The id of the route whose health is described, as found in the `@serviceId` of its health check events",
-            "example" : "route_d74ea8b27-b8be-4177-82d9-c50722416c50"
-          },
-          "kind" : {
-            "type" : "string",
-            "description" : "The kind of entity: `route`, `route_compositions` (a route of a route composition), or `service` by default",
-            "example" : "route"
-          },
-          "service" : {
-            "type" : "string",
-            "description" : "The name of the route, `UNKNOWN` when it is not found anymore",
-            "example" : "users-api"
-          },
-          "line" : {
-            "type" : "string",
-            "description" : "The environment of the route, `prod` by default",
-            "example" : "prod"
-          },
-          "total" : {
-            "type" : "number",
-            "description" : "The number of health checks over the period",
-            "example" : 2880
-          },
-          "dates" : {
-            "type" : "array",
-            "description" : "The health checks, day by day",
-            "items" : {
-              "$ref" : "#/components/schemas/ServiceStatusDate"
-            }
-          }
-        },
-        "example" : {
-          "descriptor" : "route_d74ea8b27-b8be-4177-82d9-c50722416c50",
-          "kind" : "route",
-          "service" : "users-api",
-          "line" : "prod",
-          "total" : 2880,
-          "dates" : [ {
-            "date" : 1792022400000,
-            "dateAsString" : "2026-10-14T00:00:00.000Z",
-            "total" : 1440,
-            "status" : [ {
-              "health" : "GREEN",
-              "total" : 1430,
-              "percentage" : 99.30555
-            }, {
-              "health" : "RED",
-              "total" : 10,
-              "percentage" : 0.69444
-            } ]
-          } ]
-        }
-      },
       "StatsdConfig" : {
         "description" : "The StatsD agent, or Datadog agent, the metrics of otoroshi are pushed to",
         "type" : "object",
@@ -73887,6 +75504,79 @@
         },
         "example" : {
           "enabled" : true
+        }
+      },
+      "ResourcesPlanEntry" : {
+        "type" : "object",
+        "description" : "An entity to plan: flat (its `kind`, `proxy.otoroshi.io/Route` or `Route`, then its fields) or kubernetes style (`apiVersion`, `kind`, `metadata.name` as its id when the entity has none, and the entity in `spec`). `\"$delete\": true` asks for the deletion of the entity: its kind and its id are enough",
+        "additionalProperties" : true,
+        "example" : {
+          "kind" : "proxy.otoroshi.io/Route",
+          "id" : "route_users",
+          "name" : "users",
+          "frontend" : {
+            "domains" : [ "api.oto.tools/users" ]
+          },
+          "backend_ref" : "backend_users"
+        }
+      },
+      "ServiceStatus" : {
+        "type" : "object",
+        "description" : "The health of a route, day by day, read from the health check events of the Elasticsearch cluster of the global configuration",
+        "properties" : {
+          "descriptor" : {
+            "type" : "string",
+            "description" : "The id of the route whose health is described, as found in the `@serviceId` of its health check events",
+            "example" : "route_d74ea8b27-b8be-4177-82d9-c50722416c50"
+          },
+          "kind" : {
+            "type" : "string",
+            "description" : "The kind of entity: `route`, `route_compositions` (a route of a route composition), or `service` by default",
+            "example" : "route"
+          },
+          "service" : {
+            "type" : "string",
+            "description" : "The name of the route, `UNKNOWN` when it is not found anymore",
+            "example" : "users-api"
+          },
+          "line" : {
+            "type" : "string",
+            "description" : "The environment of the route, `prod` by default",
+            "example" : "prod"
+          },
+          "total" : {
+            "type" : "number",
+            "description" : "The number of health checks over the period",
+            "example" : 2880
+          },
+          "dates" : {
+            "type" : "array",
+            "description" : "The health checks, day by day",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceStatusDate"
+            }
+          }
+        },
+        "example" : {
+          "descriptor" : "route_d74ea8b27-b8be-4177-82d9-c50722416c50",
+          "kind" : "route",
+          "service" : "users-api",
+          "line" : "prod",
+          "total" : 2880,
+          "dates" : [ {
+            "date" : 1792022400000,
+            "dateAsString" : "2026-10-14T00:00:00.000Z",
+            "total" : 1440,
+            "status" : [ {
+              "health" : "GREEN",
+              "total" : 1430,
+              "percentage" : 99.30555
+            }, {
+              "health" : "RED",
+              "total" : 10,
+              "percentage" : 0.69444
+            } ]
+          } ]
         }
       },
       "LoadBalancingRoundRobin" : {
@@ -74784,6 +76474,155 @@
           }
         }
       },
+      "ResourcesPlanReferencer" : {
+        "type" : "object",
+        "description" : "An entity that points to an entity the plan deletes",
+        "properties" : {
+          "kind" : {
+            "type" : "string",
+            "description" : "Its kind (`<group>/<kind>`)"
+          },
+          "id" : {
+            "type" : "string",
+            "nullable" : true,
+            "description" : "Its id, null when the caller cannot read it"
+          },
+          "path" : {
+            "type" : "string",
+            "description" : "The json pointer of the reference in it"
+          },
+          "stored" : {
+            "type" : "boolean",
+            "description" : "True for a stored entity the plan leaves in place, false for an entity of the plan"
+          },
+          "hidden" : {
+            "type" : "boolean",
+            "description" : "True when the caller cannot read it"
+          }
+        },
+        "example" : {
+          "kind" : "proxy.otoroshi.io/Route",
+          "id" : "route_legacy",
+          "path" : "/backend_ref",
+          "stored" : true
+        }
+      },
+      "ResourcesPlanReport" : {
+        "type" : "object",
+        "description" : "The plan of a set of entities, and the outcome of its apply",
+        "properties" : {
+          "mode" : {
+            "type" : "string",
+            "description" : "plan, or apply",
+            "enum" : [ "plan", "apply" ]
+          },
+          "valid" : {
+            "type" : "boolean",
+            "description" : "True when no entity holds an error and every document can be read"
+          },
+          "applied" : {
+            "type" : "boolean",
+            "description" : "True when the plan was applied"
+          },
+          "plan_hash" : {
+            "type" : "string",
+            "description" : "The hash of the plan: of the entities, of the stored ones they replace and of what their references point to"
+          },
+          "options" : {
+            "$ref" : "#/components/schemas/ResourcesPlanOptions"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/ResourcesPlanSummary"
+          },
+          "errors" : {
+            "type" : "array",
+            "description" : "The documents that cannot be read",
+            "items" : {
+              "$ref" : "#/components/schemas/ResourcesPlanInputError"
+            }
+          },
+          "entities" : {
+            "type" : "array",
+            "description" : "The entities of the payload, in its order",
+            "items" : {
+              "$ref" : "#/components/schemas/ResourcesPlanEntity"
+            }
+          },
+          "order" : {
+            "type" : "array",
+            "description" : "The writes then the deletions of an apply, in their order (`<action> <kind>:<id>`)",
+            "items" : {
+              "type" : "string",
+              "description" : "An operation"
+            }
+          },
+          "apply" : {
+            "$ref" : "#/components/schemas/ResourcesApplyOutcome"
+          }
+        },
+        "example" : {
+          "mode" : "plan",
+          "valid" : true,
+          "applied" : false,
+          "plan_hash" : "sha256:9f2c0e7a51b4d3e8c6a1f0b2d4e6a8c0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2",
+          "options" : {
+            "missing_refs" : "error",
+            "dangling_refs" : "error",
+            "schema" : "warn",
+            "unknown_fields" : "warn",
+            "takeover" : false,
+            "strict" : false,
+            "show_secrets" : false
+          },
+          "summary" : {
+            "documents" : 1,
+            "entities" : 1,
+            "create" : 0,
+            "update" : 1,
+            "unchanged" : 0,
+            "delete" : 0,
+            "invalid" : 0,
+            "refused" : 0,
+            "errors" : 0,
+            "warnings" : 0
+          },
+          "errors" : [ ],
+          "entities" : [ {
+            "index" : 0,
+            "document" : 0,
+            "kind" : "proxy.otoroshi.io/Route",
+            "id" : "route_users",
+            "name" : "users api",
+            "action" : "update",
+            "status" : "ok",
+            "location" : {
+              "tenant" : "default",
+              "teams" : [ "default" ]
+            },
+            "owner" : {
+              "stored" : null,
+              "planned" : null
+            },
+            "diff" : [ {
+              "op" : "replace",
+              "path" : "/name",
+              "old_value" : "users",
+              "value" : "users api"
+            } ],
+            "references" : [ {
+              "path" : "/backend_ref",
+              "id" : "backend_users",
+              "type" : "entity",
+              "kind" : "proxy.otoroshi.io/Backend",
+              "status" : "stored"
+            } ],
+            "referenced_by" : [ ],
+            "errors" : [ ],
+            "warnings" : [ ]
+          } ],
+          "order" : [ "update proxy.otoroshi.io/Route:route_users" ]
+        }
+      },
       "green-score.extensions.otoroshi.io.GreenScore" : {
         "description" : "A green score group: routes whose eco design otoroshi scores. Each route gets a static score from the green rules it follows (architecture, design, usage and logs retention) and a dynamic score from its traffic, compared to the thresholds of the group",
         "type" : "object",
@@ -75343,6 +77182,33 @@
           }
         }
       },
+      "ResourcesPlanDiffOperation" : {
+        "type" : "object",
+        "description" : "A difference between the stored entity and the planned one, as a json patch operation (RFC 6902) with the value it replaces or removes",
+        "properties" : {
+          "op" : {
+            "type" : "string",
+            "description" : "The operation",
+            "enum" : [ "add", "remove", "replace" ]
+          },
+          "path" : {
+            "type" : "string",
+            "description" : "The json pointer of the value in the entity"
+          },
+          "old_value" : {
+            "description" : "The stored value, for a replace or a remove (masked for a secret)"
+          },
+          "value" : {
+            "description" : "The planned value, for an add or a replace (masked for a secret)"
+          }
+        },
+        "example" : {
+          "op" : "replace",
+          "path" : "/name",
+          "old_value" : "users",
+          "value" : "users api"
+        }
+      },
       "NodeRawMetrics" : {
         "type" : "object",
         "description" : "The metrics of an otoroshi instance as the raw json export of its metric registry: every metric by name under `metrics`, and again by type under `gauges`, `counters`, `histograms`, `meters` and `timers`. The names end with their tags, like `ng-proxy-state-refresh {}`",
@@ -75504,7 +77370,20 @@
           },
           "ssl" : {
             "type" : "boolean",
-            "description" : "Whether the connection uses tls. Defaults to false"
+            "description" : "Whether the connection uses tls, in the mode `ssl_mode`. Ignored when `uri` is set: its `sslmode` parameter tells it. Defaults to false"
+          },
+          "ssl_mode" : {
+            "type" : "string",
+            "enum" : [ "disable", "allow", "prefer", "require", "verify-ca", "verify-full" ],
+            "description" : "What is verified when `ssl` is true: `require` and `verify-ca` check the certificate chain of the server (against the jdk truststore, or the certificates of `mtlsConfig`), `verify-full` its host name too. Unlike libpq, `require` checks the chain. An unknown value is read as `require`. Ignored when `uri` is set: its `sslmode` parameter tells it",
+            "default" : "require",
+            "example" : "verify-full"
+          },
+          "mtlsConfig" : {
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/MtlsConfig"
+            } ],
+            "description" : "The tls settings of the connection to the database, with `ssl` or with the `sslmode` of `uri`: when `mtls` is true, the certificates of otoroshi trusted to verify the server (on top of the jdk truststore) and the client certificate presented. The host name is checked according to the ssl mode, `loose` is not used. Without them, the certificate of the server has to be trusted by the jdk truststore"
           },
           "retention_days" : {
             "type" : "integer",
@@ -75524,6 +77403,14 @@
           "table" : "otoroshi_events",
           "pool_size" : 5,
           "ssl" : true,
+          "ssl_mode" : "verify-full",
+          "mtlsConfig" : {
+            "certs" : [ ],
+            "trustedCerts" : [ "postgres-ca" ],
+            "mtls" : true,
+            "loose" : false,
+            "trustAll" : false
+          },
           "retention_days" : 30
         }
       },
@@ -77073,6 +78960,64 @@
           }
         }
       },
+      "ResourcesPlanSummary" : {
+        "type" : "object",
+        "description" : "The counts of a plan: the actions count the entities without error",
+        "properties" : {
+          "documents" : {
+            "type" : "integer",
+            "description" : "The documents of the payload (yaml documents, lines of ndjson, items of a json array)"
+          },
+          "entities" : {
+            "type" : "integer",
+            "description" : "The entities of the payload"
+          },
+          "create" : {
+            "type" : "integer",
+            "description" : "The entities created"
+          },
+          "update" : {
+            "type" : "integer",
+            "description" : "The entities updated"
+          },
+          "unchanged" : {
+            "type" : "integer",
+            "description" : "The entities left as they are stored"
+          },
+          "delete" : {
+            "type" : "integer",
+            "description" : "The entities deleted"
+          },
+          "invalid" : {
+            "type" : "integer",
+            "description" : "The entities holding an error"
+          },
+          "refused" : {
+            "type" : "integer",
+            "description" : "The entities the caller cannot write, or managed as code by someone else"
+          },
+          "errors" : {
+            "type" : "integer",
+            "description" : "The errors of the plan"
+          },
+          "warnings" : {
+            "type" : "integer",
+            "description" : "The warnings of the plan"
+          }
+        },
+        "example" : {
+          "documents" : 2,
+          "entities" : 2,
+          "create" : 1,
+          "update" : 0,
+          "unchanged" : 0,
+          "delete" : 1,
+          "invalid" : 0,
+          "refused" : 0,
+          "errors" : 0,
+          "warnings" : 0
+        }
+      },
       "NgBackend" : {
         "description" : "Where the requests of a route are forwarded: the targets, how one is chosen, how otoroshi calls them and checks their health. A `url` key (or `target`, `target_url`) holding a full url is read too: it replaces `targets` by the single target of the url, and `root` by its path",
         "type" : "object",
@@ -77227,6 +79172,33 @@
             "meta" : { }
           }
         }
+      },
+      "ResourcesPlanPayload" : {
+        "description" : "The entities to plan: a list of entities, an envelope with the options of the plan, or a single entity",
+        "anyOf" : [ {
+          "type" : "array",
+          "description" : "The entities to plan",
+          "items" : {
+            "$ref" : "#/components/schemas/ResourcesPlanEntry"
+          }
+        }, {
+          "$ref" : "#/components/schemas/ResourcesPlanEnvelope"
+        }, {
+          "$ref" : "#/components/schemas/ResourcesPlanEntry"
+        } ],
+        "example" : [ {
+          "kind" : "proxy.otoroshi.io/Route",
+          "id" : "route_users",
+          "name" : "users",
+          "frontend" : {
+            "domains" : [ "api.oto.tools/users" ]
+          },
+          "backend_ref" : "backend_users"
+        }, {
+          "kind" : "proxy.otoroshi.io/Backend",
+          "id" : "backend_legacy",
+          "$delete" : true
+        } ]
       },
       "Restrictions" : {
         "type" : "object",
@@ -77968,6 +79940,40 @@
             "daily" : 1000000,
             "monthly" : 30000000
           }
+        }
+      },
+      "ApiExternalRoutes" : {
+        "description" : "The stored routes an api adopts: named by their ids, or taken by a selector on their tags and their metadata. Only a route written for the apis only (`api_only`), located in the tenant of the api, is adopted, whatever its teams: marking it for the apis only is the consent of its team. While the api is published or deprecated, the route is served with the plugins of the plans of the api (the extractors and the consumer enforcer), its frontend, backend and plugins staying the ones its team wrote, on its own domains and paths unless the adopted routes are mounted under the base url of the api (`mount`). Otherwise it is not served. A route is adopted by one api: naming a route another api names is refused, and a route taken by several selectors is adopted by the api naming it, else by the first api by id.",
+        "type" : "object",
+        "properties" : {
+          "ids" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "description" : "The id of a stored route"
+            },
+            "description" : "The ids of the routes the api adopts. Defaults to none",
+            "example" : [ "route_users_v1" ]
+          },
+          "selector" : {
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/ApiRouteSelector"
+            } ],
+            "description" : "The routes the api adopts by their tags and their metadata"
+          },
+          "mount" : {
+            "type" : "boolean",
+            "description" : "Whether the adopted routes answer under the base url of the api, as its endpoints: their paths after the domain and the context path of the api, `strip_context_path` applied, their own hosts left out (a route answering on a whole domain answers on the context path). Otherwise they answer on their own domains and paths. Defaults to `false`",
+            "example" : false
+          }
+        },
+        "example" : {
+          "ids" : [ "route_users_v1" ],
+          "selector" : {
+            "tags" : [ "users-api" ],
+            "metadata" : { }
+          },
+          "mount" : false
         }
       },
       "LetsEncryptSettings" : {
@@ -80207,45 +82213,6 @@
           "type" : "BestResponseTime"
         }
       },
-      "CleverCloudSettings" : {
-        "description" : "The OAuth 1.0 credentials of a Clever Cloud application, used to call the api of Clever Cloud on an organization. The settings read as null unless all their fields are set and not empty",
-        "type" : "object",
-        "required" : [ "consumerKey", "consumerSecret", "token", "secret", "orgaId" ],
-        "properties" : {
-          "consumerKey" : {
-            "type" : "string",
-            "description" : "The consumer key of the OAuth 1.0 application",
-            "example" : "f6d2a1c9b8e74e3a9c1d"
-          },
-          "consumerSecret" : {
-            "type" : "string",
-            "description" : "The consumer secret of the OAuth 1.0 application",
-            "example" : "9b8a7c6d5e4f3a2b1c0d"
-          },
-          "token" : {
-            "type" : "string",
-            "description" : "The OAuth 1.0 access token of the Clever Cloud user the api is called as, sent as `oauth_token`",
-            "example" : "4e5f6a7b8c9d0e1f2a3b"
-          },
-          "secret" : {
-            "type" : "string",
-            "description" : "The secret of the access token, used with the consumer secret to sign the calls",
-            "example" : "1a2b3c4d5e6f7a8b9c0d"
-          },
-          "orgaId" : {
-            "type" : "string",
-            "description" : "The id of the Clever Cloud organization",
-            "example" : "orga_3f6a9c2e-7b1d-4e8a-9c5f-2d4b6a8c0e1f"
-          }
-        },
-        "example" : {
-          "consumerKey" : "f6d2a1c9b8e74e3a9c1d",
-          "consumerSecret" : "9b8a7c6d5e4f3a2b1c0d",
-          "token" : "4e5f6a7b8c9d0e1f2a3b",
-          "secret" : "1a2b3c4d5e6f7a8b9c0d",
-          "orgaId" : "orga_3f6a9c2e-7b1d-4e8a-9c5f-2d4b6a8c0e1f"
-        }
-      },
       "SAMLSignature" : {
         "type" : "object",
         "description" : "How the requests of a SAML auth module are signed",
@@ -80556,6 +82523,103 @@
           "path" : "/tags/-",
           "value" : "prod"
         } ]
+      },
+      "CleverCloudSettings" : {
+        "description" : "The OAuth 1.0 credentials of a Clever Cloud application, used to call the api of Clever Cloud on an organization. The settings read as null unless all their fields are set and not empty",
+        "type" : "object",
+        "required" : [ "consumerKey", "consumerSecret", "token", "secret", "orgaId" ],
+        "properties" : {
+          "consumerKey" : {
+            "type" : "string",
+            "description" : "The consumer key of the OAuth 1.0 application",
+            "example" : "f6d2a1c9b8e74e3a9c1d"
+          },
+          "consumerSecret" : {
+            "type" : "string",
+            "description" : "The consumer secret of the OAuth 1.0 application",
+            "example" : "9b8a7c6d5e4f3a2b1c0d"
+          },
+          "token" : {
+            "type" : "string",
+            "description" : "The OAuth 1.0 access token of the Clever Cloud user the api is called as, sent as `oauth_token`",
+            "example" : "4e5f6a7b8c9d0e1f2a3b"
+          },
+          "secret" : {
+            "type" : "string",
+            "description" : "The secret of the access token, used with the consumer secret to sign the calls",
+            "example" : "1a2b3c4d5e6f7a8b9c0d"
+          },
+          "orgaId" : {
+            "type" : "string",
+            "description" : "The id of the Clever Cloud organization",
+            "example" : "orga_3f6a9c2e-7b1d-4e8a-9c5f-2d4b6a8c0e1f"
+          }
+        },
+        "example" : {
+          "consumerKey" : "f6d2a1c9b8e74e3a9c1d",
+          "consumerSecret" : "9b8a7c6d5e4f3a2b1c0d",
+          "token" : "4e5f6a7b8c9d0e1f2a3b",
+          "secret" : "1a2b3c4d5e6f7a8b9c0d",
+          "orgaId" : "orga_3f6a9c2e-7b1d-4e8a-9c5f-2d4b6a8c0e1f"
+        }
+      },
+      "ResourcesPlanOptions" : {
+        "type" : "object",
+        "description" : "The options of a plan, given in the query string or in a json envelope (the query string wins)",
+        "properties" : {
+          "missing_refs" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "description" : "What a reference to an entity that is neither in the payload nor stored does to the plan",
+            "default" : "error"
+          },
+          "dangling_refs" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "description" : "What a reference to an entity the plan deletes, or the deletion of an entity still referenced, does to the plan",
+            "default" : "error"
+          },
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "description" : "What a violation of the json schema of an entity does to the plan",
+            "default" : "warn"
+          },
+          "unknown_fields" : {
+            "type" : "string",
+            "enum" : [ "error", "warn", "ignore" ],
+            "description" : "What a field the format of an entity ignores does to the plan",
+            "default" : "warn"
+          },
+          "takeover" : {
+            "type" : "boolean",
+            "description" : "Writes and deletes the entities a remote catalog or an outside tool manages as code",
+            "default" : false
+          },
+          "strict" : {
+            "type" : "boolean",
+            "description" : "Every warning fails the plan",
+            "default" : false
+          },
+          "show_secrets" : {
+            "type" : "boolean",
+            "description" : "Shows the values of the secrets in the diffs",
+            "default" : false
+          },
+          "plan_hash" : {
+            "type" : "string",
+            "description" : "For an apply: the hash of the plan it is expected to do"
+          }
+        },
+        "example" : {
+          "missing_refs" : "error",
+          "dangling_refs" : "error",
+          "schema" : "warn",
+          "unknown_fields" : "warn",
+          "takeover" : false,
+          "strict" : false,
+          "show_secrets" : false
+        }
       },
       "DataExporterConfig.tcp" : {
         "type" : "object",
@@ -82777,6 +84841,7 @@
             },
             "backend_ref" : null,
             "api_ref" : null,
+            "api_only" : false,
             "plugins" : [ {
               "enabled" : true,
               "debug" : false,
