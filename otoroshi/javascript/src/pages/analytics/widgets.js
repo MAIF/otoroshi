@@ -555,7 +555,9 @@ export function TableWidget({ data, options = {}, height, onItemClick }) {
         cols.some((c) => row[c] != null && String(display(row, c)).toLowerCase().includes(needle))
       )
     : items;
-  const sorted = sort ? [...found].sort(compareRows(sort.col, numeric.includes(sort.col), sort.desc)) : found;
+  const sorted = sort
+    ? [...found].sort(compareRows(sort.col, numeric.includes(sort.col), sort.desc))
+    : found;
   const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const current = Math.min(page, pages - 1);
   const rows = sorted.slice(current * pageSize, (current + 1) * pageSize);
@@ -581,7 +583,9 @@ export function TableWidget({ data, options = {}, height, onItemClick }) {
 
   // ascending, descending, then the order of the query again
   const toggleSort = (c) => {
-    setSort((s) => (!s || s.col !== c ? { col: c, desc: false } : !s.desc ? { col: c, desc: true } : null));
+    setSort((s) =>
+      !s || s.col !== c ? { col: c, desc: false } : !s.desc ? { col: c, desc: true } : null
+    );
     setPage(0);
   };
   const sortIcon = (c) =>

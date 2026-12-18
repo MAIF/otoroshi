@@ -118,7 +118,9 @@ function ManagerTitle({
             routes: 'Routes',
             route_plugins: 'Route plugins',
           }[query] || maybeExtensionTabLabel}
-          {!isCreation && ['flow', 'informations'].includes(query) && <RouteAdoptionBadge route={value} />}
+          {!isCreation && ['flow', 'informations'].includes(query) && (
+            <RouteAdoptionBadge route={value} />
+          )}
         </>
       }
       {...props}

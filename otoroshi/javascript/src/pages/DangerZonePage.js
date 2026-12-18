@@ -2492,7 +2492,8 @@ class BodySizeLimits extends Component {
 
   isEnabled = (slot) => !!slot && slot.enabled !== false;
 
-  limiters = () => [this.slot(REQUEST_BODY_LIMITER), this.slot(RESPONSE_BODY_LIMITER)].filter((s) => !!s);
+  limiters = () =>
+    [this.slot(REQUEST_BODY_LIMITER), this.slot(RESPONSE_BODY_LIMITER)].filter((s) => !!s);
 
   // turning the limits off keeps the limiters, and their sizes, in the global plugins
   setEnabled = (enabled) => this.updateSlots((s) => ({ ...s, enabled }));
@@ -2510,7 +2511,9 @@ class BodySizeLimits extends Component {
       if (index > -1) this.setSlots(slots.filter((_, i) => i !== index));
     } else if (index > -1) {
       this.setSlots(
-        slots.map((s, i) => (i === index ? { ...s, config: { ...(s.config || {}), max_length: max } } : s))
+        slots.map((s, i) =>
+          i === index ? { ...s, config: { ...(s.config || {}), max_length: max } } : s
+        )
       );
     } else {
       // a new limiter follows the one already there, if any

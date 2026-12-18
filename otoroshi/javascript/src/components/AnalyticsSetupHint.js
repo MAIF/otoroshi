@@ -61,7 +61,8 @@ export function AnalyticsSetupHint({ env, projection }) {
             {exporterId ? (
               <ol className="mt-2">
                 <li>
-                  open the <Link to={`/exporters/edit/${exporterId}`}>active user analytics exporter</Link>;
+                  open the{' '}
+                  <Link to={`/exporters/edit/${exporterId}`}>active user analytics exporter</Link>;
                 </li>
                 <li>
                   tick <strong>{family}</strong> in its <em>Captured events</em> and save it.
@@ -70,7 +71,10 @@ export function AnalyticsSetupHint({ env, projection }) {
             ) : (
               <ol className="mt-2">
                 <li>
-                  create a <Link to="/exporters/add?type=user-analytics&name=User+analytics">user analytics exporter</Link>{' '}
+                  create a{' '}
+                  <Link to="/exporters/add?type=user-analytics&name=User+analytics">
+                    user analytics exporter
+                  </Link>{' '}
                   writing to a PostgreSQL database;
                 </li>
                 <li>
@@ -117,7 +121,10 @@ export function AnalyticsSetupHint({ env, projection }) {
             <ol className="mt-2">
               <li>an Elasticsearch reachable from Otoroshi;</li>
               <li>
-                an <Link to="/exporters/add?type=elastic&name=Elasticsearch">Elasticsearch exporter</Link>{' '}
+                an{' '}
+                <Link to="/exporters/add?type=elastic&name=Elasticsearch">
+                  Elasticsearch exporter
+                </Link>{' '}
                 pushing the events of Otoroshi into it;
               </li>
               <li>

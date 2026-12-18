@@ -137,8 +137,8 @@ export class UserAnalyticsInsteadOfElastic extends Component {
           </h4>
           <p className="mt-3">
             {this.props.reason || 'There is no elasticsearch to read the analytics from'}, so this
-            page shows the <code>{this.props.defaultId}</code> user analytics dashboard instead. That
-            default dashboard does not exist anymore.
+            page shows the <code>{this.props.defaultId}</code> user analytics dashboard instead.
+            That default dashboard does not exist anymore.
           </p>
           {superAdmin ? (
             <p>Create it again to see the analytics of this page.</p>

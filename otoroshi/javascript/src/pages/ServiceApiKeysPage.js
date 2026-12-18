@@ -1471,12 +1471,12 @@ export class ServiceApiKeysPage extends Component {
                 ...apk,
                 clientName: `${randomFirstName()} ${randomLastName()}'s api-key`,
                 throttlingStrategy: {
-                  "id": "LegacyThrottlingStrategyConfig",
-                  "quota": {
-                    "window": 1000,
-                    "daily": 1000000,
-                    "monthly": 1000000
-                  }
+                  id: 'LegacyThrottlingStrategyConfig',
+                  quota: {
+                    window: 1000,
+                    daily: 1000000,
+                    monthly: 1000000,
+                  },
                 },
                 authorizedEntities: this.onRoutes
                   ? [
@@ -1716,12 +1716,12 @@ export class ApiKeysPage extends Component {
                 ...apk,
                 clientName: `${randomFirstName()} ${randomLastName()}'s api-key`,
                 throttlingStrategy: {
-                  "id": "LegacyThrottlingStrategyConfig",
-                  "quota": {
-                    "window": 1000,
-                    "daily": 1000000,
-                    "monthly": 1000000
-                  }
+                  id: 'LegacyThrottlingStrategyConfig',
+                  quota: {
+                    window: 1000,
+                    daily: 1000000,
+                    monthly: 1000000,
+                  },
                 },
                 authorizedEntities: [],
               }))

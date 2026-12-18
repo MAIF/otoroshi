@@ -992,7 +992,9 @@ class BackOfficeAppContainer extends Component {
                       />
                       <Route
                         path="/stats"
-                        component={(props) => this.decorate(GlobalAnalyticsPageOrUserAnalytics, props)}
+                        component={(props) =>
+                          this.decorate(GlobalAnalyticsPageOrUserAnalytics, props)
+                        }
                       />
                       <Route
                         path="/status"

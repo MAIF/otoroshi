@@ -26,7 +26,8 @@ const adoptableBy = (api, routes, apis, named) =>
       named.includes(route.id) ||
       (!notAdoptableBecause(api, route) &&
         !(apis || []).some(
-          (other) => other.id !== api.id && ((other.external_routes || {}).ids || []).includes(route.id)
+          (other) =>
+            other.id !== api.id && ((other.external_routes || {}).ids || []).includes(route.id)
         ))
   );
 
@@ -70,7 +71,11 @@ const schemaOf = (options) => ({
 
 const FLOW = ['ids', 'selector', 'mount'];
 
-const CELL = { padding: '6px 8px', borderBottom: '1px solid var(--border-color)', textAlign: 'left' };
+const CELL = {
+  padding: '6px 8px',
+  borderBottom: '1px solid var(--border-color)',
+  textAlign: 'left',
+};
 
 // what the api adopts, in a sentence
 const summary = (value) => {
@@ -134,7 +139,9 @@ export function AdoptedRoutes({ item, updateItem, isDraft }) {
   // the urls the routes answer on with what the form holds, and what is worth a warning about them: a route answering
   // outside the base url of the api while not mounted, two routes answering on the same url once mounted
   const withForm = { ...item, external_routes: value };
-  const urls = Object.fromEntries(taken.map((route) => [route.id, effectiveDomains(withForm, route)]));
+  const urls = Object.fromEntries(
+    taken.map((route) => [route.id, effectiveDomains(withForm, route)])
+  );
   const base = `${item.domain || ''}${item.contextPath || ''}`;
   const warningOf = (route) => {
     if (!value.mount) {
@@ -155,7 +162,8 @@ export function AdoptedRoutes({ item, updateItem, isDraft }) {
     if (adopting && adopting.id === item.id)
       return { color: 'success', text: 'Served with the plans of this api' };
     if (adopting) return { color: 'danger', text: `Adopted by the api ${adopting.name}` };
-    if (!isLiveApi(liveApi)) return { color: 'warning', text: 'Not served until the api is published' };
+    if (!isLiveApi(liveApi))
+      return { color: 'warning', text: 'Not served until the api is published' };
     return { color: 'warning', text: 'Not served until this version is deployed' };
   };
 
@@ -163,17 +171,18 @@ export function AdoptedRoutes({ item, updateItem, isDraft }) {
     <div>
       <InfoCollapse title="What is an adopted route?">
         <p>
-          An adopted route is a route <strong>written by another team</strong>, or by a gitops source, that
-          this api serves <strong>with its plans</strong>: the consumers its plans identify, its subscriptions
-          and its quotas apply to every call. The frontend, the backend and the plugins of the route stay the
-          ones its team wrote, the domain and the context path of the api do not apply to it.
+          An adopted route is a route <strong>written by another team</strong>, or by a gitops
+          source, that this api serves <strong>with its plans</strong>: the consumers its plans
+          identify, its subscriptions and its quotas apply to every call. The frontend, the backend
+          and the plugins of the route stay the ones its team wrote, the domain and the context path
+          of the api do not apply to it.
         </p>
         <p>
-          Only a route marked <strong>for the apis only</strong> by its team, located in the tenant of the api,
-          is adopted, whatever its teams: the route is often written by a technical team that is not the team of
-          the api. It is not served while the api is not published. A route is
-          adopted by one api: naming a route another api names is refused. Like the endpoints, the adopted
-          routes are edited in the draft and put in production by a deploy.
+          Only a route marked <strong>for the apis only</strong> by its team, located in the tenant
+          of the api, is adopted, whatever its teams: the route is often written by a technical team
+          that is not the team of the api. It is not served while the api is not published. A route
+          is adopted by one api: naming a route another api names is refused. Like the endpoints,
+          the adopted routes are edited in the draft and put in production by a deploy.
         </p>
       </InfoCollapse>
 

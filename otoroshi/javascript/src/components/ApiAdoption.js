@@ -20,7 +20,9 @@ const selectorIsEmpty = (selector) =>
 export const selectorMatches = (selector, route) =>
   !selectorIsEmpty(selector) &&
   (selector.tags || []).every((tag) => (route.tags || []).includes(tag)) &&
-  Object.entries(selector.metadata || {}).every(([key, value]) => (route.metadata || {})[key] === value);
+  Object.entries(selector.metadata || {}).every(
+    ([key, value]) => (route.metadata || {})[key] === value
+  );
 
 // why a route an api names or selects is not adopted by it, or null when it can be
 export const notAdoptableBecause = (api, route) => {
@@ -43,7 +45,8 @@ export const effectiveDomains = (api, route) => {
     ...new Set(
       own.map((raw) => {
         const parts = (raw || '').split('/');
-        const path = parts.length > 1 && parts.slice(1).join('/') ? '/' + parts.slice(1).join('/') : '/';
+        const path =
+          parts.length > 1 && parts.slice(1).join('/') ? '/' + parts.slice(1).join('/') : '/';
         return `${api.domain || ''}${contextPath}${path === '/' && contextPath ? '' : path}`;
       })
     ),
@@ -129,7 +132,10 @@ export function RouteAdoptionBadge({ route }) {
 // the dark theme
 function Notice({ color, children }) {
   return (
-    <div className="sub-container sub-container__bg-color mb-0" style={{ borderLeft: `4px solid ${color}` }}>
+    <div
+      className="sub-container sub-container__bg-color mb-0"
+      style={{ borderLeft: `4px solid ${color}` }}
+    >
       {children}
     </div>
   );
@@ -141,7 +147,9 @@ export function RouteAdoptionState({ route }) {
   if (!route || !route.api_only) return null;
   if (!apis) return null;
   const api = adoptingApi(route, apis);
-  const pending = apis.filter((a) => !isLiveApi(a) && takes(a, route) && !notAdoptableBecause(a, route));
+  const pending = apis.filter(
+    (a) => !isLiveApi(a) && takes(a, route) && !notAdoptableBecause(a, route)
+  );
   if (api) {
     return (
       <Notice color="var(--color-primary)">
@@ -151,15 +159,17 @@ export function RouteAdoptionState({ route }) {
           <Link to={`/apis/${api.id}`}>{api.name}</Link> ({api.state}).
         </p>
         <p className="mb-2">
-          The <strong>plans of that api decide who gets in</strong>: the consumers it identifies (api keys,
-          tokens, client certificates), its subscriptions and its quotas apply to every call, on top of the
-          plugins of this route. Its backend and its plugins stay the ones written here.
+          The <strong>plans of that api decide who gets in</strong>: the consumers it identifies
+          (api keys, tokens, client certificates), its subscriptions and its quotas apply to every
+          call, on top of the plugins of this route. Its backend and its plugins stay the ones
+          written here.
         </p>
         <p className="mb-0">
           {(api.external_routes || {}).mount ? (
             <>
               The api mounts it under its base url: it answers on{' '}
-              <code>{effectiveDomains(api, route).join(', ')}</code>, not on the domains written here.
+              <code>{effectiveDomains(api, route).join(', ')}</code>, not on the domains written
+              here.
             </>
           ) : (
             <>
@@ -177,12 +187,13 @@ export function RouteAdoptionState({ route }) {
         This route is <strong>not served</strong>: no published api adopts it.
       </p>
       <p className="mb-0">
-        An api adopts it by naming it, or by a selector on its tags and its metadata, in its Adopted routes page (API
-        Gateway section). The api has to be located in the tenant of this route.
+        An api adopts it by naming it, or by a selector on its tags and its metadata, in its Adopted
+        routes page (API Gateway section). The api has to be located in the tenant of this route.
         {pending.length > 0 && (
           <>
             {' '}
-            Taken by {pending.map((a, i) => (
+            Taken by{' '}
+            {pending.map((a, i) => (
               <span key={a.id}>
                 {i > 0 && ', '}
                 <Link to={`/apis/${a.id}`}>{a.name}</Link> ({a.state})

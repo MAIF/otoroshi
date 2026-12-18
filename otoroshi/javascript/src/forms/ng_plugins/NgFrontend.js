@@ -85,5 +85,14 @@ export default {
       help: 'A path prefix removed from the path forwarded to the backend, in place of strip path, even on an exact path: /v1 forwards /v1/pets/42 as /pets/42. A request outside of it is forwarded unchanged. In an API endpoint, it is relative to the context path of the API.',
     },
   },
-  flow: ['domains', 'strip_path', 'strip_prefix', 'exact', 'methods', 'headers', 'query', 'cookies'],
+  flow: [
+    'domains',
+    'strip_path',
+    'strip_prefix',
+    'exact',
+    'methods',
+    'headers',
+    'query',
+    'cookies',
+  ],
 };
