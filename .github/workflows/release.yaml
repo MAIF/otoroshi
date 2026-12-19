@@ -94,7 +94,7 @@ jobs:
         env:
           CELLAR_KEY_ID: ${{ secrets.CELLAR_KEY_ID }}
           CELLAR_KEY_SECRET: ${{ secrets.CELLAR_KEY_SECRET }}
-          CELLAR_BUCKET: ${{ vars.CELLAR_BUCKET }}
+          CELLAR_BUCKET: ${{ secrets.CELLAR_BUCKET }}
         run: |
           bash ./scripts/release/publish-cellar.sh ./otoroshi/target/sonatype-staging/${{ inputs.version_to }}
       - name: push-release-commits

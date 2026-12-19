@@ -110,7 +110,7 @@ jobs:
         env:
           CELLAR_KEY_ID: ${{ secrets.CELLAR_KEY_ID }}
           CELLAR_KEY_SECRET: ${{ secrets.CELLAR_KEY_SECRET }}
-          CELLAR_BUCKET: ${{ vars.CELLAR_BUCKET }}
+          CELLAR_BUCKET: ${{ secrets.CELLAR_BUCKET }}
         run: |
           bash ./publication-tools/scripts/release/publish-cellar.sh ./otoroshi/target/sonatype-staging/${{ steps.version.outputs.version }}
       - name: publish to maven central

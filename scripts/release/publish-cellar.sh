@@ -20,9 +20,9 @@
 # read, and public listing so that a missing file answers 404 and not 403, which some build tools take
 # as an error).
 #
-# usage: CELLAR_KEY_ID=... CELLAR_KEY_SECRET=... bash publish-cellar.sh <staging-dir>
-# env: CELLAR_KEY_ID, CELLAR_KEY_SECRET (keys of the cellar add-on), CELLAR_BUCKET (default
-#      cloud-apim-repository), CELLAR_ENDPOINT (default https://cellar-c2.services.clever-cloud.com),
+# usage: CELLAR_KEY_ID=... CELLAR_KEY_SECRET=... CELLAR_BUCKET=... bash publish-cellar.sh <staging-dir>
+# env: CELLAR_KEY_ID, CELLAR_KEY_SECRET (keys of the cellar add-on), CELLAR_BUCKET (name of the bucket),
+#      CELLAR_ENDPOINT (default https://cellar-c2.services.clever-cloud.com),
 #      CELLAR_REGION (default us-east-1, only used to sign the requests). The variables of the add-on
 #      (CELLAR_ADDON_KEY_ID, CELLAR_ADDON_KEY_SECRET, CELLAR_ADDON_HOST) are read too, so the script
 #      also runs from a shell where the environment of the add-on is loaded.
@@ -32,7 +32,7 @@ STAGING="${1:?usage: $0 <staging-dir>}"
 KEY_ID="${CELLAR_KEY_ID:-${CELLAR_ADDON_KEY_ID:-}}"
 KEY_SECRET="${CELLAR_KEY_SECRET:-${CELLAR_ADDON_KEY_SECRET:-}}"
 : "${KEY_ID:?CELLAR_KEY_ID is required}" "${KEY_SECRET:?CELLAR_KEY_SECRET is required}"
-BUCKET="${CELLAR_BUCKET:-cloud-apim-repository}"
+BUCKET="${CELLAR_BUCKET:?CELLAR_BUCKET is required}"
 ENDPOINT="${CELLAR_ENDPOINT:-https://${CELLAR_ADDON_HOST:-cellar-c2.services.clever-cloud.com}}"
 REGION="${CELLAR_REGION:-us-east-1}"
 IMMUTABLE="public, max-age=31536000, immutable"
