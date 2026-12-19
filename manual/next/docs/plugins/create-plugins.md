@@ -34,7 +34,9 @@ package otoroshi_plugins.mycompany
 
 ### If a version is missing from Maven Central
 
-Otoroshi releases are published on Maven Central. Maven Central now caps the monthly publishing volume of each organization, so a recent release can be missing there, or arrive late. Since `18.3.0`, every release is also published to a backup maven repository that needs no credentials. Add it to your build, after Maven Central, to resolve such a version:
+Otoroshi releases are published on Maven Central. Maven Central now caps the monthly publishing volume of each organization, so a recent release can be missing there, or arrive late. Since `18.3.0`, every release is also published to two backup maven repositories. Add one of them to your build, after Maven Central, to resolve such a version.
+
+The first one needs no credentials:
 
 ```scala
 resolvers += "otoroshi" at "https://repository.cloud-apim.com"
@@ -46,6 +48,28 @@ With Gradle:
 repositories {
   mavenCentral()
   maven { url = uri("https://repository.cloud-apim.com") }
+}
+```
+
+The second one is GitHub Packages. GitHub asks for a token even to read a public package: a personal access token (classic) with the `read:packages` scope, fine-grained tokens are not accepted.
+
+```scala
+resolvers += "otoroshi-github" at "https://maven.pkg.github.com/MAIF/otoroshi"
+credentials += Credentials("GitHub Package Registry", "maven.pkg.github.com", "<your github login>", sys.env("GITHUB_TOKEN"))
+```
+
+With Gradle:
+
+```groovy
+repositories {
+  mavenCentral()
+  maven {
+    url = uri("https://maven.pkg.github.com/MAIF/otoroshi")
+    credentials {
+      username = "<your github login>"
+      password = System.getenv("GITHUB_TOKEN")
+    }
+  }
 }
 ```
 

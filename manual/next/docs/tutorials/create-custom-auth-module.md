@@ -22,7 +22,7 @@ lazy val root = (project in file(".")).
 ```
 
 :::note
-If the version you need is missing from Maven Central, resolve it from the backup repository of the Otoroshi releases: see [If a version is missing from Maven Central](../plugins/create-plugins.md#if-a-version-is-missing-from-maven-central).
+If the version you need is missing from Maven Central, resolve it from one of the backup repositories of the Otoroshi releases: see [If a version is missing from Maven Central](../plugins/create-plugins.md#if-a-version-is-missing-from-maven-central).
 :::
 
 Just below, you can find an example of Custom Auth. module. 
