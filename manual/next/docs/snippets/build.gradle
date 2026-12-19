@@ -1,5 +1,8 @@
-
+repositories {
+  mavenCentral()
+  // backup repository of the otoroshi releases, for a version missing from Maven Central
+  maven { url = uri("https://repository.cloud-apim.com") }
+}
 dependencies {
-  compile group: 'fr.maif', name: 'otoroshi_3', version: '@{version}'
-  compile group: 'fr.maif', name: 'otoroshi_3', version: '@{version}', classifier 'assets'
+  implementation group: 'fr.maif', name: 'otoroshi_3', version: '@{version}'
 }
