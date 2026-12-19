@@ -1,2 +1,3 @@
 libraryDependencies += "fr.maif" %% "otoroshi" % "@{version}"
-libraryDependencies += "fr.maif" %% "otoroshi" % "@{version}" classifier "assets"
+// backup repository of the otoroshi releases, for a version missing from Maven Central
+resolvers += "otoroshi" at "https://repository.cloud-apim.com"
