@@ -5,11 +5,14 @@ name: publish-libraries
 #
 # Use it when the publication of a release failed or has to happen later, for instance when Maven
 # Central refused it because the organization reached its monthly publishing quota, or to push a
-# release to GitHub Packages.
+# release to GitHub Packages or to the Cellar bucket behind https://repository.cloud-apim.com.
 #
-# The publication settings (otoroshi/publishing.sbt) and the GitHub Packages upload script are taken
-# from the commit this workflow runs from, not from the tag: a tag cut before they changed is
-# published with the current ones.
+# Every selected destination is tried, even when a previous one failed: the job fails at the end if
+# one of them did.
+#
+# The publication settings (otoroshi/publishing.sbt) and the upload scripts are taken from the commit
+# this workflow runs from, not from the tag: a tag cut before they changed is published with the
+# current ones.
 
 on:
   workflow_dispatch:
@@ -19,6 +22,10 @@ on:
         required: true
       github_packages:
         description: "Publish to GitHub Packages (https://maven.pkg.github.com/MAIF/otoroshi)"
+        type: boolean
+        default: true
+      cellar:
+        description: "Publish to the Cellar bucket served at https://repository.cloud-apim.com"
         type: boolean
         default: true
       maven_central:
@@ -46,6 +53,7 @@ jobs:
           sparse-checkout: |
             otoroshi/publishing.sbt
             scripts/release/publish-github-packages.sh
+            scripts/release/publish-cellar.sh
           sparse-checkout-cone-mode: false
       - name: check the release tag
         id: version
@@ -96,8 +104,17 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bash ./publication-tools/scripts/release/publish-github-packages.sh ./otoroshi/target/sonatype-staging/${{ steps.version.outputs.version }}
-      - name: publish to maven central
+      - name: publish to cellar
         # still tried when github packages refused the upload (version already there, for instance)
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' && inputs.cellar }}
+        env:
+          CELLAR_KEY_ID: ${{ secrets.CELLAR_KEY_ID }}
+          CELLAR_KEY_SECRET: ${{ secrets.CELLAR_KEY_SECRET }}
+          CELLAR_BUCKET: ${{ vars.CELLAR_BUCKET }}
+        run: |
+          bash ./publication-tools/scripts/release/publish-cellar.sh ./otoroshi/target/sonatype-staging/${{ steps.version.outputs.version }}
+      - name: publish to maven central
+        # still tried when a previous destination refused the upload (version already there, for instance)
         if: ${{ !cancelled() && steps.stage.outcome == 'success' && inputs.maven_central }}
         working-directory: otoroshi
         env:
