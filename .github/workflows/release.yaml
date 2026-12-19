@@ -87,6 +87,16 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bash ./scripts/release/publish-github-packages.sh ./otoroshi/target/sonatype-staging/${{ inputs.version_to }}
+      - name: publish-libraries-to-cellar
+        # Same signed artifacts in the Cellar bucket behind https://repository.cloud-apim.com, a public
+        # maven repository readable without token. Not blocking, the publish-libraries workflow can replay it.
+        continue-on-error: true
+        env:
+          CELLAR_KEY_ID: ${{ secrets.CELLAR_KEY_ID }}
+          CELLAR_KEY_SECRET: ${{ secrets.CELLAR_KEY_SECRET }}
+          CELLAR_BUCKET: ${{ secrets.CELLAR_BUCKET }}
+        run: |
+          bash ./scripts/release/publish-cellar.sh ./otoroshi/target/sonatype-staging/${{ inputs.version_to }}
       - name: push-release-commits
         # master is not frozen while the release builds (~25mn, mostly docker publish): when someone
         # pushes in the meantime, replay the release commits on top of theirs instead of letting a
