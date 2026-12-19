@@ -78,6 +78,15 @@ jobs:
           docker buildx create --name multiarchbuilder --driver docker-container --bootstrap --use
           node github-action-release.js --from=${{ inputs.version_from }} --to=${{ inputs.version_to }} --next=${{ inputs.version_next }} --last=${{ inputs.version_last }} --location=${LOC} ${{ inputs.preview && '--preview' || '' }}
           git commit -am 'Update helm chart' || true
+      - name: publish-libraries-to-github-packages
+        # Maven Central caps the monthly publishing volume of the organization: GitHub Packages gets the
+        # same signed artifacts (staged by publishSigned during the release process), so a release refused
+        # by Central can still be consumed. Not blocking, the publish-libraries workflow can replay it.
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash ./scripts/release/publish-github-packages.sh ./otoroshi/target/sonatype-staging/${{ inputs.version_to }}
       - name: push-release-commits
         # master is not frozen while the release builds (~25mn, mostly docker publish): when someone
         # pushes in the meantime, replay the release commits on top of theirs instead of letting a

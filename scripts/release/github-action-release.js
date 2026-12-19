@@ -285,8 +285,22 @@ async function githubTag(location, version) {
   await runSystemCommand('git', ['tag', '-am', `Release Otoroshi version ${version}`, 'v' + version], location);
 }
 
+// Maven Central caps the monthly publishing volume of the organization and refuses a deployment once
+// it is reached. That must not kill the release (helm chart, docker images and the push to master come
+// after), but it must not go unnoticed either, as it did for 18.3.0: the script used to end with `cd`,
+// so the failure of sonatypeBundleRelease never reached the exit code. The artifacts stay staged in
+// otoroshi/target/sonatype-staging/<version> and the release workflow uploads them to GitHub Packages.
 async function publishMavenCentral(location, version) {
+  try {
+    await publishMavenCentralOrFail(location, version);
+  } catch (e) {
+    console.log(`::warning::the publication of the libraries to Maven Central failed (${e.message}). The release continues, publish them later with the publish-libraries workflow and the tag v${version}`);
+  }
+}
+
+async function publishMavenCentralOrFail(location, version) {
   await runScript(`
+    set -e
     cd $LOCATION/otoroshi
     # publishSigned already builds every published artifact, and the doc jar is an empty
     # placeholder now (see the Maven Central quota comment in build.sbt), so nothing to force here.
