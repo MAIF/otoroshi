@@ -14,7 +14,7 @@ import play.api.libs.typedmap.{TypedKey, TypedMap}
 import play.api.mvc.*
 import play.api.mvc.request.{Cell, RemoteConnection, RequestAttrKey, RequestTarget}
 import reactor.core.publisher.Flux
-import reactor.netty.http.server.HttpServerRequest
+import reactor.netty.http.server.{HttpServerRequest, NettyHelper}
 
 import java.net.{InetAddress, URI}
 import java.security.cert.X509Certificate
@@ -69,7 +69,8 @@ class ReactorNettyRemoteConnection(req: HttpServerRequest, val secure: Boolean, 
     extends RemoteConnection {
   lazy val session: Option[SSLSession]    = sessionOpt
   lazy val tlsVersion: Option[TlsVersion] = sessionOpt.map(_.getProtocol).flatMap(TlsVersion.parseSafe)
-  lazy val remoteAddress: InetAddress     = req.remoteAddress().getAddress
+  lazy val remoteAddress: InetAddress     =
+    ProxyProtocolHandler.sourceOf(NettyHelper.getChannel(req)).getOrElse(req.remoteAddress()).getAddress
   lazy val clientCertificateChain: Option[Seq[X509Certificate]] = {
     if (secure) {
       sessionOpt match {

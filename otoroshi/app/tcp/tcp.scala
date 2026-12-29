@@ -11,7 +11,7 @@ import org.apache.pekko.stream.TLSProtocol.NegotiateNewSession
 import org.apache.pekko.stream.scaladsl.{Flow, Keep, Sink, Source, Tcp}
 import org.apache.pekko.stream.{IgnoreComplete, Materializer}
 import org.apache.pekko.util.ByteString
-import org.apache.pekko.{AwesomeIncomingConnection, Done, TcpUtils}
+import org.apache.pekko.{AwesomeIncomingConnection, Done, NotUsed, TcpUtils}
 import otoroshi.env.Env
 import otoroshi.events.{DataInOut, Location, TcpEvent}
 
@@ -26,7 +26,7 @@ import otoroshi.security.IdGenerator
 import otoroshi.api.OtoroshiEnvHolder
 import otoroshi.ssl.{ClientAuth, CustomSSLEngine, DynamicSSLEngineProvider, TlsNamedGroups}
 import otoroshi.storage.{BasicStore, RedisLike, RedisLikeStore}
-import otoroshi.utils.{RegexPool, SchedulerHelper}
+import otoroshi.utils.{ProxyProtocolConnections, RegexPool, SchedulerHelper}
 
 import scala.concurrent.duration.Duration
 import scala.concurrent.{ExecutionContext, Future, Promise}
@@ -693,6 +693,13 @@ class TcpProxy(
       case false => Sink.ignore
     }
 
+  // the address of the caller, when a load balancer writes it at the start of the connections
+  private def proxyProtocol(
+      settings: ServerSettings,
+      env: Env
+  ): Flow[Tcp.IncomingConnection, Tcp.IncomingConnection, NotUsed] =
+    ProxyProtocolConnections.flow(env.proxyProtocol, settings.maxConnections)
+
   private def tcpBindTlsAndSNI(settings: ServerSettings, env: Env): Future[Tcp.ServerBinding] = {
     TcpUtils
       .bindTlsWithSSLEngineAndSNI(
@@ -707,7 +714,8 @@ class TcpProxy(
         verifySession = session => {
           Success(())
         },
-        closing = IgnoreComplete
+        closing = IgnoreComplete,
+        beforeTls = proxyProtocol(settings, env)
       )
       .mapAsyncUnordered(settings.maxConnections) { incoming =>
         val id    = env.snowflakeGenerator.nextIdStr()
@@ -742,7 +750,8 @@ class TcpProxy(
         verifySession = session => {
           Success(())
         },
-        closing = IgnoreComplete
+        closing = IgnoreComplete,
+        beforeTls = proxyProtocol(settings, env)
       )
       .mapAsyncUnordered(settings.maxConnections) { incoming =>
         val id    = env.snowflakeGenerator.nextIdStr()
@@ -773,6 +782,7 @@ class TcpProxy(
         options = settings.socketOptions,
         idleTimeout = Duration.Inf
       )
+      .via(proxyProtocol(settings, env))
       .mapAsyncUnordered(settings.maxConnections) { incoming =>
         val id    = env.snowflakeGenerator.nextIdStr()
         val start = System.currentTimeMillis()
@@ -802,6 +812,7 @@ class TcpProxy(
         options = settings.socketOptions,
         idleTimeout = Duration.Inf
       )
+      .via(proxyProtocol(settings, env))
       .map { incomingConnection =>
         val promise    = Promise[String]()
         val firstChunk = new AtomicBoolean(false)

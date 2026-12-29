@@ -54,6 +54,8 @@ You can use software L4 load balancers like NGINX or HAProxy to load balance lay
 </TabItem>
 </Tabs>
 
+With an L4 load balancer, Otoroshi sees the address of the load balancer instead of the one of the caller, unless the [PROXY protocol](../topics/proxy-protocol.md) is enabled on both sides.
+
 ## Using a custom TCP load balancer
 
 You can also use any other TCP load balancer, from a hardware box to a small js file like
