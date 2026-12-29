@@ -465,10 +465,11 @@ export function WorkflowsDesigner(props) {
           animated: true,
         });
       } else {
-        (current.data.content.paths || []).forEach((path, idx) => {
-          if (!path.node) {
+        (current.data.content.paths || []).forEach((_, idx) => {
+          // a path with nothing to run, no node or an empty workflow, goes straight to the target
+          if (!edges.find((e) => e.source === me && e.sourceHandle === `path-${idx}`)) {
             edges.push({
-              id: `${me}-${targetId}`,
+              id: `${me}-path-${idx}`,
               source: me,
               sourceHandle: `path-${idx}`,
               target: targetId,
@@ -947,25 +948,26 @@ export function WorkflowsDesigner(props) {
 
       const commonIds = findCommonIds(ids);
 
-      if (commonIds.length > 0) {
+      // the nodes of a single path are not shared with another one
+      if (ids.length > 1 && commonIds.length > 0) {
         const commonId = commonIds[0];
 
         nextNode = nodes.find((n) => n.id === commonId);
 
         subGraph = {
           ...subGraph,
-          paths: subGraph.paths.map((path) => {
-            if (path.node.kind === 'workflow') {
-              const commonEnd = path.node.steps.findIndex((step) => step.id === commonId);
-              return {
-                node: {
-                  ...path.node,
-                  steps: path.node.steps.slice(0, commonEnd),
-                },
-              };
-            } else {
-              return emptyWorkflow;
-            }
+          paths: subGraph.paths.map(({ node: pathNode, ...path }) => {
+            const steps = pathNode?.kind === 'workflow' ? pathNode.steps : [];
+            const commonEnd = steps.findIndex((step) => step.id === commonId);
+            // a path that goes straight to the common node has nothing to run
+            if (commonEnd < 1) return path;
+            return {
+              ...path,
+              node: {
+                ...pathNode,
+                steps: steps.slice(0, commonEnd),
+              },
+            };
           }),
         };
       }
