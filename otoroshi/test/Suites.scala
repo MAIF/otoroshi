@@ -131,6 +131,7 @@ class UnitTests
       new plugins.HttpSignatureRfc9421Spec(),
       new plugins.ForwardedHeaderSpec(),
       new TrustedProxiesSpec(),
+      new ProxyProtocolSpec(),
       new WebAuthnSpec(),
       new MapFilterSpec(),
       new JsonPathSpec(),

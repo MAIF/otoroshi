@@ -30,6 +30,7 @@ Nothing here is a bug report. It is the list of things nobody else can decide fo
 - [ ] Your reverse proxies are declared as trusted proxies, including the last hop in front of Otoroshi,
       and the `trusted proxies:` line of the logs says so
 - [ ] The client address header is one every proxy in front of Otoroshi builds or overwrites
+- [ ] Behind a TCP load balancer, the PROXY protocol is enabled on both sides, for its addresses only
 - [ ] `useLegacyClientIpAddress` is off
 - [ ] No route runs the apikey plugin with both *validate* and *mandatory* turned off
 - [ ] API keys authenticating with keypair-signed JWTs pin their keypair
@@ -214,6 +215,11 @@ Three valid configurations, and you must pick the one matching your topology:
   header is used to resolve it, whatever the trusted proxies say. The
   `${req.ip_from_xff}` expression remains available: it returns the first non-empty normalised
   `X-Forwarded-For` value, or the connection address when none is available.
+
+Behind a TCP (layer 4) load balancer, the connection address is the one of the load balancer, and the headers
+are the ones the client wrote. Enable the [PROXY protocol](./proxy-protocol.md) to get the address of the
+client as the connection address, then pick one of the configurations above as if the load balancer was not
+there.
 
 There is no way for Otoroshi to tell those topologies apart on its own. This is the setting on this
 page most likely to be wrong without anyone noticing, because nothing misbehaves until someone tries.

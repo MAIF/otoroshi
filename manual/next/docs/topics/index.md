@@ -33,6 +33,7 @@ In this sections, you will find informations about various Otoroshi topics
 * [OpenTelemetry support](./opentelemetry.mdx)
 * [Green score](./green-score.mdx)
 * [Custom HTTP Listeners](./http-listeners.mdx)
+* [PROXY protocol](./proxy-protocol.md)
 * [Sunsetting Service Descriptors](./deprecating-sd.mdx)
 * [Otoroshi workflows](./workflows.md)
 * [Circuit Breaker](./circuit-breaker.md)

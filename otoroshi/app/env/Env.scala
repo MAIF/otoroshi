@@ -40,7 +40,7 @@ import otoroshi.storage.drivers.lettuce.*
 import otoroshi.storage.drivers.reactivepg.ReactivePgDataStores
 import otoroshi.storage.drivers.rediscala.*
 import otoroshi.tcp.TcpService
-import otoroshi.utils.{ClientAddressHeader, IpAddressMatcher, JsonPathValidator, JsonValidator}
+import otoroshi.utils.{ClientAddressHeader, IpAddressMatcher, JsonPathValidator, JsonValidator, ProxyProtocolConfig}
 import otoroshi.utils.crypto.Signatures
 import otoroshi.utils.http.{AkkWsClient, WsClientChooser}
 import otoroshi.utils.syntax.implicits.*
@@ -652,6 +652,9 @@ class Env(
         logger.info(s"$startup, the global config is not loaded yet")
       }(using otoroshiExecutionContext)
   }
+
+  // the load balancers writing the address of the caller at the start of their connections
+  lazy val proxyProtocol: ProxyProtocolConfig = ProxyProtocolConfig(configuration)
 
   lazy val clientAddressHeaderFromConfig: Option[String] =
     configuration.getOptionalWithFileSupport[String]("otoroshi.options.clientAddressHeader").map(_.trim).filter(_.nonEmpty)

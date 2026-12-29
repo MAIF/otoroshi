@@ -208,6 +208,8 @@ The TLS version field shows the negotiated TLS version (e.g., `TLSv1.2`, `TLSv1.
 
 Access logs are written via the `reactor.netty.http.server.AccessLog` logger.
 
+The remote address is the one of the connection. Behind a TCP load balancer, enable the [PROXY protocol](./proxy-protocol.md) to get the address of the caller instead of the one of the load balancer.
+
 ## WebSocket support
 
 The Netty server fully supports WebSocket connections over HTTP/1.1 and HTTP/2. WebSocket upgrades are detected via the `Upgrade` and `Sec-WebSocket-Version` headers and routed to the proxy engine's WebSocket handler.
@@ -238,4 +240,5 @@ The Netty server described here is the "experimental" built-in server started fr
 * [HTTP/3](./http3.md) - HTTP/3 protocol details
 * [Custom HTTP Listeners](./http-listeners.mdx) - Dynamic listeners with route binding
 * [TLS](./tls.md) - TLS and certificate management
+* [PROXY protocol](./proxy-protocol.md) - Address of the callers behind a TCP load balancer
 * [Expose Nextcloud](../tutorials/expose-nextcloud-webdav.mdx) - WebDAV, CalDAV and CardDAV behind the Netty server

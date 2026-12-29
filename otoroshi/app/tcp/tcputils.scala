@@ -42,18 +42,14 @@ object TcpUtils {
       options: immutable.Seq[SocketOption] = Nil,
       idleTimeout: Duration = Duration.Inf,
       verifySession: SSLSession => Try[Unit],
-      closing: TLSClosing = IgnoreComplete
+      closing: TLSClosing = IgnoreComplete,
+      beforeTls: Flow[IncomingConnection, IncomingConnection, NotUsed] = Flow[IncomingConnection]
   )(using system: ActorSystem): Source[IncomingConnection, Future[ServerBinding]] = {
-    Tcp().bindWithTls(
-      interface = interface,
-      port = port,
-      createSSLEngine = createSSLEngine,
-      backlog = backlog,
-      options = options,
-      idleTimeout = idleTimeout,
-      verifySession = verifySession,
-      closing = closing
-    )
+    // what Tcp().bindWithTls does, which gives no access to the connections before the tls
+    val tls = tlsWrapping.atop(TLS(createSSLEngine, verifySession, closing)).reversed
+    Tcp().bind(interface, port, backlog, options, true, idleTimeout).via(beforeTls).map { incomingConnection =>
+      incomingConnection.copy(flow = incomingConnection.flow.join(tls))
+    }
   }
 
   def bindTlsWithSSLEngineAndSNI(
@@ -64,11 +60,12 @@ object TcpUtils {
       options: immutable.Iterable[SocketOption] = Nil,
       idleTimeout: Duration = Duration.Inf,
       verifySession: SSLSession => Try[Unit],
-      closing: TLSClosing = IgnoreComplete
+      closing: TLSClosing = IgnoreComplete,
+      beforeTls: Flow[IncomingConnection, IncomingConnection, NotUsed] = Flow[IncomingConnection]
   )(using system: ActorSystem): Source[AwesomeIncomingConnection, Future[ServerBinding]] = {
     val tls = tlsWrapping.atop(TLS(createSSLEngine, verifySession, closing)).reversed
     val tcp = Tcp()
-    tcp.bind(interface, port, backlog, options, true, idleTimeout).map { incomingConnection =>
+    tcp.bind(interface, port, backlog, options, true, idleTimeout).via(beforeTls).map { incomingConnection =>
       val promise    = Promise[String]()
       val firstChunk = new AtomicBoolean(false)
       AwesomeIncomingConnection(

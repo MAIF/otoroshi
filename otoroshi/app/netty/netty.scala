@@ -499,7 +499,12 @@ class ReactorNettyServer(config: ReactorNettyServerConfig, env: Env) {
           val tlsVersion = args.requestHeader("Otoroshi-Tls-Version")
           AccessLog.create(
             defaultLogFormat,
-            applyAddress(args.connectionInformation().connectionRemoteAddress()),
+            applyAddress(
+              NettyHelper
+                .getChannel(args.connectionInformation())
+                .flatMap(ProxyProtocolHandler.sourceOf)
+                .getOrElse(args.connectionInformation().connectionRemoteAddress())
+            ),
             args.user(),
             args.accessDateTime(),
             args.method(),
@@ -558,6 +563,7 @@ class ReactorNettyServer(config: ReactorNettyServerConfig, env: Env) {
                 // we do not use .secure() because of no dynamic sni support and use SslHandler instead !
                 channel.pipeline().addFirst(new OtoroshiSslHandler(engine, applicationProtocol))
                 channel.pipeline().addLast(new OtoroshiErrorHandler(logger))
+                ProxyProtocolHandler.addTo(channel, env.proxyProtocol)
               }
               .handle(handleFunction(true))
               .bindNow()
@@ -589,6 +595,9 @@ class ReactorNettyServer(config: ReactorNettyServerConfig, env: Env) {
                   .validateHeaders(config.parser.validateHeaders)
               )
               .idleTimeout(config.idleTimeout)
+              .applyOnIf(env.proxyProtocol.enabled)(_.doOnChannelInit { (observer, channel, socket) =>
+                ProxyProtocolHandler.addTo(channel, env.proxyProtocol)
+              })
               .bindNow()
           )
       val http3Server      = new NettyHttp3Server(config, env).start(handler, sessionCookieBaker, flashCookieBaker)

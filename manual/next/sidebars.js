@@ -91,6 +91,7 @@ const sidebars = {
         'topics/opentelemetry',
         'topics/green-score',
         'topics/http-listeners',
+        'topics/proxy-protocol',
         'topics/circuit-breaker',
         'topics/durations',
         'topics/workflows',

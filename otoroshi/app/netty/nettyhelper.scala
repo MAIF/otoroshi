@@ -17,6 +17,10 @@ object NettyHelper {
   def getChannel(req: HttpServerRequest): io.netty.channel.Channel = {
     toHttpServerOperations(req).channel()
   }
+  def getChannel(info: ConnectionInformation): Option[io.netty.channel.Channel] = info match {
+    case operations: reactor.netty.http.server.HttpServerOperations => Option(operations.channel())
+    case _                                                          => None
+  }
 
   // def newServerOp(
   //     nettyRequest: HttpRequest,

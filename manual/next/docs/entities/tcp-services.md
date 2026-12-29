@@ -99,6 +99,12 @@ For any listening TCP proxy, you can define multiple routing rules based on SNI 
 | `targets[].port` | number | Target port |
 | `targets[].tls` | boolean | Use TLS to connect to this target. Ignored in `PassThrough` mode, where the TLS of the client goes through as is |
 
+## Behind a TCP load balancer
+
+When a TCP load balancer stands in front of Otoroshi, it can give the address of the caller with the
+[PROXY protocol](../topics/proxy-protocol.md). Otoroshi reads its header before the TLS handshake and before the
+SNI, in every TLS mode, uses the address in the TCP events, and does not forward the header to the targets.
+
 ## JSON example
 
 ```json
