@@ -24,9 +24,8 @@ import play.api.libs.ws.WSAuthScheme
 import play.api.mvc.Results.TooManyRequests
 import play.api.mvc.{RequestHeader, Result, Results}
 import otoroshi.security.IdGenerator
-import otoroshi.utils.cache.types.UnboundedTrieMap
+import otoroshi.utils.cache.Caches
 
-import scala.collection.concurrent.TrieMap
 import scala.concurrent.duration.Duration
 import scala.concurrent.{ExecutionContext, Future, Promise}
 import scala.util.{Failure, Success, Try}
@@ -611,6 +610,7 @@ case class OIDCThirdPartyApiKeyConfig(
                                   clientName =
                                     s"Temporary apikey from ${oidcAuth.name} for $subject on ${descriptor.name}",
                                   authorizedEntities = Seq(ServiceDescriptorIdentifier(descriptor.id)),
+                                  location = descriptor.location,
                                   enabled = false,
                                   readOnly = false,
                                   allowClientIdOnly = true,
@@ -646,13 +646,17 @@ case class OIDCThirdPartyApiKeyConfig(
                                     case OIDCThirdPartyApiKeyConfigMode.Tmp        => FastFuture.successful(_apiKey)
                                     case OIDCThirdPartyApiKeyConfigMode.Hybrid     =>
                                       env.datastores.apiKeyDataStore.findById(_apiKey.clientId).map {
-                                        case Some(apk) => apk
-                                        case None      => _apiKey
+                                        case Some(apk) if OIDCThirdPartyApiKeyConfig.usableOn(apk, descriptor) => apk
+                                        case _                                                                 => _apiKey
                                       }
                                     case OIDCThirdPartyApiKeyConfigMode.Persistent =>
                                       env.datastores.apiKeyDataStore.findById(_apiKey.clientId).flatMap {
-                                        case Some(apk) => FastFuture.successful(apk)
-                                        case None      =>
+                                        case Some(apk) if OIDCThirdPartyApiKeyConfig.usableOn(apk, descriptor) =>
+                                          FastFuture.successful(apk)
+                                        // the id is taken by an apikey of another organization: it is left as it is
+                                        case Some(_)                                                            =>
+                                          FastFuture.successful(_apiKey)
+                                        case None                                                               =>
                                           if (env.clusterConfig.mode.isWorker) {
                                             ClusterAgent.clusterSaveApikey(env, _apiKey)(using ec, env.otoroshiMaterializer)
                                           }
@@ -671,7 +675,8 @@ case class OIDCThirdPartyApiKeyConfig(
                                         if (localVerificationOnly) {
                                           f(Some(apiKey)).fright[Result]
                                         } else {
-                                          OIDCThirdPartyApiKeyConfig.cache.get(apiKey.clientId) match {
+                                          val verdictKey = OIDCThirdPartyApiKeyConfig.verdictKey(oidcAuth.id, header)
+                                          OIDCThirdPartyApiKeyConfig.cache.getIfPresent(verdictKey) match {
                                             case Some((stop, active)) if stop > System.currentTimeMillis() => {
                                               if (active) {
                                                 f(Some(apiKey)).fright[Result]
@@ -712,8 +717,14 @@ case class OIDCThirdPartyApiKeyConfig(
                                               future1
                                                 .flatMap { resp =>
                                                   val active = (resp.json \ "active").asOpt[Boolean].getOrElse(false)
-                                                  OIDCThirdPartyApiKeyConfig.cache
-                                                    .put(apiKey.clientId, (System.currentTimeMillis() + ttl, active))
+                                                  if (ttl > 0) {
+                                                    // never kept after the end of the token
+                                                    val stop = (tokenBody \ "exp")
+                                                      .asOpt[Long]
+                                                      .map(_ * 1000L)
+                                                      .foldLeft(System.currentTimeMillis() + ttl)(Math.min(_, _))
+                                                    OIDCThirdPartyApiKeyConfig.cache.put(verdictKey, (stop, active))
+                                                  }
                                                   if (active) {
                                                     f(Some(apiKey)).fright[Result]
                                                   } else {
@@ -777,7 +788,23 @@ object OIDCThirdPartyApiKeyConfig {
 
   lazy val logger = Logger("otoroshi-oidc-apikey-config")
 
-  val cache: TrieMap[String, (Long, Boolean)] = new UnboundedTrieMap[String, (Long, Boolean)]()
+  // the answers of the introspection endpoints, kept until the given date
+  val cache = Caches.bounded[String, (Long, Boolean)](10000)
+
+  // the answer is about one token
+  def verdictKey(authModuleId: String, token: String): String = s"$authModuleId-${token.sha256}"
+
+  // the id of the apikey of a token can be the one of an apikey that has nothing to do with the route
+  def usableOn(apikey: ApiKey, descriptor: ServiceDescriptor): Boolean = {
+    val usable = apikey.location.tenant == descriptor.location.tenant &&
+      apikey.authorizedOnServiceOrGroups(descriptor.id, descriptor.groups)
+    if (!usable && logger.isDebugEnabled) {
+      logger.debug(
+        s"the apikey '${apikey.clientId}' is not in the organization of the route '${descriptor.id}' or not authorized on it, a temporary one is used"
+      )
+    }
+    usable
+  }
 
   implicit val format: play.api.libs.json.Format[OIDCThirdPartyApiKeyConfig] = new Format[OIDCThirdPartyApiKeyConfig] {
 

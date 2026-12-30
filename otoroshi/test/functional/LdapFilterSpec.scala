@@ -42,4 +42,22 @@ class LdapFilterSpec
         "(&(mail=jane.doe@oto.tools)(department=IT))"
     }
   }
+
+  "LDAP group members" should {
+
+    val jane = "cn=Jane Doe,ou=people,dc=oto,dc=tools"
+
+    "be compared as names" in {
+      LdapAuthModuleConfig.isMember(Seq("cn=john,dc=oto,dc=tools", jane), jane) mustBe true
+      LdapAuthModuleConfig.isMember(Seq("CN=jane doe, OU=People, DC=oto, DC=tools"), jane) mustBe true
+      LdapAuthModuleConfig.isMember(Seq.empty, jane) mustBe false
+    }
+
+    "be the whole name of the user" in {
+      LdapAuthModuleConfig.isMember(Seq(s"ou=other,$jane"), jane) mustBe false
+      LdapAuthModuleConfig.isMember(Seq(s"$jane,dc=other"), jane) mustBe false
+      LdapAuthModuleConfig.isMember(Seq("cn=admin+cn=Jane Doe,ou=people,dc=oto,dc=tools"), jane) mustBe false
+      LdapAuthModuleConfig.isMember(Seq(s"a comment about $jane"), jane) mustBe false
+    }
+  }
 }

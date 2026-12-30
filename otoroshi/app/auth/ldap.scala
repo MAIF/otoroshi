@@ -21,7 +21,7 @@ import otoroshi.utils.syntax.implicits.*
 
 import java.nio.charset.StandardCharsets
 import java.util.Base64
-import javax.naming.ldap.{Control, InitialLdapContext}
+import javax.naming.ldap.{Control, InitialLdapContext, LdapName}
 import scala.annotation.tailrec
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Success, Try}
@@ -102,6 +102,13 @@ object LdapAuthModuleConfig extends FromJson[AuthModuleConfig] {
 
   def searchFilterFor(searchFilter: String, username: String): String =
     searchFilter.replace("${username}", escapeFilterValue(username))
+
+  // whether a user is one of the members of a group: the distinguished names are compared as names, whatever their case
+  // and their spaces. a member that is not a distinguished name is nobody
+  def isMember(members: Seq[String], dn: String): Boolean =
+    Try(new LdapName(dn)).toOption.exists { name =>
+      members.exists(member => member == dn || Try(new LdapName(member)).toOption.contains(name))
+    }
 
   def fromJsons(value: JsValue): LdapAuthModuleConfig =
     try {
@@ -469,7 +476,7 @@ case class LdapAuthModuleConfig(
           if (LdapAuthModuleConfig.logger.isDebugEnabled) LdapAuthModuleConfig.logger.debug(s"found user with dn `$dn`")
 
           val userGroup = usersInGroup
-            .find(group => group._2.exists(g => g.contains(dn)))
+            .find(group => LdapAuthModuleConfig.isMember(group._2, dn))
 
           if (groupFilters.isEmpty) {
             if (LdapAuthModuleConfig.logger.isDebugEnabled)
@@ -595,7 +602,7 @@ case class LdapAuthModuleConfig(
                     UserRights(
                       (
                         usersInGroup
-                          .filter { group => group._2.exists(g => g.contains(dn)) }
+                          .filter { group => LdapAuthModuleConfig.isMember(group._2, dn) }
                           .map(userGroup =>
                             UserRight(
                               userGroup._1._1._2,
