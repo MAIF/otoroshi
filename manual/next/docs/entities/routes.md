@@ -359,10 +359,10 @@ The answer holds the `status`, the `headers`, the `cookies` and the body (`body_
 
 A few things to know about a trial:
 
-* the request is sent by the node that answers the admin API, to its own gateway port, from `127.0.0.1`. A rule based on the ip address of the client, like an ip allowed list or the `${req.ip}` expression of a keyless plan, sees that address
+* the request is sent by the node that answers the admin API, to its own gateway port, with the ip address of the caller of the admin API in its `X-Forwarded-For` header (or the client address header of the global config), whatever the headers of the trial say. A rule based on the ip address of the client, like an ip allowed list or the `${req.ip}` expression of a keyless plan, sees that address when the forwarded headers are trusted
 * the route tried has to be served: a disabled route, or one whose last write has not reached the proxy state yet, is not found (`404`)
 * the admin API key has to be able to read the route (`403` otherwise), and a `client_cert` it cannot read is refused (`400`), not silently ignored
-* the report is only answered when the key can read the route that handled the call: the route found for the domain and the path, which may be another one when several routes match them
+* the key has to be able to read the route that handles the call too: the route found for the domain and the path, which may be another one when several routes match them. Otherwise the request is not sent (`404`)
 * an audit event `ACCESS_SERVICE_TRYIT` is sent, with the method and the path of the request, but neither its headers nor its body
 
 ### Reading the report

@@ -110,7 +110,7 @@ class TryItController(
       tried match {
         case None                   => notFound.vfuture
         case Some((route, request)) =>
-          TryIt.run(route, request, e => ctx.canUserRead(e)).map {
+          TryIt.run(route, request, ctx.from, e => ctx.canUserRead(e)).map {
             case None         => notFound
             case Some(result) => Ok(result)
           }

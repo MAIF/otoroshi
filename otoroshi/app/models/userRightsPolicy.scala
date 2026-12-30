@@ -1,10 +1,18 @@
 package otoroshi.models
 
 import otoroshi.api.{DeleteAction, WriteAction}
+import otoroshi.auth.{
+  BasicAuthModuleConfig,
+  GenericOauth2ModuleConfig,
+  LdapAuthModuleConfig,
+  Oauth1ModuleConfig,
+  SamlAuthModuleConfig
+}
 import otoroshi.env.Env
 import otoroshi.next.proxy.NgProxyStateLoaderJob
 import otoroshi.security.IdGenerator
 import otoroshi.storage.{RedisLike, RedisLikeStore}
+import otoroshi.utils.JsonValidator
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.*
 
@@ -355,30 +363,59 @@ object PersonalAdminApikey {
 
   // the rights of an apikey of this owner, read from the datastore: an admin deleted or a policy changed takes effect on
   // the next call
-  def rightsF(owner: PersonalAdminApikeyOwner)(using env: Env, ec: ExecutionContext): Future[Either[String, UserRights]] = {
+  def rightsF(owner: PersonalAdminApikeyOwner)(using env: Env, ec: ExecutionContext): Future[Either[String, UserRights]] =
+    grantF(owner).map(_.map(_.rights))
+
+  // what an apikey takes from its owner: its rights, and the rules the entities it writes have to follow
+  private case class OwnerGrant(rights: UserRights, validators: EntityValidators)
+
+  private type EntityValidators = Map[String, Seq[JsonValidator]]
+
+  private def grantF(owner: PersonalAdminApikeyOwner)(using
+      env: Env,
+      ec: ExecutionContext
+  ): Future[Either[String, OwnerGrant]] = {
     owner match {
-      case local: LocalAdmin             =>
+      case local: LocalAdmin                   =>
         localAdminF(local.email, local.webauthn).flatMap {
           case Some(admin) if local.is(admin) =>
             UserRightsPolicy
               .effectiveRightsF(admin.username, BackOfficeUser.localAdminsAuthConfigId, admin.rights)
-              .map(Right(_))
+              .map(rights => Right(OwnerGrant(rights, admin.adminEntityValidators)))
           case _                              => Left("the local admin owning this apikey does not exist anymore").vfuture
         }
-      case AuthModuleUser(email, _)      =>
+      case AuthModuleUser(email, authModuleId) =>
         UserRightsPolicy.ofF(email).map { policy =>
           refusal(owner, policy) match {
             case Some(error) => Left(error)
-            case None        => Right(policy.get.rights)
+            case None        => Right(OwnerGrant(policy.get.rights, moduleValidators(email, authModuleId)))
           }
         }
     }
   }
 
+  // the entity validators the auth module gives to one of its users at login
+  private def moduleValidators(email: String, authModuleId: String)(using env: Env): EntityValidators = {
+    val byEmail: Map[String, EntityValidators] = env.proxyState.authModule(authModuleId) match {
+      case Some(module: GenericOauth2ModuleConfig) => module.adminEntityValidatorsOverride
+      case Some(module: Oauth1ModuleConfig)        => module.adminEntityValidatorsOverride
+      case Some(module: LdapAuthModuleConfig)      => module.adminEntityValidatorsOverride
+      case Some(module: SamlAuthModuleConfig)      => module.adminEntityValidatorsOverride
+      case Some(module: BasicAuthModuleConfig)     =>
+        module.users.map(user => (user.email, user.adminEntityValidators)).toMap
+      case _                                       => Map.empty
+    }
+    byEmail.collectFirst {
+      case (user, validators) if UserRightsPolicy.normalizeEmail(user) == email => validators
+    }.getOrElse(Map.empty)
+  }
+
   // the same, read from the proxy state, for the callers that cannot wait: an admin or a policy changed on another node
   // takes effect after the next sync. before the first sync, the policies and the admins are unknown: the apikey is
   // refused rather than given rights a policy keeps away
-  def rights(owner: PersonalAdminApikeyOwner)(using env: Env): Either[String, UserRights] = {
+  def rights(owner: PersonalAdminApikeyOwner)(using env: Env): Either[String, UserRights] = grant(owner).map(_.rights)
+
+  private def grant(owner: PersonalAdminApikeyOwner)(using env: Env): Either[String, OwnerGrant] = {
     if (!NgProxyStateLoaderJob.firstSync.get()) {
       Left("otoroshi is starting, retry in a few seconds")
     } else {
@@ -386,20 +423,25 @@ object PersonalAdminApikey {
         case local: LocalAdmin        =>
           env.proxyState.otoroshiAdmin(local.email).filter(local.is) match {
             case Some(admin) =>
-              Right(UserRightsPolicy.effectiveRights(admin.username, BackOfficeUser.localAdminsAuthConfigId, admin.rights))
+              Right(
+                OwnerGrant(
+                  UserRightsPolicy.effectiveRights(admin.username, BackOfficeUser.localAdminsAuthConfigId, admin.rights),
+                  admin.adminEntityValidators
+                )
+              )
             case None        => Left("the local admin owning this apikey does not exist anymore")
           }
-        case AuthModuleUser(email, _) =>
+        case AuthModuleUser(email, authModuleId) =>
           val policy = UserRightsPolicy.of(email)
           refusal(owner, policy) match {
             case Some(error) => Left(error)
-            case None        => Right(policy.get.rights)
+            case None        => Right(OwnerGrant(policy.get.rights, moduleValidators(email, authModuleId)))
           }
       }
     }
   }
 
-  private def userOf(apikey: ApiKey, owner: PersonalAdminApikeyOwner, rights: UserRights, tenant: TenantId): BackOfficeUser =
+  private def userOf(apikey: ApiKey, owner: PersonalAdminApikeyOwner, grant: OwnerGrant, tenant: TenantId): BackOfficeUser =
     BackOfficeUser(
       randomId = IdGenerator.token,
       name = apikey.clientName,
@@ -409,23 +451,23 @@ object PersonalAdminApikey {
       simpleLogin = false,
       tags = Seq.empty,
       metadata = Map.empty,
-      rights = rights,
+      rights = grant.rights,
       location = EntityLocation(tenant, teams = Seq(TeamId.all)),
-      adminEntityValidators = Map.empty
+      adminEntityValidators = grant.validators
     )
 
   // the identity of a call made with a personal apikey
   def userF(apikey: ApiKey, tenant: TenantId)(using env: Env, ec: ExecutionContext): Future[Either[String, BackOfficeUser]] = {
     ownerOf(apikey.metadata) match {
       case None        => Left("the owner of this apikey cannot be read").vfuture
-      case Some(owner) => rightsF(owner).map(_.map(rights => userOf(apikey, owner, rights, tenant)))
+      case Some(owner) => grantF(owner).map(_.map(grant => userOf(apikey, owner, grant, tenant)))
     }
   }
 
   def user(apikey: ApiKey, tenant: TenantId)(using env: Env): Either[String, BackOfficeUser] = {
     ownerOf(apikey.metadata) match {
       case None        => Left("the owner of this apikey cannot be read")
-      case Some(owner) => rights(owner).map(rights => userOf(apikey, owner, rights, tenant))
+      case Some(owner) => grant(owner).map(grant => userOf(apikey, owner, grant, tenant))
     }
   }
 

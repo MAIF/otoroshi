@@ -111,6 +111,17 @@ object ApiActionContext {
     }
   }
 
+  // the entity validators of a user apply to what this user writes, and an apikey has none: a user with validators does
+  // not write an apikey that gives access to the admin api
+  def writesUnvalidatedAdminApikey(json: JsValue, singularName: String, user: BackOfficeUser)(using env: Env): Boolean =
+    singularName.equalsIgnoreCase("apikey") && user.adminEntityValidators.exists(_._2.nonEmpty) &&
+    ApiKey._fmt.reads(json).asOpt.exists { apikey =>
+      apikey.authorizedOnServiceOrGroups(env.backOfficeDescriptor.id, Seq(env.backOfficeGroup.id))
+    }
+
+  val unvalidatedAdminApikeyError =
+    "your entity validators do not apply to the calls made with an apikey, you can't write one that gives access to the admin api"
+
   // the secret of an apikey is a credential: a caller sees it only if it could have granted that apikey. An apikey
   // that gives access to the admin api is seen by the callers whose rights cover the ones it gives (one without rights
   // metadata by the super admins only), a personal admin apikey by the ones who can read it, any other apikey (a
@@ -501,6 +512,8 @@ trait ApiActionContextCapable {
     backOfficeUser match {
       case Left(err)         => Left(err.json)
       case Right(None)       => Right(json)
+      case Right(Some(user)) if ApiActionContext.writesUnvalidatedAdminApikey(json, singularName, user) =>
+        Left(ApiActionContext.unvalidatedAdminApikeyError.json)
       case Right(Some(user)) => {
         val envValidators: Seq[JsonValidator]  =
           env.adminEntityValidators.getOrElse("all", Seq.empty[JsonValidator]) ++ env.adminEntityValidators

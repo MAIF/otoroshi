@@ -255,7 +255,7 @@
   },
   "TryItRequest": {
     "type": "object",
-    "description": "The request of a trial, sent through the route by the node answering the admin api, from `127.0.0.1`. Every field is optional: an empty body is a `GET` on the path of the first domain of the route",
+    "description": "The request of a trial, sent through the route by the node answering the admin api. Every field is optional: an empty body is a `GET` on the path of the first domain of the route",
     "properties": {
       "method": {
         "type": "string",
