@@ -255,11 +255,7 @@ trait Job extends NamedPlugin with StartableAndStoppable with InternalEventListe
         .map(JsNumber.apply)
         .getOrElse(JsNull)
         .as[JsValue],
-      "cronExpression" -> cronExpression(ctx, env).map(JsString.apply).getOrElse(JsNull).as[JsValue],
-      "config"         -> env.datastores.globalConfigDataStore.latestSafe
-        .map(_.scripts.jobConfig)
-        .getOrElse(Json.obj())
-        .as[JsValue]
+      "cronExpression" -> cronExpression(ctx, env).map(JsString.apply).getOrElse(JsNull).as[JsValue]
     )
 }
 

@@ -1,5 +1,7 @@
 package otoroshi.events
 
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import org.apache.pekko.actor.{Actor, ActorRef, PoisonPill, Props, Terminated}
@@ -14,6 +16,7 @@ import otoroshi.models.*
 import org.joda.time.DateTime
 import otoroshi.next.models.NgRoute
 import otoroshi.plugins.useragent.UserAgentHelper
+import otoroshi.ssl.P12Helper
 import otoroshi.tcp.TcpService
 import otoroshi.utils.TypedMap
 import play.api.Logger
@@ -24,7 +27,7 @@ import otoroshi.utils.syntax.implicits.{BetterJsReadable, BetterJsValue, BetterS
 import scala.collection.mutable
 import scala.concurrent.duration.FiniteDuration
 import scala.concurrent.{ExecutionContext, Future}
-import scala.util.{Failure, Success}
+import scala.util.{Failure, Success, Try}
 
 case object SendToAnalytics
 
@@ -422,19 +425,58 @@ object GatewayEvent {
   // fields holding a secret in the configurations the event embeds (route, legacy descriptor, jwt verifier). the
   // fields are recognised by their name, which catches the settings of otoroshi, not a secret stored under any key
   val masked: String       = "********"
-  private val secretFields = Set(
-    "secret",
-    "clientsecret",
-    "client_secret",
-    "password",
-    "privatekey",
-    "private_key",
+  private val secretFields   = Set(
     "authorization",
-    "token",
-    "access_token",
     "apikey",
-    "api_key"
+    "apikeyprivate",
+    "clientcertkey",
+    "encryptionkey",
+    "keypass",
+    "licensekey",
+    "privkey",
+    "secretkey",
+    "signingkey",
+    "triggerkey"
   )
+  private val secretSuffixes = Seq("secret", "password", "passphrase", "privatekey", "token", "bearer")
+  // the fields holding an url, whose query string can hold a secret too
+  private val urlFields      = Set("url", "uri", "relativeuri", "absoluteuri")
+
+  // the names are compared without their case nor their separators: clientSecret, client_secret and client-secret
+  private def normalized(name: String): String = name.toLowerCase.replace("_", "").replace("-", "")
+
+  def isSecretField(name: String): Boolean = {
+    val field = normalized(name)
+    secretFields.contains(field) || secretSuffixes.exists(suffix => field.endsWith(suffix))
+  }
+
+  // the values of the secret parameters of the query string of an url are masked, the rest of it is left as it is
+  def maskUrl(url: String): String = {
+    val start = url.indexOf('?')
+    if (start < 0) url
+    else {
+      val end   = url.indexOf('#', start) match {
+        case -1  => url.length
+        case idx => idx
+      }
+      val query = url
+        .substring(start + 1, end)
+        .split("&", -1)
+        .map { param =>
+          val idx = param.indexOf('=')
+          if (idx > 0 && idx < param.length - 1 && isSecretField(paramName(param.substring(0, idx))))
+            s"${param.substring(0, idx)}=$masked"
+          else param
+        }
+        .mkString("&")
+      s"${url.substring(0, start)}?$query${url.substring(end)}"
+    }
+  }
+
+  private def paramName(raw: String): String =
+    Try(URLDecoder.decode(raw, StandardCharsets.UTF_8)).getOrElse(raw)
+
+  private def maskLocation(location: Location): Location = location.copy(uri = maskUrl(location.uri))
 
   def credentialHeaders(env: Env): Set[String] =
     Set(
@@ -446,7 +488,8 @@ object GatewayEvent {
       env.Headers.OtoroshiAuthorization,
       env.Headers.OtoroshiBearer,
       env.Headers.OtoroshiJWTAuthorization,
-      env.Headers.OtoroshiBasicAuthorization
+      env.Headers.OtoroshiBasicAuthorization,
+      P12Helper.PasswordHeader
     ).map(_.toLowerCase)
 
   def maskHeaders(headers: Seq[Header], credentials: Set[String]): Seq[Header] =
@@ -456,30 +499,39 @@ object GatewayEvent {
   def maskSecrets(value: JsValue): JsValue = value match {
     case JsObject(fields) =>
       JsObject(fields.map {
-        case (key, JsString(s)) if s.nonEmpty && secretFields.contains(key.toLowerCase) => (key, JsString(masked))
-        case (key, v)                                                                    => (key, maskSecrets(v))
+        case (key, JsString(s)) if s.nonEmpty && isSecretField(key) => (key, JsString(masked))
+        case (key, v)                                                => (key, maskSecrets(v))
       })
     case JsArray(values)  => JsArray(values.map(maskSecrets))
     case other            => other
   }
 
   // the json embedded in an exported alert or report (route, request, flow contexts): the secret fields, the values
-  // of the credential headers and the values of the cookies are masked, unless app.events.maskSecrets is disabled
+  // of the credential headers, of the cookies and of the secret parameters of the urls are masked, unless
+  // app.events.maskSecrets is disabled
   def maskEmbeddedJson(value: JsValue, env: Env): JsValue =
-    if (env.maskSecretsInEvents) maskEmbeddedJsonWith(value, secretFields ++ credentialHeaders(env)) else value
+    if (env.maskSecretsInEvents) maskEmbeddedJsonWith(value, credentialHeaders(env)) else value
 
-  private def maskEmbeddedJsonWith(value: JsValue, fields: Set[String]): JsValue = value match {
+  private def maskEmbeddedJsonWith(value: JsValue, headers: Set[String]): JsValue = value match {
     case JsObject(entries) =>
       JsObject(entries.map {
-        case (key, JsString(s)) if s.nonEmpty && fields.contains(key.toLowerCase) => (key, JsString(masked))
+        case (key, JsString(s)) if s.nonEmpty && (headers.contains(key.toLowerCase) || isSecretField(key)) =>
+          (key, JsString(masked))
+        case (key, JsString(s)) if urlFields.contains(normalized(key))            => (key, JsString(maskUrl(s)))
+        // the parameters of a query string, which can have several values
+        case (key, JsArray(values)) if isSecretField(key)                          =>
+          (key, JsArray(values.map {
+            case JsString(s) if s.nonEmpty => JsString(masked)
+            case other                     => maskEmbeddedJsonWith(other, headers)
+          }))
         case (key, JsArray(cookies)) if key.toLowerCase == "cookies"               =>
           (key, JsArray(cookies.map {
             case cookie: JsObject if cookie.value.contains("value") => cookie ++ Json.obj("value" -> masked)
-            case other                                             => maskEmbeddedJsonWith(other, fields)
+            case other                                             => maskEmbeddedJsonWith(other, headers)
           }))
-        case (key, v)                                                              => (key, maskEmbeddedJsonWith(v, fields))
+        case (key, v)                                                              => (key, maskEmbeddedJsonWith(v, headers))
       })
-    case JsArray(values)   => JsArray(values.map(maskEmbeddedJsonWith(_, fields)))
+    case JsArray(values)   => JsArray(values.map(maskEmbeddedJsonWith(_, headers)))
     case other             => other
   }
 
@@ -496,9 +548,9 @@ object GatewayEvent {
       "reqId"                            -> o.reqId,
       "parentReqId"                      -> o.parentReqId.map(l => JsString(l)).getOrElse(JsNull).as[JsValue],
       "protocol"                         -> o.protocol,
-      "to"                               -> Location.format.writes(o.to),
-      "target"                           -> Location.format.writes(o.target),
-      "url"                              -> o.url,
+      "to"                               -> Location.format.writes(if (mask) maskLocation(o.to) else o.to),
+      "target"                           -> Location.format.writes(if (mask) maskLocation(o.target) else o.target),
+      "url"                              -> (if (mask) maskUrl(o.url) else o.url),
       "method"                           -> o.method,
       "from"                             -> o.from,
       "@env"                             -> o.env,

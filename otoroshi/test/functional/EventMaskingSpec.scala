@@ -56,5 +56,28 @@ class EventMaskingSpec extends org.scalatest.wordspec.AnyWordSpec with org.scala
       GatewayEvent.maskSecrets(Json.obj("secret" -> "", "token" -> 42, "password" -> Json.obj("x" -> 1))) mustBe
       Json.obj("secret" -> "", "token" -> 42, "password" -> Json.obj("x" -> 1))
     }
+
+    "recognise the secret fields by the end of their name" in {
+      Seq(
+        "secret", "clientSecret", "client_secret", "Otoroshi-Client-Secret", "nextSecret", "consumerSecret", "password",
+        "adminPassword", "userPassword", "privateKey", "private_key", "token", "access_token", "refreshToken", "bearer",
+        "apikey", "api_key", "apiKeyPrivate", "secretKey", "clientCertKey", "triggerKey", "keyPass", "authorization"
+      ).foreach(name => withClue(name)(GatewayEvent.isSecretField(name) mustBe true))
+      Seq(
+        "id", "client_id", "tokenUrl", "secretName", "passwordPolicy", "publicKey", "key", "headerName", "oauth_token_uri"
+      ).foreach(name => withClue(name)(GatewayEvent.isSecretField(name) mustBe false))
+    }
+  }
+
+  "GatewayEvent.maskUrl" should {
+
+    "mask the values of the secret parameters, and keep the rest as it is" in {
+      val m = GatewayEvent.masked
+      GatewayEvent.maskUrl("/a?password=p%26w&b=c&access_token=t&d") mustBe s"/a?password=$m&b=c&access_token=$m&d"
+      GatewayEvent.maskUrl("https://foo.bar/a?client%5Fsecret=s#token=x") mustBe s"https://foo.bar/a?client%5Fsecret=$m#token=x"
+      Seq("/a", "/a?", "/a?b=c", "/a?password=", "/a?password", "/password=a?&&=x", "", "/a?%zz=1").foreach { url =>
+        withClue(url)(GatewayEvent.maskUrl(url) mustBe url)
+      }
+    }
   }
 }

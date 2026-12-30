@@ -26,7 +26,7 @@ object AuditAlertEventSecretsSpec {
     authorizedEntities = Seq.empty
   )
 
-  val secrets: Seq[String] = Seq("audit-key-secret", "cert-private-key", "alert-token", "alert-cookie")
+  val secrets: Seq[String] = Seq("audit-key-secret", "cert-private-key", "alert-token", "alert-cookie", "next-secret", "query-password")
 
   def events(env: Env): Seq[AnalyticEvent] = Seq(
     AdminApiEvent(
@@ -38,12 +38,14 @@ object AuditAlertEventSecretsSpec {
       "User created a certificate",
       "127.0.0.1",
       "curl",
-      Json.obj("entity" -> Json.obj("id" -> "cert-1", "privateKey" -> "cert-private-key", "keep" -> "visible-value"))
+      Json.obj("entity" -> Json.obj("id" -> "cert-1", "privateKey" -> "cert-private-key", "nextSecret" -> "next-secret", "keep" -> "visible-value"))
     ),
     ApiKeySecretWillRotate("alert-1", "prod", apikey),
     GenericAlert("RequestAlert", env)(
       Json.obj(
         "request" -> Json.obj(
+          "uri"     -> "/path?password=query-password&a=b",
+          "query"   -> Json.obj("password" -> Json.arr("query-password"), "a" -> Json.arr("b")),
           "headers" -> Json.obj("Authorization" -> "Bearer alert-token", "X-Trace" -> "trace-1"),
           "cookies" -> Json.arr(Json.obj("name" -> "session", "value" -> "alert-cookie"))
         )
