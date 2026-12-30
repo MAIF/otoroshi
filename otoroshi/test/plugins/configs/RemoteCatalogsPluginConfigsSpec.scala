@@ -242,10 +242,20 @@ class RemoteCatalogsPluginConfigsSpec extends PluginConfigFormatSpec {
     "round trip a config where every field is set" in {
       val back = roundTrip(
         format,
-        RemoteCatalogDeployWebhookConfig(Json.obj("catalog_refs" -> Json.arr("a", "b"), "source_type" -> "gitea"))
+        RemoteCatalogDeployWebhookConfig(
+          Json.obj("catalog_refs" -> Json.arr("a", "b"), "source_type" -> "gitea", "secret" -> "s3cr3t")
+        )
       )
       back.catalogRefs mustBe Seq("a", "b")
       back.sourceType mustBe "gitea"
+      back.secret mustBe Some("s3cr3t")
+    }
+
+    "have no secret when it is missing, blank or not a string" in {
+      RemoteCatalogDeployWebhookConfig().secret mustBe None
+      readOk(format, Json.obj("secret" -> "  ")).secret mustBe None
+      readOk(format, Json.obj("secret" -> JsNull)).secret mustBe None
+      readOk(format, Json.obj("secret" -> 1)).secret mustBe None
     }
 
     "round trip every source type offered by its schema" in {
@@ -327,9 +337,9 @@ class RemoteCatalogsPluginConfigsSpec extends PluginConfigFormatSpec {
       )
     }
 
-    "list catalog_refs and source_type in its config flow and schema" in {
-      RemoteCatalogDeployWebhookConfig.configFlow mustBe Seq("catalog_refs", "source_type")
-      RemoteCatalogDeployWebhookConfig.configSchema.get.keys mustBe Set("catalog_refs", "source_type")
+    "list catalog_refs, source_type and secret in its config flow and schema" in {
+      RemoteCatalogDeployWebhookConfig.configFlow mustBe Seq("catalog_refs", "source_type", "secret")
+      RemoteCatalogDeployWebhookConfig.configSchema.get.keys mustBe Set("catalog_refs", "source_type", "secret")
     }
 
     "be the default config of RemoteCatalogDeployWebhook" in {

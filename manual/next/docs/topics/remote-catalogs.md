@@ -512,7 +512,7 @@ Clones a Git repository and reads entities from the local clone. Works with any 
     "repo": "https://github.com/owner/repo.git",  // repository URL (HTTPS or SSH)
     "branch": "main",                               // branch or tag (default: main)
     "path": "entities/",                            // file or directory path in the repo
-    "token": "ghp_xxx",                             // optional token (injected in HTTPS URL)
+    "token": "ghp_xxx",                             // optional token (for HTTPS URLs)
     "username": "oauth2",                           // optional username for HTTPS auth
     "ssh_private_key_path": "/path/to/id_rsa"       // SSH private key path (for SSH URLs)
   }
@@ -520,6 +520,10 @@ Clones a Git repository and reads entities from the local clone. Works with any 
 ```
 
 The git source keeps a shallow clone of the repository (`--depth 1`) for each catalog, in the temporary directory of Otoroshi. Every sync fetches the last commit of `branch` from `repo` (`git fetch --depth 1 <repo> <branch>`) and resets the clone on it (`git reset --hard FETCH_HEAD`). `branch` can be a branch or a tag (a full ref such as `refs/tags/v1.2.0` works too), and every sync takes the new commits of the branch, a tag that was moved, and a new `branch` or `repo` in the config.
+
+For HTTPS authentication, the `token` (with the `username` if there is one) is given to `git` as an `Authorization` header for the url of the repository, through its environment (`GIT_CONFIG_COUNT`): it is neither in the arguments of the command nor in the clone. The credentials written in the url of `repo` are handled the same way. This needs git 2.31 or later.
+
+Only the files of the repository are read: a path, an entry of a listing file or a symbolic link that leads out of the clone is an error.
 
 For SSH authentication, the `ssh_private_key_path` is passed via `GIT_SSH_COMMAND` environment variable with `StrictHostKeyChecking=no`.
 
@@ -725,6 +729,8 @@ For Git-based sources (GitHub, GitLab, Bitbucket, Gitea, Forgejo, Codeberg), you
 
 To set this up, create a route in Otoroshi with the `Remote Catalog Deploy Webhook` plugin and expose it to your Git provider as a webhook URL.
 
+The route can only deploy the enabled catalogs of its own organization, and the catalogs that belong to every organization (`*`). This is the same for the [other plugins](#other-plugins).
+
 ### Webhook plugin configuration
 
 ```javascript
@@ -732,10 +738,20 @@ To set this up, create a route in Otoroshi with the `Remote Catalog Deploy Webho
   "plugin": "cp:otoroshi.next.catalogs.RemoteCatalogDeployWebhook",
   "config": {
     "catalog_refs": ["my-github-catalog", "my-gitlab-catalog"],  // catalogs to consider
-    "source_type": "github"                                       // or "gitlab", "bitbucket", "gitea", "forgejo", "codeberg"
+    "source_type": "github",                                      // or "gitlab", "bitbucket", "bitbucketserver", "gitea", "forgejo", "codeberg"
+    "secret": "${vault://local/catalogs-webhook-secret}"          // the secret of the webhook, as set in the Git provider
   }
 }
 ```
+
+With a `secret`, a call has to prove that it knows it, or it is answered with a `401`:
+
+- GitHub, Bitbucket, Gitea, Forgejo and Codeberg sign the body of the call with it (HMAC SHA-256, in the `X-Hub-Signature-256`, `X-Hub-Signature`, `X-Gitea-Signature` or `X-Forgejo-Signature` header)
+- GitLab sends it in the `X-Gitlab-Token` header
+
+:::warning
+Without a `secret`, anybody who can call the route starts a deployment of its catalogs. The plugin then logs a warning at each call, and only acknowledges the call (`[{ "catalog_id": "...", "received": true }]`) instead of answering the report of the deployment. The report is in the [audit events](#audit-events) in both cases.
+:::
 
 When a push event is received:
 

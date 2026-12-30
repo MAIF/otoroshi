@@ -9,6 +9,7 @@ import org.apache.pekko.stream.{Attributes, Materializer}
 import org.apache.pekko.util.ByteString
 import otoroshi.api.Resource
 import otoroshi.env.Env
+import otoroshi.utils.crypto.Signatures
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.utils.yaml.Yaml
 import play.api.Logger
@@ -18,14 +19,15 @@ import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.regions.providers.AwsRegionProvider
 
 import java.io.File
-import java.net.URLEncoder
+import java.net.{URLDecoder, URLEncoder}
 import java.nio.charset.StandardCharsets
+import java.nio.file.attribute.PosixFilePermissions
 import java.nio.file.{FileSystems, Files, Path}
 import java.util.concurrent.TimeUnit
 import scala.jdk.CollectionConverters.*
 import scala.concurrent.{ExecutionContext, Future}
 import scala.concurrent.duration.Duration
-import scala.util.Try
+import scala.util.{Try, Using}
 
 object SourceUtils {
 
@@ -668,6 +670,12 @@ class CatalogSourceGitlab extends CatalogSource {
 
   override def sourceKind: String       = "gitlab"
   override def supportsWebhook: Boolean = true
+
+  // gitlab sends the secret itself
+  override def webhookVerify(headers: Map[String, String], body: ByteString, secret: String): Boolean =
+    headers.exists { case (name, value) =>
+      name.equalsIgnoreCase("X-Gitlab-Token") && Signatures.constantTimeEquals(secret, value)
+    }
 
   private def parseProjectPath(repoUrl: String): Option[String] = {
     //Try {
@@ -2267,6 +2275,32 @@ class CatalogSourceGitea    extends CatalogSourceGiteaCompat("gitea", "http://lo
 class CatalogSourceForgejo  extends CatalogSourceGiteaCompat("forgejo", "http://localhost:3000")
 class CatalogSourceCodeberg extends CatalogSourceGiteaCompat("codeberg", "https://codeberg.org")
 
+// the repository of a git catalog: its url, and its credentials (`username:password`) kept apart
+case class GitRepository(url: String, credentials: Option[String])
+
+object GitRepository {
+
+  private val httpUrl = "(?i)(https?://)([^/@]*)@(.*)".r
+
+  def from(config: JsObject): GitRepository = {
+    val repo             = config.select("repo").asOpt[String].getOrElse("")
+    val token            = config.select("token").asOpt[String].getOrElse("")
+    val username         = config.select("username").asOpt[String].getOrElse("")
+    val (url, inUrl)     = repo match {
+      case httpUrl(scheme, userInfo, rest) => (s"$scheme$rest", Some(decode(userInfo)))
+      case _                               => (repo, None)
+    }
+    val fromToken        = if (token.nonEmpty && url.toLowerCase.startsWith("https://")) {
+      // a token without username is itself the username
+      Some(if (username.nonEmpty) s"$username:$token" else s"$token:")
+    } else None
+    GitRepository(url, fromToken.orElse(inUrl.map(info => if (info.contains(":")) info else s"$info:")))
+  }
+
+  private def decode(userInfo: String): String =
+    Try(URLDecoder.decode(userInfo.replace("+", "%2B"), StandardCharsets.UTF_8)).getOrElse(userInfo)
+}
+
 class CatalogSourceGit extends CatalogSource {
 
   import scala.sys.process.*
@@ -2291,24 +2325,23 @@ class CatalogSourceGit extends CatalogSource {
   private def repoDir(catalog: RemoteCatalog): File = {
     val base = new File(System.getProperty("java.io.tmpdir"), "otoroshi-remote-catalogs-git")
     base.mkdirs()
-    new File(base, catalog.id.replace("/", "_").replace(":", "_"))
+    // the clones are only for the user running otoroshi (not on a file system without posix permissions)
+    Try(Files.setPosixFilePermissions(base.toPath, PosixFilePermissions.fromString("rwx------")))
+    val name = catalog.id.replace("/", "_").replace(":", "_")
+    // always a directory of its own in the base one
+    new File(base, if (name.forall(_ == '.')) s"_$name" else name)
   }
 
-  private def buildRepoUrl(config: JsObject): String = {
-    val repo     = config.select("repo").asOpt[String].getOrElse("")
-    val token    = config.select("token").asOpt[String].getOrElse("")
-    val username = config.select("username").asOpt[String].getOrElse("")
-    if (token.nonEmpty && repo.startsWith("https://")) {
-      val afterScheme = repo.stripPrefix("https://")
-      if (username.nonEmpty) {
-        s"https://$username:$token@$afterScheme"
-      } else {
-        s"https://$token@$afterScheme"
-      }
-    } else {
-      repo
+  // git gets its credentials from its environment, never from its arguments nor from the config of the clone: a header
+  // for the url of the repository only (git 2.31 or later)
+  private def credentialsEnv(repository: GitRepository): Seq[(String, String)] =
+    repository.credentials.toSeq.flatMap { credentials =>
+      Seq(
+        "GIT_CONFIG_COUNT"   -> "1",
+        "GIT_CONFIG_KEY_0"   -> s"http.${repository.url}.extraHeader",
+        "GIT_CONFIG_VALUE_0" -> s"Authorization: Basic ${credentials.base64}"
+      )
     }
-  }
 
   private def sshEnv(config: JsObject): Seq[(String, String)] = {
     val sshPrivateKeyPath = config.select("ssh_private_key_path").asOpt[String].getOrElse("")
@@ -2327,7 +2360,8 @@ class CatalogSourceGit extends CatalogSource {
         out => { stdout = stdout + out + "\n" },
         err => { stderr = stderr + err + "\n" }
       )
-      val envVars       = sshEnv(config)
+      val envVars       =
+        Seq("GIT_TERMINAL_PROMPT" -> "0") ++ sshEnv(config) ++ credentialsEnv(GitRepository.from(config))
       val cmd           = Process(Seq("git") ++ args, cwd, envVars*)
       val code          = cmd.!(processLogger)
       if (code != 0) {
@@ -2346,7 +2380,10 @@ class CatalogSourceGit extends CatalogSource {
     val ref     = config.select("branch").asOpt[String].getOrElse("main")
     val dir     = repoDir(catalog)
     val gitDir  = new File(dir, ".git")
-    val repoUrl = buildRepoUrl(config)
+    val repoUrl = GitRepository.from(config).url
+
+    // a clone made by a version before 18.3.0 has a remote, with the url and the credentials of that time: made again
+    if (hasRemote(gitDir)) deleteClone(dir)
 
     for {
       _ <- if (gitDir.isDirectory) Right("") else runGit(Seq("init", "--quiet", dir.getAbsolutePath), None, config)
@@ -2355,16 +2392,31 @@ class CatalogSourceGit extends CatalogSource {
     } yield dir
   }
 
-  private def readLocalEntities(
+  private def hasRemote(gitDir: File): Boolean =
+    Try(Files.readString(new File(gitDir, "config").toPath)).toOption.exists(_.contains("[remote "))
+
+  private def deleteClone(dir: File): Unit =
+    Using.resource(Files.walk(dir.toPath)) { paths =>
+      paths.sorted(java.util.Comparator.reverseOrder[Path]()).forEach(path => Files.delete(path))
+    }
+
+  // the real path of the file, links followed, is in the clone: a listing or a link can name any other file of the host
+  private def isInClone(baseDir: File, file: File): Boolean =
+    Try(file.toPath.toRealPath().startsWith(baseDir.toPath.toRealPath())).getOrElse(false)
+
+  private[catalogs] def readLocalEntities(
       baseDir: File,
       path: String,
       allRes: Seq[Resource]
   ): Either[JsValue, Seq[RemoteEntity]] = {
     Try {
       val target = if (path.isEmpty || path == "/" || path == ".") baseDir else new File(baseDir, path)
-      if (target.isDirectory) {
+      if (!isInClone(baseDir, target)) {
+        Left(Json.obj("error" -> s"Path not found in repo: $path")): Either[JsValue, Seq[RemoteEntity]]
+      } else if (target.isDirectory) {
         val entityFiles = target.listFiles().filter(f => f.isFile && SourceUtils.isEntityFile(f.getName)).toSeq
         SourceUtils.sequence(entityFiles.map { f =>
+          require(isInClone(baseDir, f), "not a file of the repo")
           val rawContent = new String(Files.readAllBytes(f.toPath), StandardCharsets.UTF_8)
           SourceUtils.parseEntityContent(rawContent, s"git://${f.getPath}", allRes)
         })
@@ -2385,6 +2437,7 @@ class CatalogSourceGit extends CatalogSource {
             SourceUtils.sequence(resolved.toSeq.map { relativePath =>
               Try {
                 val relFile    = new File(basePath, relativePath)
+                require(isInClone(baseDir, relFile), "not a file of the repo")
                 val relContent = new String(Files.readAllBytes(relFile.toPath), StandardCharsets.UTF_8)
                 SourceUtils.parseEntityContent(relContent, s"git://${relFile.getPath}", allRes)
               }.getOrElse {
