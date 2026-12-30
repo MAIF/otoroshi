@@ -755,19 +755,19 @@ Without a `secret`, anybody who can call the route starts a deployment of its ca
 
 When a push event is received:
 
-1. The plugin identifies the source type and parses the webhook payload
+1. The plugin identifies the source type and parses the webhook payload: a JSON body, or the `payload` field of a form (`application/x-www-form-urlencoded`). Any other body is answered with a `400`
 2. It matches the repository and branch against configured catalogs
-3. Matched catalogs are deployed automatically
+3. Matched catalogs are deployed automatically. When no catalog matches, the answer is an empty array
 
 The GitHub, GitLab, Gitea, Forgejo and Codeberg webhooks only match the pushes to a branch: a catalog that follows a tag is deployed by hand or by its schedule.
 
 ### GitHub webhook
 
-Set up a webhook in your GitHub repository settings pointing to your Otoroshi route. The plugin matches on `repository.full_name` and `ref` (branch) from the push event payload.
+Set up a webhook in your GitHub repository settings pointing to your Otoroshi route. The plugin matches on `repository.full_name` and `ref` (branch) from the push event payload. Both content types of GitHub are accepted.
 
 ### GitLab webhook
 
-Set up a webhook in your GitLab project settings. The plugin matches on `project.web_url` and `ref` from the push event payload.
+Set up a webhook in your GitLab project settings. The plugin matches on `project.path_with_namespace` (or `project.web_url`) and `ref` from the push event payload.
 
 ### Bitbucket webhook
 

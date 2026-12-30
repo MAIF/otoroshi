@@ -12,6 +12,7 @@ import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.*
 import play.api.mvc.Results
+import play.core.parsers.FormUrlEncodedParser
 
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
@@ -24,6 +25,16 @@ object RemoteCatalogPlugins {
   def deployable(catalog: RemoteCatalog, route: NgRoute): Boolean =
     catalog.enabled &&
       (catalog.location.tenant == TenantId.all || catalog.location.tenant == route.location.tenant)
+
+  // the event a forge sends to a webhook: the body of the call, or the `payload` field of a form (what github sends
+  // unless its webhook is set to json)
+  def webhookPayload(contentType: Option[String], body: ByteString): Option[JsObject] = Try {
+    val isForm = contentType.exists(_.trim.toLowerCase.startsWith("application/x-www-form-urlencoded"))
+    val json   =
+      if (isForm) FormUrlEncodedParser.parse(body.utf8String).get("payload").flatMap(_.headOption).map(Json.parse)
+      else Some(Json.parse(body.toArray))
+    json.flatMap(_.asOpt[JsObject])
+  }.toOption.flatten
 
   // a call to a route that deploys catalogs: its route, its plugin, and the api key or the user the route identified
   def trigger(ctx: NgbBackendCallContext, plugin: String)(using env: Env): RemoteCatalogTrigger =
@@ -316,7 +327,8 @@ class RemoteCatalogDeployWebhook extends NgBackendCall {
           .NgResultProxyEngineError(Results.NotFound(Json.obj("error" -> "extension not found")))
           .leftf
       case Some(ext) =>
-        ctx.jsonWithTypedBody.flatMap { case (payload, bodyBytesOpt) =>
+        ctx.request.body.runFold(ByteString.empty)(_ ++ _).flatMap { body =>
+          lazy val event = RemoteCatalogPlugins.webhookPayload(ctx.request.contentType, body)
           CatalogSources.source(config.sourceType) match {
             case None                                    =>
               BackendCallResponse(
@@ -334,13 +346,21 @@ class RemoteCatalogDeployWebhook extends NgBackendCall {
               ).rightf
             case Some(source)
                 if config.secret.exists(secret =>
-                  !source.webhookVerify(ctx.request.headers, bodyBytesOpt.getOrElse(ByteString.empty), secret)
+                  !source.webhookVerify(ctx.request.headers, body, secret)
                 ) =>
               BackendCallResponse(
                 NgPluginHttpResponse.fromResult(Results.Unauthorized(Json.obj("error" -> "bad webhook signature"))),
                 None
               ).rightf
+            case Some(_) if event.isEmpty                =>
+              BackendCallResponse(
+                NgPluginHttpResponse.fromResult(
+                  Results.BadRequest(Json.obj("error" -> "the body of the webhook is not a json object"))
+                ),
+                None
+              ).rightf
             case Some(source)                            =>
+              val payload          = event.getOrElse(Json.obj())
               if (config.secret.isEmpty) {
                 RemoteCatalogPlugins.logger.warn(
                   s"the catalog webhook of the route '${ctx.route.name}' (${ctx.route.id}) has no secret: anybody who can call it starts a deployment"

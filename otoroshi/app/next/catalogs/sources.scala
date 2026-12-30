@@ -809,14 +809,16 @@ class CatalogSourceGitlab extends CatalogSource {
       ec: ExecutionContext,
       env: Env
   ): Future[Either[JsValue, Seq[RemoteCatalog]]] = {
-    val projectWebUrl = payload.select("project").select("web_url").asOpt[String].getOrElse("")
-    val ref           = payload.select("ref").asOpt[String].getOrElse("")
-    val branch        = ref.replace("refs/heads/", "")
-    val matched       = possibleCatalogs.filter { catalog =>
+    // `repo` is the path of the project (`group/project`), or its url
+    val project = payload.select("project")
+    val repos   = Seq("path_with_namespace", "web_url").flatMap(name => project.select(name).asOpt[String]).toSet
+    val ref     = payload.select("ref").asOpt[String].getOrElse("")
+    val branch  = ref.replace("refs/heads/", "")
+    val matched = possibleCatalogs.filter { catalog =>
       catalog.sourceKind == "gitlab" && {
         val configRepo   = catalog.sourceConfig.select("repo").asOpt[String].getOrElse("")
         val configBranch = catalog.sourceConfig.select("branch").asOpt[String].getOrElse("main")
-        configRepo.stripSuffix(".git") == projectWebUrl.stripSuffix(".git") && configBranch == branch
+        repos.contains(configRepo.stripSuffix(".git")) && configBranch == branch
       }
     }
     matched.rightf
