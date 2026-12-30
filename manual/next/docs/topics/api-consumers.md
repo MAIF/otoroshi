@@ -184,7 +184,7 @@ a consumer identity to callers that have none. They all share the same settings 
 | Property | Default | Description |
 |----------|---------|-------------|
 | `strict` | depends on the plugin | Reject the call when no identity can be extracted. When `false`, the call goes on without any API key |
-| `client_id_prefix` | depends on the plugin | Namespace of the identities this plugin mints |
+| `client_id_prefix` | depends on the plugin | Namespace of the identities this plugin mints. Without `api_id`, the client ids minted on the routes of another organization than the default one also start with the id of that organization |
 | `create_if_missing` | `true` | Persist the generated API key |
 | `api_id` / `plan_id` | none | Fill the `apiRef` of the generated API key, which is what binds it to the plugins of a plan |
 | `throttling_strategy` | none | Rate limiting strategy of the generated API key |
