@@ -19,7 +19,13 @@ import scala.concurrent.duration.DurationInt
 class LogoutRedirectionSpec extends PluginsTestSpecBase {
 
   override def configurationSpec: Configuration = Configuration(
-    ConfigFactory.parseString("""app.logoutRedirections.allowedDomains = ["www.allowed.tools", "*.wild.tools"]""").resolve()
+    ConfigFactory
+      .parseString("""app.logoutRedirections {
+                     |  allowedDomains = ["www.allowed.tools", "*.wild.tools"]
+                     |  allowedSchemes = ["myapp", "tools.allowed.App://", "https", "*"]
+                     |  allowedSchemesStr = "other+app:, http"
+                     |}""".stripMargin)
+      .resolve()
   )
 
   private def get(host: String, path: String, params: (String, String)*): WSResponse = ws
@@ -52,7 +58,11 @@ class LogoutRedirectionSpec extends PluginsTestSpecBase {
         s"http://${env.privateAppsHost}/",
         s"https://${env.backOfficeHost}",
         "https://www.allowed.tools/home",
-        "https://sub.wild.tools?a=b"
+        "https://sub.wild.tools?a=b",
+        "myapp://logout?a=b",
+        "MyApp:logout",
+        "tools.allowed.app://www.other.tools/logout",
+        "other+app://logout"
       )
       val notAllowed = Seq(
         "",
@@ -66,7 +76,15 @@ class LogoutRedirectionSpec extends PluginsTestSpecBase {
         "https://app.oto.tools.other.tools",
         "https://www.other.tools\\.app.oto.tools",
         "https:www.other.tools",
+        "http:www.other.tools",
         "javascript:alert(1)",
+        "myapp",
+        "myapp2://logout",
+        "my://logout",
+        "my\tapp://logout",
+        " myapp://logout",
+        "://logout",
+        "*://logout",
         "ftp://app.oto.tools"
       )
       allowed.foreach(url => withClue(s"'$url' ")(Redirections.isAllowed(url, "app.oto.tools") mustBe true))
@@ -137,11 +155,25 @@ class LogoutRedirectionSpec extends PluginsTestSpecBase {
         finalLocation(None) must startWith(s"http://$host")
         finalLocation(Some("https://www.other.tools/home")) must startWith(s"http://$host")
         finalLocation(Some("https://www.allowed.tools/home?a=b&c=d")) mustBe "https://www.allowed.tools/home?a=b&c=d"
+        finalLocation(Some("myapp://logout?a=b&c=d")) mustBe "myapp://logout?a=b&c=d"
+        finalLocation(Some("notmyapp://logout")) must startWith(s"http://$host")
       } finally {
         deleteOtoroshiRoute(route).futureValue
         deleteAuthModule(module).futureValue
         backend.stop()
       }
+    }
+  }
+}
+
+// the schemes of the mobile applications are allowed one by one: sbt "testOnly functional.LogoutRedirectionDefaultsSpec"
+class LogoutRedirectionDefaultsSpec extends PluginsTestSpecBase {
+
+  "The redirection of a logout" should {
+    "open no mobile application when none is configured" in {
+      env.logoutRedirectionsAllowedSchemes mustBe empty
+      Redirections.isAllowed("myapp://logout", "app.oto.tools") mustBe false
+      Redirections.isAllowed("https://app.oto.tools/home", "app.oto.tools") mustBe true
     }
   }
 }

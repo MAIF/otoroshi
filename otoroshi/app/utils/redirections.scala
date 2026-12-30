@@ -11,9 +11,11 @@ object Redirections {
 
   // the host of a http url: only the characters of a domain name are accepted, a browser reads the others its own way
   private val httpUrl = "(?i)https?://([a-z0-9._-]+)(:[0-9]{1,5})?([/?#].*)?".r
+  private val anyUrl  = "(?i)([a-z][a-z0-9+.-]*):.*".r
 
   // a logout sends back to a path of the current domain, or to a url of the current domain, of a domain served by
-  // otoroshi, or of one of app.logoutRedirections.allowedDomains
+  // otoroshi, or of one of app.logoutRedirections.allowedDomains. it can also open a mobile application, whose scheme is
+  // one of app.logoutRedirections.allowedSchemes
   def isAllowed(url: String, currentDomain: String)(using env: Env): Boolean = {
     if (url.exists(c => c.isControl || c == '\\')) {
       false
@@ -21,6 +23,7 @@ object Redirections {
       url match {
         case path if path.startsWith("/") => !path.startsWith("//")
         case httpUrl(domain, _, _)        => isAllowedDomain(domain.toLowerCase, currentDomain.toLowerCase)
+        case anyUrl(scheme)               => env.logoutRedirectionsAllowedSchemes.contains(scheme.toLowerCase)
         case _                            => false
       }
     }

@@ -248,6 +248,14 @@ app.logoutRedirections.allowedDomains = ["www.my-company.com", "*.my-company.org
 
 or use the `OTOROSHI_LOGOUT_REDIRECTIONS_ALLOWED_DOMAINS` environment variable, with a comma separated list of domains.
 
+A `redirect` can also open a mobile application (`myapp://logout`), when its scheme is listed. No scheme is allowed by default, and there are no wildcards here
+
+```hocon
+app.logoutRedirections.allowedSchemes = ["myapp", "com.my-company.app"]
+```
+
+or use the `OTOROSHI_LOGOUT_REDIRECTIONS_ALLOWED_SCHEMES` environment variable, with a comma separated list of schemes. `http` and `https` are ignored in this list: their urls are always checked by domain. Several applications of a phone can declare the same scheme, so prefer one that holds a domain name you own.
+
 ## Admin API
 
 ```

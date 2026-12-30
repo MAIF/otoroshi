@@ -881,6 +881,13 @@ class Env(
   lazy val logoutRedirectionsAllowedDomains: Seq[String] =
     domainsFromConfig("app.logoutRedirections.allowedDomains", "app.logoutRedirections.allowedDomainsStr")
 
+  // the schemes, besides http and https, a logout can redirect to: the ones of mobile applications. `myapp`, `myapp:` and
+  // `myapp://` are the same. http and https are not schemes to list, their urls are allowed by domain
+  lazy val logoutRedirectionsAllowedSchemes: Set[String] =
+    domainsFromConfig("app.logoutRedirections.allowedSchemes", "app.logoutRedirections.allowedSchemesStr")
+      .map(_.takeWhile(_ != ':').toLowerCase)
+      .toSet -- Set("http", "https")
+
   lazy val procNbr = Runtime.getRuntime.availableProcessors()
 
   lazy val adminEntityValidators: Map[String, Seq[JsonValidator]] = configurationJson
