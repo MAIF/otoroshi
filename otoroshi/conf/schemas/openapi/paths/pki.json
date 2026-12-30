@@ -801,14 +801,26 @@
         "pki"
       ],
       "summary": "Import the certificates of a PKCS#12 file",
-      "description": "Reads the certificates and the private keys of the PKCS#12 file (`.p12`, `.pfx`) of the body, decrypted with the `password` query parameter, and stores each of them as a certificate entity. Only a super admin can call it.",
+      "description": "Reads the certificates and the private keys of the PKCS#12 file (`.p12`, `.pfx`) of the body, decrypted with the password of the `Otoroshi-P12-Password` header, and stores each of them as a certificate entity. Only a super admin can call it.",
       "operationId": "otoroshi.controllers.adminapi.PkiController.importCertFromP12",
       "parameters": [
         {
+          "name": "Otoroshi-P12-Password",
+          "in": "header",
+          "description": "The password of the PKCS#12 file, encoded in base64. Defaults to an empty password",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "format": "password",
+            "example": "Y2hhbmdlaXQ="
+          }
+        },
+        {
           "name": "password",
           "in": "query",
-          "description": "The password of the PKCS#12 file. Defaults to an empty password",
+          "description": "The password of the PKCS#12 file, when the `Otoroshi-P12-Password` header is missing. Use the header instead: a url is kept in many places, such as the access logs",
           "required": false,
+          "deprecated": true,
           "schema": {
             "type": "string",
             "format": "password",

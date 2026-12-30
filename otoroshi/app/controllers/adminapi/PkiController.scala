@@ -234,7 +234,7 @@ class PkiController(ApiAction: ApiAction, cc: ControllerComponents)(using env: E
   def importCertFromP12() =
     ApiAction.async(sourceBodyParser) { ctx =>
       ctx.checkRights(RightsChecker.SuperAdminOnly) {
-        val password = ctx.request.getQueryString("password").getOrElse("")
+        val password = P12Helper.passwordOf(ctx.request)
         ctx.request.body.runFold(ByteString.empty)(_ ++ _).flatMap { body =>
           Try {
             val certs = P12Helper.extractCertificate(body, password)

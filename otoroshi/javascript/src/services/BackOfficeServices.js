@@ -1285,12 +1285,13 @@ export function selfSignedClientCert(dn) {
 }
 
 export function importP12(password, content, client) {
-  return fetch(`/bo/api/certificates/_importP12?password=${password}&client=${client}&many=false`, {
+  return fetch(`/bo/api/certificates/_importP12?client=${client}&many=false`, {
     method: 'POST',
     credentials: 'include',
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/octet-stream',
+      'Otoroshi-P12-Password': btoa(String.fromCharCode(...new TextEncoder().encode(password))),
     },
     body: content,
   }).then((r) => r.json());
