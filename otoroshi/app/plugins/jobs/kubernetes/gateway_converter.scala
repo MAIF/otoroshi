@@ -536,6 +536,16 @@ object GatewayApiConverter {
 
   private val ANNOTATION_PREFIX = "proxy.otoroshi.io/"
 
+  // the metadata the sync writes on its routes
+  private val syncMetadataKeys = Set(
+    "otoroshi-provider",
+    "kubernetes-name",
+    "kubernetes-namespace",
+    "kubernetes-path",
+    "kubernetes-uid",
+    "gateway-api-kind"
+  )
+
   /**
    * Applies Otoroshi-specific annotations to a generated NgRoute.
    *
@@ -583,7 +593,9 @@ object GatewayApiConverter {
       .get(s"${ANNOTATION_PREFIX}route-metadata")
       .flatMap(v => Try(Json.parse(v)).toOption)
       .flatMap(_.asOpt[Map[String, String]]) match {
-      case Some(extra) if extra.nonEmpty => listenered.copy(metadata = listenered.metadata ++ extra)
+      // the ones the sync finds its routes with stay as it wrote them
+      case Some(extra) if extra.nonEmpty =>
+        listenered.copy(metadata = listenered.metadata ++ (extra -- syncMetadataKeys))
       case _                             => listenered
     }
 
