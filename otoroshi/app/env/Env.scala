@@ -872,6 +872,15 @@ class Env(
   lazy val privateAppsDomains     = domainsFromConfig("app.privateapps.domains", "app.privateapps.domainsStr")
   lazy val backofficeDomains      = domainsFromConfig("app.backoffice.domains", "app.backoffice.domainsStr")
 
+  // the domains of otoroshi itself
+  lazy val exposedDomains: Set[String] =
+    (Seq(adminApiExposedHost, backOfficeHost, privateAppsHost) ++ adminApiExposedDomains ++ backofficeDomains ++
+      privateAppsDomains).map(_.toLowerCase).toSet
+
+  // the domains a logout can redirect to, besides the ones otoroshi serves. they can have wildcards
+  lazy val logoutRedirectionsAllowedDomains: Seq[String] =
+    domainsFromConfig("app.logoutRedirections.allowedDomains", "app.logoutRedirections.allowedDomainsStr")
+
   lazy val procNbr = Runtime.getRuntime.availableProcessors()
 
   lazy val adminEntityValidators: Map[String, Seq[JsonValidator]] = configurationJson

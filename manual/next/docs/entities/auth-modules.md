@@ -240,6 +240,14 @@ GET 'http://xxxxxxxx.xxxx.xx/.well-known/otoroshi/logout' # trigger logout for t
 GET 'http://xxxxxxxx.xxxx.xx/.well-known/otoroshi/me'     # get the current logged user profile (do not forget to pass cookies)
 ```
 
+The logout ends on the route. A `redirect` query parameter sends the user somewhere else: a path, or a url of the domain of the route, of a domain exposed by Otoroshi or of a domain served by one of its routes. Any other url is ignored and the logout ends on the route. To redirect to other domains, list them in the configuration of Otoroshi (they can have wildcards)
+
+```hocon
+app.logoutRedirections.allowedDomains = ["www.my-company.com", "*.my-company.org"]
+```
+
+or use the `OTOROSHI_LOGOUT_REDIRECTIONS_ALLOWED_DOMAINS` environment variable, with a comma separated list of domains.
+
 ## Admin API
 
 ```

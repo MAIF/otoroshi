@@ -34,6 +34,7 @@ import play.api.routing.Router
 import play.core.WebCommands
 import otoroshi.security.{IdGenerator, OtoroshiClaim}
 import otoroshi.ssl.{KeyManagerCompatibility, SSLSessionJavaHelper}
+import otoroshi.utils.http.{LogoutRedirection, Redirections}
 import otoroshi.utils.http.RequestImplicits.*
 import otoroshi.utils.syntax.implicits.*
 
@@ -229,12 +230,11 @@ object GatewayRequestHandler {
                   // a worker would get the session back from the leader on the next call
                   if (env.clusterConfig.mode.isWorker) env.clusterAgent.invalidateSession(id)
                 }
-                val finalRedirect =
-                  req.getQueryString("redirect").getOrElse(s"${req.theProtocol}://${req.theHost}")
+                val finalRedirect = logoutRedirection(req)
                 val redirectTo    =
                   env.rootScheme + env.privateAppsHost + env.privateAppsPort + otoroshi.controllers.routes.AuthController
                     .confidentialAppLogout()
-                    .url + s"?redirectTo=${finalRedirect}&host=${req.theHost}&cp=${auth.routeCookieSuffix(route)}"
+                    .url + LogoutRedirection.query(finalRedirect, req.theHost, auth.routeCookieSuffix(route))
                 if (logger.isTraceEnabled) logger.trace("should redirect to " + redirectTo)
                 Redirect(redirectTo)
                   .discardingCookies(env.removePrivateSessionCookies(req.theHost, routeLegacy, auth)*)
@@ -247,12 +247,11 @@ object GatewayRequestHandler {
                   // a worker would get the session back from the leader on the next call
                   if (env.clusterConfig.mode.isWorker) env.clusterAgent.invalidateSession(id)
                 }
-                val finalRedirect     =
-                  req.getQueryString("redirect").getOrElse(s"${req.theProtocol}://${req.theHost}")
+                val finalRedirect     = logoutRedirection(req)
                 val redirectTo        =
                   env.rootScheme + env.privateAppsHost + env.privateAppsPort + otoroshi.controllers.routes.AuthController
                     .confidentialAppLogout()
-                    .url + s"?redirectTo=${finalRedirect}&host=${req.theHost}&cp=${auth.routeCookieSuffix(route)}"
+                    .url + LogoutRedirection.query(finalRedirect, req.theHost, auth.routeCookieSuffix(route))
                 val actualRedirectUrl =
                   logoutUrl.replace("${redirect}", URLEncoder.encode(redirectTo, "UTF-8"))
                 if (logger.isTraceEnabled) logger.trace("should redirect to " + actualRedirectUrl)
@@ -264,6 +263,13 @@ object GatewayRequestHandler {
       }
     }
   }
+
+  // where the logout of a route ends: the redirect parameter when it is one of our domains, the route otherwise
+  private def logoutRedirection(req: RequestHeader)(using env: Env): String =
+    req
+      .getQueryString("redirect")
+      .filter(url => Redirections.isAllowed(url, req.theDomain))
+      .getOrElse(s"${req.theProtocol}://${req.theHost}")
 
   def withAuthConfig(route: NgRoute, req: RequestHeader, attrs: TypedMap)(
       f: AuthModuleConfig => Future[Result]

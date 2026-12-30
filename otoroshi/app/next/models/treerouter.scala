@@ -158,6 +158,14 @@ case class NgTreeRouter(
     tree.contains(lower) || wildcards.exists(route => RegexPool(route.domain).matches(lower))
   }
 
+  // the same, without the routes that take any domain: they say nothing about this one
+  def namesDomain(domain: String): Boolean = {
+    val lower = domain.trim.toLowerCase
+    tree.contains(lower) || wildcards.exists(route =>
+      route.domain.exists(_.isLetterOrDigit) && RegexPool(route.domain).matches(lower)
+    )
+  }
+
   def find(domain: String, path: String, trailingSlashMeansExactSegments: Boolean): Option[NgMatchedRoutes] = {
     tree.get(domain) match {
       case Some(ptree) =>
