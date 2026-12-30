@@ -205,7 +205,7 @@ class ComputeResumeTokenFunction extends WorkflowFunction {
   override def documentationName: String                  = "core.compute_resume_token"
   override def documentationDisplayName: String           = "Compute a resume token for the current workflow"
   override def documentationIcon: String                  = "fas fa-cogs"
-  override def documentationDescription: String           = "This function computes a resume token for the current workflow"
+  override def documentationDescription: String           = "This function computes a resume token for the next pause of the current workflow"
   override def documentationInputSchema: Option[JsObject] = Some(
     Json.obj()
   )
@@ -220,7 +220,7 @@ class ComputeResumeTokenFunction extends WorkflowFunction {
   override def callWithRun(
       args: JsObject
   )(using env: Env, ec: ExecutionContext, wfr: WorkflowRun): Future[Either[WorkflowError, JsValue]] = {
-    PausedWorkflowSession.computeToken(wfr.workflow_ref, wfr.id, env).json.rightf
+    wfr.resumeToken(env).json.rightf
   }
 }
 

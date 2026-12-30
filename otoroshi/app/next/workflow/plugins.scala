@@ -3,7 +3,6 @@ package otoroshi.next.workflow
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
-import com.auth0.jwt.JWT
 import otoroshi.env.Env
 import otoroshi.gateway.Errors
 import otoroshi.next.plugins.BodyHelper
@@ -425,7 +424,7 @@ class WorkflowResumeBackend extends NgBackendCall {
           .orElse(ctx.request.cookies.find(_.name == "resume-token").map(_.value)) match {
           case None        => error(400, "no resume-token")
           case Some(token) => {
-            Try(JWT.require(env.sha512Alg).withClaim("k", "resume-token").build().verify(token)) match {
+            PausedWorkflowSession.decodeToken(token, env) match {
               case Failure(e)            =>
                 e.printStackTrace()
                 error(400, "error decoding resume-token")
@@ -436,7 +435,9 @@ class WorkflowResumeBackend extends NgBackendCall {
                 } else {
                   val sessionId = decodedToken.getClaim("i").asString()
                   extension.datastores.pausedWorkflowSession.one(workflowId, sessionId).flatMap {
-                    case None          => error(404, "session not found")
+                    case None                                            => error(404, "session not found")
+                    case Some(session) if !session.accepts(decodedToken) => error(404, "session not found")
+                    case Some(session) if session.expired                => error(404, "session expired")
                     case Some(session) => {
                       val dataF = if (ctx.request.hasBody) {
                         ctx.request.body.runFold(ByteString(""))(_ ++ _).flatMap { rawBody =>
@@ -454,16 +455,18 @@ class WorkflowResumeBackend extends NgBackendCall {
                           )
                           .vfuture
                       }
-                      dataF.flatMap { data =>
-                        val fu = session.resume(data, ctx.attrs, env)
-                        if (config.async) {
-                          BackendCallResponse(
-                            NgPluginHttpResponse.fromResult(Results.Ok(Json.obj("ack" -> true))),
-                            None
-                          ).rightf
-                        } else {
-                          fu.map { result =>
-                            BackendCallResponse(NgPluginHttpResponse.fromResult(Results.Ok(result.json)), None).right
+                      dataF.flatMap(data => session.take(env).map(taken => (data, taken))).flatMap {
+                        case (_, false)   => error(404, "session not found")
+                        case (data, true) =>
+                          val fu = session.resume(data, ctx.attrs, env)
+                          if (config.async) {
+                            BackendCallResponse(
+                              NgPluginHttpResponse.fromResult(Results.Ok(Json.obj("ack" -> true))),
+                              None
+                            ).rightf
+                          } else {
+                            fu.map { result =>
+                              BackendCallResponse(NgPluginHttpResponse.fromResult(Results.Ok(result.json)), None).right
                           }
                         }
                       }

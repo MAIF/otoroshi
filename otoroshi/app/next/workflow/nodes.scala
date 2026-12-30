@@ -406,15 +406,31 @@ case class PauseNode(json: JsObject) extends Node {
   override def documentationDisplayName: String           = "Pause"
   override def documentationIcon: String                  = "fas fa-pause"
   override def documentationDescription: String           = "This node pauses the current workflow"
+  override def documentationFormSchema: Option[JsObject]  = Json
+    .obj(
+      "duration" -> Json.obj(
+        "type"  -> "number",
+        "label" -> "Duration"
+      )
+    )
+    .some
   override def documentationInputSchema: Option[JsObject] = Node.baseInputSchema
     .deepMerge(
-      Json.obj()
+      Json.obj(
+        "properties" -> Json.obj(
+          "duration" -> Json.obj(
+            "type"        -> "number",
+            "description" -> "the number of milliseconds during which the workflow can be resumed (optional). Without it, it can always be resumed"
+          )
+        )
+      )
     )
     .some
   override def documentationExample: Option[JsObject]     = Some(
     Json.obj(
       "kind"        -> "pause",
-      "description" -> "Pause the workflow at this point."
+      "description" -> "Pause the workflow at this point, for one day at most.",
+      "duration"    -> 86400000
     )
   )
   override def run(
@@ -423,6 +439,7 @@ case class PauseNode(json: JsObject) extends Node {
       from: Seq[Int]
   )(using env: Env, ec: ExecutionContext): Future[Either[WorkflowError, JsValue]] = {
     if (env.isDev) println(s"running: ${prefix.mkString(".")} - ${kind} / ${id}")
+    val now     = DateTime.now()
     val session = PausedWorkflowSession(
       id = wfr.id,
       workflowRef = wfr.workflow_ref,
@@ -436,8 +453,9 @@ case class PauseNode(json: JsObject) extends Node {
       } else {
         prefix
       },
-      createdAt = DateTime.now(),
-      validUntil = None
+      createdAt = now,
+      validUntil = json.select("duration").asOpt[Long].filter(_ > 0L).map(millis => now.plus(millis)),
+      pauseId = wfr.takePauseId().some
     )
     // println(s"saving session: ${session.json.prettify}")
     session.save(env).map { _ =>

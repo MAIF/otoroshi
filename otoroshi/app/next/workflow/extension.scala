@@ -336,19 +336,25 @@ class WorkflowAdminExtension(val env: Env) extends CoreAdminExtension {
                       datastores.pausedWorkflowSession
                         .one(wfId, id)
                         .flatMap {
+                          case Some(session) if session.expired =>
+                            Results.NotFound(Json.obj("error" -> "session expired")).vfuture
                           case Some(session) => {
                             val async = req.getQueryString("async").contains("true")
                             val attrs = TypedMap.empty
-                            if (async) {
-                              session.resume(data, attrs, env)
-                              Results.Ok(Json.obj("ack" -> true)).vfuture
-                            } else {
-                              session
-                                .resume(data, attrs, env)
-                                .map { r =>
-                                  Results.Ok(r.json)
-                                }(using env.otoroshiExecutionContext)
-                            }
+                            session
+                              .take(env)
+                              .flatMap {
+                                case false         => Results.NotFound(Json.obj("error" -> "resource not found")).vfuture
+                                case true if async =>
+                                  session.resume(data, attrs, env)
+                                  Results.Ok(Json.obj("ack" -> true)).vfuture
+                                case true          =>
+                                  session
+                                    .resume(data, attrs, env)
+                                    .map { r =>
+                                      Results.Ok(r.json)
+                                    }(using env.otoroshiExecutionContext)
+                              }(using env.otoroshiExecutionContext)
                           }
                           case None          => Results.NotFound(Json.obj("error" -> "resource not found")).vfuture
                         }(using env.otoroshiExecutionContext)
