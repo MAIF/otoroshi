@@ -872,21 +872,21 @@ object NgClientCertApikeyExtractor {
   // revoked authority of the store is not an anchor, and when none of the ids resolves to a certificate that is not
   // revoked, every certificate is refused
   def trusted(
-      config: NgClientCertApikeyExtractorConfig,
+      trustedCaRefs: Seq[String],
       chain: Seq[java.security.cert.X509Certificate],
-      routeId: String
+      routeId: String,
+      from: => String
   )(using env: Env): Boolean = {
-    val authorities = config.trustedCaRefs.distinct
+    val authorities = trustedCaRefs.distinct
       .flatMap(id => env.proxyState.certificate(id))
       .filter(_.notRevoked)
       .flatMap(cert => cert.certificate.map(c => (cert.id, c)))
     if (authorities.isEmpty) {
-      val key = s"$routeId::${config.trustedCaRefs.mkString(",")}"
+      val key = s"$routeId::${trustedCaRefs.mkString(",")}"
       if (warnedConfigurations.getIfPresent(key).isEmpty) {
         warnedConfigurations.put(key, java.lang.Boolean.TRUE)
         logger.warn(
-          s"none of the trusted authorities [${config.trustedCaRefs.mkString(", ")}] of the plan " +
-          s"'${config.planId.getOrElse("--")}' of the api '${config.apiId.getOrElse("--")}' (route '$routeId') is a " +
+          s"none of the trusted authorities [${trustedCaRefs.mkString(", ")}] of $from (route '$routeId') is a " +
           "certificate of the store that is not revoked: every client certificate is refused"
         )
       }
@@ -947,8 +947,8 @@ class NgClientCertApikeyExtractor extends ApikeyExtractorPlugin {
   // when the plan names a DN attribute, the certificate authority is the one deciding the consumer
   // identity, which is the point of an mTLS plan. a certificate missing that attribute does not
   // satisfy the plan, so it fails rather than silently falling back on another identity.
-  // without it the identity is derived from the whole subject plus the serial number, exactly like
-  // NgCertificateAsApikey does, so a given certificate always maps to the same consumer.
+  // without it the identity is derived from the whole subject plus the serial number, so a given certificate
+  // always maps to the same consumer.
   private def derivedClientId(
       config: NgClientCertApikeyExtractorConfig,
       subject: DN,
@@ -970,7 +970,14 @@ class NgClientCertApikeyExtractor extends ApikeyExtractorPlugin {
     chain.headOption match {
       case None       => failure(config.strict, "You have to provide a client certificate").vfuture
       // the authorities of the plan come first: nothing is read from a certificate they did not issue
-      case Some(_) if config.trustedCaRefs.nonEmpty && !NgClientCertApikeyExtractor.trusted(config, chain, ctx.route.id) =>
+      case Some(_)
+          if !NgClientCertAuthorities.trusted(
+            config.trustedCaRefs,
+            chain,
+            ctx.route.location,
+            ctx.route.id,
+            s"the plan '${config.planId.getOrElse("--")}' of the api '${config.apiId.getOrElse("--")}'"
+          ) =>
         failure(config.strict, NgClientCertApikeyExtractor.NotTrustedMessage).vfuture
       case Some(cert) => {
         val subject = DN(cert.getSubjectX500Principal.getName)

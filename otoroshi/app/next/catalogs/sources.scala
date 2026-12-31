@@ -22,7 +22,7 @@ import java.io.File
 import java.net.{URLDecoder, URLEncoder}
 import java.nio.charset.StandardCharsets
 import java.nio.file.attribute.PosixFilePermissions
-import java.nio.file.{FileSystems, Files, Path}
+import java.nio.file.{FileSystems, Files, Path, StandardCopyOption}
 import java.util.concurrent.TimeUnit
 import scala.jdk.CollectionConverters.*
 import scala.concurrent.{ExecutionContext, Future}
@@ -2324,10 +2324,14 @@ class CatalogSourceGit extends CatalogSource {
   ): Future[Either[JsValue, JsObject]]           =
     Json.obj("error" -> "git source does not support webhooks").leftf
 
-  private def repoDir(catalog: RemoteCatalog): File = {
-    val base = new File(System.getProperty("java.io.tmpdir"), "otoroshi-remote-catalogs-git")
+  private def repoDir(catalog: RemoteCatalog): File = privateFile("otoroshi-remote-catalogs-git", catalog)
+
+  private def knownHostsFile(catalog: RemoteCatalog): File = privateFile("otoroshi-remote-catalogs-ssh", catalog)
+
+  private def privateFile(dir: String, catalog: RemoteCatalog): File = {
+    val base = new File(System.getProperty("java.io.tmpdir"), dir)
     base.mkdirs()
-    // the clones are only for the user running otoroshi (not on a file system without posix permissions)
+    // the files are only for the user running otoroshi (not on a file system without posix permissions)
     Try(Files.setPosixFilePermissions(base.toPath, PosixFilePermissions.fromString("rwx------")))
     val name = catalog.id.replace("/", "_").replace(":", "_")
     // always a directory of its own in the base one
@@ -2345,16 +2349,76 @@ class CatalogSourceGit extends CatalogSource {
       )
     }
 
-  private def sshEnv(config: JsObject): Seq[(String, String)] = {
-    val sshPrivateKeyPath = config.select("ssh_private_key_path").asOpt[String].getOrElse("")
-    if (sshPrivateKeyPath.nonEmpty) {
-      Seq("GIT_SSH_COMMAND" -> s"ssh -i $sshPrivateKeyPath -o StrictHostKeyChecking=no")
-    } else {
-      Seq.empty
+  // without any of the ssh fields, the ssh configuration of the machine applies. The host keys of `ssh_known_hosts` or
+  // `ssh_known_hosts_path` are the only ones accepted. Without them, the key a server shows first is kept, and the server
+  // is refused when it shows another one
+  private[catalogs] def sshEnv(catalog: RemoteCatalog): Seq[(String, String)] = {
+    val config         = catalog.sourceConfig
+    val privateKeyPath = config.select("ssh_private_key_path").asOpt[String].getOrElse("")
+    val hosts          = config.select("ssh_known_hosts").asOpt[String].getOrElse("")
+    val hostsPath      = config.select("ssh_known_hosts_path").asOpt[String].getOrElse("")
+    val identity       = if (privateKeyPath.nonEmpty) Seq("-i", shellQuoted(privateKeyPath)) else Seq.empty
+    val hostKeys       =
+      if (hosts.nonEmpty) onlyKnownHosts(knownHostsFile(catalog).getAbsolutePath)
+      else if (hostsPath.nonEmpty) onlyKnownHosts(hostsPath)
+      else if (learnsHostKeys(config)) knownHostsOption(knownHostsFile(catalog).getAbsolutePath) ++ Seq("-o", "StrictHostKeyChecking=accept-new")
+      else Seq.empty
+    if (identity.isEmpty && hostKeys.isEmpty) Seq.empty
+    else Seq("GIT_SSH_COMMAND" -> (Seq("ssh") ++ identity ++ hostKeys).mkString(" "))
+  }
+
+  private def onlyKnownHosts(path: String): Seq[String] =
+    knownHostsOption(path) ++ Seq("-o", "GlobalKnownHostsFile=/dev/null", "-o", "StrictHostKeyChecking=yes")
+
+  private def knownHostsOption(path: String): Seq[String] =
+    Seq("-o", shellQuoted(s"UserKnownHostsFile=\"$path\""))
+
+  // git runs GIT_SSH_COMMAND in a shell
+  private def shellQuoted(value: String): String = s"'${value.replace("'", "'\\''")}'"
+
+  private def learnsHostKeys(config: JsObject): Boolean =
+    Seq("ssh_known_hosts", "ssh_known_hosts_path").forall(config.select(_).asOpt[String].forall(_.isEmpty)) &&
+    config.select("ssh_private_key_path").asOpt[String].exists(_.nonEmpty)
+
+  private def writeKnownHosts(catalog: RemoteCatalog, hosts: String): Unit = {
+    val path    = knownHostsFile(catalog).toPath
+    val content = if (hosts.isEmpty || hosts.endsWith("\n")) hosts else s"$hosts\n"
+    // another sync of the catalog can be reading it
+    if (!Files.exists(path) || Files.readString(path) != content) {
+      val written = Files.createTempFile(path.getParent, "known-hosts", ".tmp")
+      Files.writeString(written, content)
+      Files.move(written, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
   }
 
-  private def runGit(args: Seq[String], cwd: Option[File], config: JsObject): Either[String, String] = {
+  // runs a sync with the known host keys of the catalog, and keeps the ones it learned
+  private def withKnownHosts[A](catalog: RemoteCatalog)(f: => A)(using ec: ExecutionContext, env: Env): Future[A] = {
+    val config = catalog.sourceConfig
+    config.select("ssh_known_hosts").asOpt[String].filter(_.nonEmpty) match {
+      case Some(hosts)                       =>
+        Future {
+          writeKnownHosts(catalog, hosts)
+          f
+        }
+      case None if !learnsHostKeys(config) => Future(f)
+      case None                              =>
+        env.adminExtensions.extension[RemoteCatalogAdminExtension] match {
+          case None            => Future.failed(new IllegalStateException("the remote catalogs extension is not there"))
+          case Some(extension) =>
+            for {
+              known   <- extension.datastores.knownHosts(catalog.id).map(_.getOrElse(""))
+              result   = {
+                writeKnownHosts(catalog, known)
+                f
+              }
+              learned  = Files.readString(knownHostsFile(catalog).toPath)
+              _       <- if (learned != known) extension.datastores.setKnownHosts(catalog.id, learned) else true.vfuture
+            } yield result
+        }
+    }
+  }
+
+  private def runGit(args: Seq[String], cwd: Option[File], catalog: RemoteCatalog): Either[String, String] = {
     Try {
       var stdout        = ""
       var stderr        = ""
@@ -2363,11 +2427,16 @@ class CatalogSourceGit extends CatalogSource {
         err => { stderr = stderr + err + "\n" }
       )
       val envVars       =
-        Seq("GIT_TERMINAL_PROMPT" -> "0") ++ sshEnv(config) ++ credentialsEnv(GitRepository.from(config))
+        Seq("GIT_TERMINAL_PROMPT" -> "0") ++ sshEnv(catalog) ++ credentialsEnv(GitRepository.from(catalog.sourceConfig))
       val cmd           = Process(Seq("git") ++ args, cwd, envVars*)
       val code          = cmd.!(processLogger)
       if (code != 0) {
-        Left(s"git ${args.head} failed (exit $code): ${stderr.take(500)}")
+        val hint =
+          if (stderr.contains("Host key verification failed") || stderr.contains("REMOTE HOST IDENTIFICATION HAS CHANGED"))
+            "the key of the ssh server is not the one known for this catalog. If the server really has a new key, set it " +
+            "in `ssh_known_hosts` or `ssh_known_hosts_path`. "
+          else ""
+        Left(s"git ${args.head} failed (exit $code): $hint${stderr.take(500)}")
       } else {
         Right(stdout)
       }
@@ -2388,9 +2457,9 @@ class CatalogSourceGit extends CatalogSource {
     if (hasRemote(gitDir)) deleteClone(dir)
 
     for {
-      _ <- if (gitDir.isDirectory) Right("") else runGit(Seq("init", "--quiet", dir.getAbsolutePath), None, config)
-      _ <- runGit(Seq("fetch", "--depth", "1", "--no-tags", "--", repoUrl, ref), Some(dir), config)
-      _ <- runGit(Seq("reset", "--hard", "FETCH_HEAD"), Some(dir), config)
+      _ <- if (gitDir.isDirectory) Right("") else runGit(Seq("init", "--quiet", dir.getAbsolutePath), None, catalog)
+      _ <- runGit(Seq("fetch", "--depth", "1", "--no-tags", "--", repoUrl, ref), Some(dir), catalog)
+      _ <- runGit(Seq("reset", "--hard", "FETCH_HEAD"), Some(dir), catalog)
     } yield dir
   }
 
@@ -2464,11 +2533,11 @@ class CatalogSourceGit extends CatalogSource {
     val path   = catalog.sourceConfig.select("path").asOpt[String].getOrElse("").stripPrefix("/")
     val allRes = env.allResources.resources ++ env.adminExtensions.resources()
 
-    cloneOrPull(catalog) match {
+    withKnownHosts(catalog)(cloneOrPull(catalog)).map {
       case Left(err)  =>
-        (Left(Json.obj("error" -> err)): Either[JsValue, Seq[RemoteEntity]]).vfuture
+        Left(Json.obj("error" -> err)): Either[JsValue, Seq[RemoteEntity]]
       case Right(dir) =>
-        readLocalEntities(dir, path, allRes).vfuture
+        readLocalEntities(dir, path, allRes)
     }
   }
 }

@@ -17,7 +17,8 @@ class ClientCertPluginConfigsSpec extends PluginConfigFormatSpec {
       subjectDNs = Seq("CN=client.oto.tools, O=Oto"),
       issuerDNs = Seq("CN=Otoroshi Intermediate CA"),
       regexSubjectDNs = Seq("CN=.*\\.oto\\.tools"),
-      regexIssuerDNs = Seq("CN=Otoroshi .* CA")
+      regexIssuerDNs = Seq("CN=Otoroshi .* CA"),
+      trustedCaRefs = Seq("partners-ca")
     )
 
     "be mandatory and match nothing by default" in {
@@ -37,7 +38,8 @@ class ClientCertPluginConfigsSpec extends PluginConfigFormatSpec {
         "subject_dns"       -> Json.arr(),
         "issuer_dns"        -> Json.arr(),
         "regex_subject_dns" -> Json.arr(),
-        "regex_issuer_dns"  -> Json.arr()
+        "regex_issuer_dns"  -> Json.arr(),
+        "trusted_ca_refs"   -> Json.arr()
       )
     }
 
@@ -48,7 +50,8 @@ class ClientCertPluginConfigsSpec extends PluginConfigFormatSpec {
         "subject_dns"       -> Json.arr("CN=client.oto.tools, O=Oto"),
         "issuer_dns"        -> Json.arr("CN=Otoroshi Intermediate CA"),
         "regex_subject_dns" -> Json.arr("CN=.*\\.oto\\.tools"),
-        "regex_issuer_dns"  -> Json.arr("CN=Otoroshi .* CA")
+        "regex_issuer_dns"  -> Json.arr("CN=Otoroshi .* CA"),
+        "trusted_ca_refs"   -> Json.arr("partners-ca")
       )
     }
 
@@ -312,7 +315,8 @@ class ClientCertPluginConfigsSpec extends PluginConfigFormatSpec {
         "monthly_quota"             -> 10000000L,
         "constrained_services_only" -> false,
         "tags"                      -> Json.arr(),
-        "metadata"                  -> Json.obj()
+        "metadata"                  -> Json.obj(),
+        "trusted_ca_refs"           -> Json.arr()
       )
     }
 
@@ -604,14 +608,19 @@ class ClientCertPluginConfigsSpec extends PluginConfigFormatSpec {
     }
   }
 
-  "the client certificate plugins without configuration" should {
+  "NgClientCertAuthoritiesConfig" should {
 
-    "have no default config for NgHasClientCertValidator" in {
-      hasNoDefaultConfig(new NgHasClientCertValidator())
-    }
-
-    "have no default config for NgHasClientCertMatchingApikeyValidator" in {
-      hasNoDefaultConfig(new NgHasClientCertMatchingApikeyValidator())
+    "name no authority by default for NgHasClientCertValidator and NgHasClientCertMatchingApikeyValidator" in {
+      val format = NgClientCertAuthoritiesConfig.format
+      format.writes(NgClientCertAuthoritiesConfig()) mustBe Json.obj("trusted_ca_refs" -> Json.arr())
+      Seq(new NgHasClientCertValidator(), new NgHasClientCertMatchingApikeyValidator()).foreach { plugin =>
+        defaultConfigReadsBack(plugin, format) mustBe NgClientCertAuthoritiesConfig()
+      }
+      roundTrip(format, NgClientCertAuthoritiesConfig(Seq("partners-ca")))
+      readOk(format, Json.obj()).trustedCaRefs mustBe empty
+      // a list written wrong refuses every certificate
+      readOk(format, Json.obj("trusted_ca_refs" -> "partners-ca")).trustedCaRefs mustBe Seq("partners-ca")
+      readOk(format, Json.obj("trusted_ca_refs" -> Json.arr(1))).trustedCaRefs mustBe Seq("1")
     }
   }
 }

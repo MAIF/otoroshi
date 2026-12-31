@@ -467,10 +467,8 @@ class TlsKnownDefectsOutboundSpec extends OtoroshiSpec with OutboundTlsHarness {
       }
     }
 
-    // the part of #22 older than 18.2.0, not fixed: the cache of the pekko http client (1 hour)
-    "[to fix #22] apply includeJdkCaClient=false to a tls identity that already called a backend" taggedAs ToFixTag in toFix(
-      "tls-stack-review #22"
-    ) {
+    // the part of #22 older than 18.2.0 (fixed): the cache of the pekko http client (1 hour)
+    "(#22) apply includeJdkCaClient=false to a tls identity that already called a backend" in {
       withBackend(new ProbeBackend(Some(publicBackendCert))) { backend =>
         val global = "tofix-22-global-check.oto.tools"
         val cached = "tofix-22-cached.oto.tools"

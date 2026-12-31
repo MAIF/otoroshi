@@ -7,22 +7,104 @@ import org.joda.time.DateTime
 import otoroshi.cluster.ClusterAgent
 import otoroshi.env.Env
 import otoroshi.gateway.Errors
-import otoroshi.models.{ApiKey, RemainingQuotas, RouteIdentifier, ServiceDescriptorIdentifier}
-import otoroshi.next.models.NgTlsConfig
+import otoroshi.models.{ApiKey, EntityLocation, RemainingQuotas, RouteIdentifier, ServiceDescriptor, ServiceDescriptorIdentifier}
+import otoroshi.next.models.{MtlsAccessModeConfiguration, NgRoute, NgTlsConfig}
 import otoroshi.next.plugins.api.*
 import otoroshi.security.IdGenerator
+import otoroshi.ssl.DynamicSSLEngineProvider
 import otoroshi.utils.RegexPool
 import otoroshi.utils.cache.types.UnboundedTrieMap
 import otoroshi.utils.http.DN
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
+import com.github.blemale.scaffeine.Scaffeine
+import play.api.Logger
 import play.api.libs.json.*
 import play.api.mvc.{Result, Results}
 
 import java.security.cert.X509Certificate
-import scala.concurrent.duration.DurationLong
+import scala.concurrent.duration.{DurationInt, DurationLong}
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Success, Try}
+
+case class NgClientCertAuthoritiesConfig(trustedCaRefs: Seq[String] = Seq.empty) extends NgPluginConfig {
+  override def json: JsValue = Json.obj("trusted_ca_refs" -> trustedCaRefs)
+}
+
+object NgClientCertAuthoritiesConfig {
+  val format = new Format[NgClientCertAuthoritiesConfig] {
+    override def writes(o: NgClientCertAuthoritiesConfig): JsValue             = o.json
+    override def reads(json: JsValue): JsResult[NgClientCertAuthoritiesConfig] =
+      JsSuccess(NgClientCertAuthoritiesConfig(MtlsAccessModeConfiguration.readTrustedCaRefs(json)))
+  }
+}
+
+// the authorities whose client certificates a route accepts, and the apikey of a client certificate
+object NgClientCertAuthorities {
+
+  private val logger = Logger("otoroshi-plugins-client-cert-authorities")
+
+  // the routes that refused a certificate, warned about once an hour each
+  private val warnedRoutes = Scaffeine().expireAfterWrite(1.hour).maximumSize(1000).build[String, java.lang.Boolean]()
+
+  def trusted(trustedCaRefs: Seq[String], chain: Seq[X509Certificate], route: NgRoute, plugin: String)(using
+      env: Env
+  ): Boolean = trusted(trustedCaRefs, chain, route.location, route.id, s"the plugin '$plugin'")
+
+  // the plugins of the former engine have no list of authorities
+  def trusted(chain: Seq[X509Certificate], descriptor: ServiceDescriptor, plugin: String)(using env: Env): Boolean =
+    trusted(Seq.empty, chain, descriptor.location, descriptor.id, s"the plugin '$plugin'")
+
+  // with `trusted_ca_refs`, the chain has to lead to one of those certificates of the store. Without it, to an
+  // authority the organization of the route can read: the handshake accepts the ones of every organization
+  def trusted(
+      trustedCaRefs: Seq[String],
+      chain: Seq[X509Certificate],
+      location: EntityLocation,
+      routeId: String,
+      from: => String
+  )(using env: Env): Boolean = {
+    if (trustedCaRefs.nonEmpty) {
+      NgClientCertApikeyExtractor.trusted(trustedCaRefs, chain, routeId, from)
+    } else {
+      val ok = DynamicSSLEngineProvider.isClientTrustedBy(location.tenant, chain, env)
+      if (!ok && warnedRoutes.getIfPresent(routeId).isEmpty) {
+        warnedRoutes.put(routeId, java.lang.Boolean.TRUE)
+        logger.warn(
+          s"a client certificate was refused by $from on the route '$routeId': no certificate that the organization " +
+          s"'${location.tenant.value}' can read signed it. To accept its authority, name it in `trusted_ca_refs`, move " +
+          "it to the organization '*', or name the authorities of the instance in `tlsSettings.trustedCAsServer`"
+        )
+      }
+      ok
+    }
+  }
+
+  private def encodedId(parts: String*): String = Base64Codec.encodeToString(parts.mkString("-").getBytes)
+
+  // two authorities can give the same subject and the same serial number
+  def apikeyId(cert: X509Certificate): String = encodedId(
+    DN(cert.getSubjectX500Principal.getName).stringify,
+    cert.getSerialNumber.toString,
+    DN(cert.getIssuerX500Principal.getName).stringify
+  )
+
+  // the id of the apikeys made before the issuer was in it
+  private def formerApikeyId(cert: X509Certificate): String =
+    encodedId(DN(cert.getSubjectX500Principal.getName).stringify, cert.getSerialNumber.toString)
+
+  def findApikey(cert: X509Certificate)(using env: Env, ec: ExecutionContext): Future[Option[ApiKey]] = {
+    val formerId = formerApikeyId(cert)
+    env.proxyState.apikey(formerId) match {
+      case Some(apikey) => apikey.some.vfuture
+      case None         =>
+        env.datastores.apiKeyDataStore.findById(apikeyId(cert)).flatMap {
+          case Some(apikey) => apikey.some.vfuture
+          case None         => env.datastores.apiKeyDataStore.findById(formerId)
+        }
+    }
+  }
+}
 
 class NgHasClientCertValidator extends NgAccessValidator {
 
@@ -30,15 +112,19 @@ class NgHasClientCertValidator extends NgAccessValidator {
   override def description: Option[String]                 = "Check if a client certificate is present in the request".some
   override def multiInstance: Boolean                      = true
   override def core: Boolean                               = true
-  override def defaultConfigObject: Option[NgPluginConfig] = None
+  override def defaultConfigObject: Option[NgPluginConfig] = NgClientCertAuthoritiesConfig().some
 
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl)
   override def steps: Seq[NgStep]                = Seq(NgStep.ValidateAccess)
 
   override def access(ctx: NgAccessContext)(using env: Env, ec: ExecutionContext): Future[NgAccess] = {
+    val config = ctx
+      .cachedConfig(internalName)(NgClientCertAuthoritiesConfig.format)
+      .getOrElse(NgClientCertAuthoritiesConfig())
     ctx.request.clientCertificateChain match {
-      case Some(_) => NgAccess.NgAllowed.vfuture
+      case Some(chain) if NgClientCertAuthorities.trusted(config.trustedCaRefs, chain, ctx.route, name) =>
+        NgAccess.NgAllowed.vfuture
       case _       =>
         Errors
           .craftResponseResult(
@@ -67,7 +153,7 @@ class NgHasClientCertMatchingApikeyValidator extends NgAccessValidator {
 
   override def multiInstance: Boolean                      = true
   override def core: Boolean                               = true
-  override def defaultConfigObject: Option[NgPluginConfig] = None
+  override def defaultConfigObject: Option[NgPluginConfig] = NgClientCertAuthoritiesConfig().some
 
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
   override def categories: Seq[NgPluginCategory] = Seq(NgPluginCategory.AccessControl)
@@ -90,7 +176,11 @@ class NgHasClientCertMatchingApikeyValidator extends NgAccessValidator {
   }
 
   override def access(ctx: NgAccessContext)(using env: Env, ec: ExecutionContext): Future[NgAccess] = {
+    val config = ctx
+      .cachedConfig(internalName)(NgClientCertAuthoritiesConfig.format)
+      .getOrElse(NgClientCertAuthoritiesConfig())
     ctx.request.clientCertificateChain
+      .filter(chain => NgClientCertAuthorities.trusted(config.trustedCaRefs, chain, ctx.route, name))
       .flatMap(_.headOption)
       .flatMap { cert =>
         ctx.apikey
@@ -115,7 +205,8 @@ case class NgHasClientCertMatchingValidatorConfig(
     subjectDNs: Seq[String] = Seq.empty,
     issuerDNs: Seq[String] = Seq.empty,
     regexSubjectDNs: Seq[String] = Seq.empty,
-    regexIssuerDNs: Seq[String] = Seq.empty
+    regexIssuerDNs: Seq[String] = Seq.empty,
+    trustedCaRefs: Seq[String] = Seq.empty
 ) extends NgPluginConfig {
   override def json: JsValue = Json.obj(
     "mandatory"         -> mandatory,
@@ -123,7 +214,8 @@ case class NgHasClientCertMatchingValidatorConfig(
     "subject_dns"       -> subjectDNs,
     "issuer_dns"        -> issuerDNs,
     "regex_subject_dns" -> regexSubjectDNs,
-    "regex_issuer_dns"  -> regexIssuerDNs
+    "regex_issuer_dns"  -> regexIssuerDNs,
+    "trusted_ca_refs"   -> trustedCaRefs
   )
 }
 
@@ -137,7 +229,8 @@ object NgHasClientCertMatchingValidatorConfig {
         subjectDNs = json.select("subject_dns").asOpt[Seq[String]].getOrElse(Seq.empty).toSeq,
         issuerDNs = json.select("issuer_dns").asOpt[Seq[String]].getOrElse(Seq.empty).toSeq,
         regexSubjectDNs = json.select("regex_subject_dns").asOpt[Seq[String]].getOrElse(Seq.empty).toSeq,
-        regexIssuerDNs = json.select("regex_issuer_dns").asOpt[Seq[String]].getOrElse(Seq.empty).toSeq
+        regexIssuerDNs = json.select("regex_issuer_dns").asOpt[Seq[String]].getOrElse(Seq.empty).toSeq,
+        trustedCaRefs = MtlsAccessModeConfiguration.readTrustedCaRefs(json)
       )
     } match {
       case Failure(e) => JsError(e.getMessage)
@@ -177,12 +270,16 @@ class NgHasClientCertMatchingValidator extends NgAccessValidator {
     val config = context
       .cachedConfig(internalName)(NgHasClientCertMatchingValidatorConfig.format)
       .getOrElse(NgHasClientCertMatchingValidatorConfig())
-    context.request.clientCertificateChain
+    val chain  = context.request.clientCertificateChain
+    chain
       .map(
         _.map(cert =>
           SubIss(cert.getSerialNumber.toString(16), DN(cert.getSubjectX500Principal.getName), DN(cert.getIssuerX500Principal.getName))
         )
       ) match {
+      // the names are only worth the authority that wrote them
+      case Some(_) if !NgClientCertAuthorities.trusted(config.trustedCaRefs, chain.get, context.route, name) =>
+        forbidden(context)
       case Some(certs)            => {
         // the leaf only: the chain is the one the client sent, it may append any certificate of its own after a
         // valid leaf
@@ -332,7 +429,8 @@ case class NgCertificateAsApikeyConfig(
     monthlyQuota: Long = RemainingQuotas.MaxValue,
     constrainedServicesOnly: Boolean = false,
     tags: Seq[String] = Seq.empty,
-    metadata: Map[String, String] = Map.empty
+    metadata: Map[String, String] = Map.empty,
+    trustedCaRefs: Seq[String] = Seq.empty
 ) extends NgPluginConfig {
   def json: JsValue = Json.obj(
     "read_only"                 -> readOnly,
@@ -342,7 +440,8 @@ case class NgCertificateAsApikeyConfig(
     "monthly_quota"             -> monthlyQuota,
     "constrained_services_only" -> constrainedServicesOnly,
     "tags"                      -> tags,
-    "metadata"                  -> metadata
+    "metadata"                  -> metadata,
+    "trusted_ca_refs"           -> trustedCaRefs
   )
 }
 
@@ -358,7 +457,8 @@ object NgCertificateAsApikeyConfig {
         monthlyQuota = json.select("monthly_quota").asOpt[Long].getOrElse(RemainingQuotas.MaxValue),
         constrainedServicesOnly = json.select("constrained_services_only").asOpt[Boolean].getOrElse(false),
         tags = json.select("tags").asOpt[Seq[String]].getOrElse(Seq.empty).toSeq,
-        metadata = json.select("metadata").asOpt[Map[String, String]].getOrElse(Map.empty)
+        metadata = json.select("metadata").asOpt[Map[String, String]].getOrElse(Map.empty),
+        trustedCaRefs = MtlsAccessModeConfiguration.readTrustedCaRefs(json)
       )
     } match {
       case Failure(e) => JsError(e.getMessage)
@@ -384,16 +484,19 @@ class NgCertificateAsApikey extends NgPreRouting {
   override def preRoute(
       ctx: NgPreRoutingContext
   )(using env: Env, ec: ExecutionContext): Future[Either[NgPreRoutingError, Done]] = {
-    ctx.request.clientCertificateChain.flatMap(_.headOption) match {
+    val config =
+      ctx.cachedConfig(internalName)(NgCertificateAsApikeyConfig.format).getOrElse(NgCertificateAsApikeyConfig())
+    ctx.request.clientCertificateChain
+      // a certificate of another authority is not a consumer of this route
+      .filter(chain => NgClientCertAuthorities.trusted(config.trustedCaRefs, chain, ctx.route, name))
+      .flatMap(_.headOption) match {
       case None       => Done.rightf
       case Some(cert) => {
-        val config       =
-          ctx.cachedConfig(internalName)(NgCertificateAsApikeyConfig.format).getOrElse(NgCertificateAsApikeyConfig())
         val serialNumber = cert.getSerialNumber.toString
         val subjectDN    = DN(cert.getSubjectX500Principal.getName).stringify
-        val clientId     = Base64Codec.encodeToString((subjectDN + "-" + serialNumber).getBytes)
-        env.datastores.apiKeyDataStore
-          .findById(clientId)
+        val clientId     = NgClientCertAuthorities.apikeyId(cert)
+        NgClientCertAuthorities
+          .findApikey(cert)
           .flatMap {
             case Some(apikey) => apikey.vfuture
             case None         => {

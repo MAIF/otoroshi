@@ -29,6 +29,7 @@ class KvCertificateDataStore(redisCli: RedisLike, _env: Env) extends Certificate
   val includeJdkCaServerRef = new AtomicBoolean(true)
   val includeJdkCaClientRef = new AtomicBoolean(true)
   val lastTrustedCARef      = new AtomicReference[Seq[String]](Seq.empty)
+  val strictServerValidationRef = new AtomicBoolean(false)
   val cancelRef             = new AtomicReference[Cancellable](null)
   val cancelRenewRef        = new AtomicReference[Cancellable](null)
   val cancelCreateRef       = new AtomicReference[Cancellable](null)
@@ -70,6 +71,7 @@ class KvCertificateDataStore(redisCli: RedisLike, _env: Env) extends Certificate
             env.datastores.globalConfigDataStore.latestSafe
               .map(_.tlsSettings.trustedCAsServerWithLocalCAs(env))
               .getOrElse(Seq.empty).toSeq
+          lastStrict    = env.strictBackendServerValidation
         } yield {
           // hand over to the leader what this worker generated and the leader has not acknowledged yet
           DynamicSSLEngineProvider.syncPendingLeaderCerts(env)
@@ -78,11 +80,13 @@ class KvCertificateDataStore(redisCli: RedisLike, _env: Env) extends Certificate
             || lastIcaServer != includeJdkCaServerRef.get()
             || lastIcaClient != includeJdkCaClientRef.get()
             || lastTrustedCA != lastTrustedCARef.get()
+            || lastStrict != strictServerValidationRef.get()
           ) {
             lastUpdatedRef.set(last)
             includeJdkCaServerRef.set(lastIcaServer)
             includeJdkCaClientRef.set(lastIcaClient)
             lastTrustedCARef.set(lastTrustedCA)
+            strictServerValidationRef.set(lastStrict)
             DynamicSSLEngineProvider.setCertificates(env)
           }
         }

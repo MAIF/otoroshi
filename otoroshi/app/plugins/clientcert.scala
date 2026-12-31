@@ -4,6 +4,7 @@ import java.security.cert.X509Certificate
 import org.apache.pekko.http.scaladsl.util.FastFuture
 import org.apache.pekko.stream.Materializer
 import otoroshi.env.Env
+import otoroshi.next.plugins.NgClientCertAuthorities
 import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
 import otoroshi.script.*
 import otoroshi.utils.RegexPool
@@ -31,8 +32,8 @@ class HasClientCertValidator extends AccessValidator {
 
   override def canAccess(context: AccessContext)(using env: Env, ec: ExecutionContext): Future[Boolean] = {
     context.request.clientCertificateChain match {
-      case Some(_) => FastFuture.successful(true)
-      case _       => FastFuture.successful(false)
+      case Some(chain) => FastFuture.successful(NgClientCertAuthorities.trusted(chain, context.descriptor, name))
+      case _           => FastFuture.successful(false)
     }
   }
 }
@@ -55,7 +56,7 @@ class HasClientCertMatchingApikeyValidator extends AccessValidator {
 
   override def canAccess(context: AccessContext)(using env: Env, ec: ExecutionContext): Future[Boolean] = {
     context.request.clientCertificateChain match {
-      case Some(_) =>
+      case Some(chain) if NgClientCertAuthorities.trusted(chain, context.descriptor, name) =>
         context.apikey match {
           case Some(apikey) =>
             apikey.metadata.get("allowed-client-cert-dn") match {
@@ -127,6 +128,7 @@ class HasClientCertMatchingValidator extends AccessValidator {
   override def canAccess(context: AccessContext)(using env: Env, ec: ExecutionContext): Future[Boolean] = {
     // the leaf only: the chain is the one the client sent, it may append any certificate of its own after a valid leaf
     context.request.clientCertificateChain
+      .filter(chain => NgClientCertAuthorities.trusted(chain, context.descriptor, name))
       .map(
         _.take(1).map(cert =>
           SubIss(cert.getSerialNumber.toString(16), DN(cert.getSubjectX500Principal.getName), DN(cert.getIssuerX500Principal.getName))

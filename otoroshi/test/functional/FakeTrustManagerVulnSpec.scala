@@ -359,10 +359,11 @@ class FakeTrustManagerVulnSpec(configurationSpec: => Configuration) extends Otor
   private def installedTrustManager: String =
     DynamicSSLEngineProvider.currentServerTrustManager.getClass.getSimpleName
 
-  /** the clientId NgCertificateAsApikey derives from a cert (subject DN + serial) */
+  /** the clientId NgCertificateAsApikey derives from a cert (subject DN + serial + issuer DN) */
   private def apikeyClientIdOf(cert: X509Certificate): String = {
     val subjectDN = DN(cert.getSubjectX500Principal.getName).stringify
-    Base64.encodeBase64String((subjectDN + "-" + cert.getSerialNumber.toString).getBytes)
+    val issuerDN  = DN(cert.getIssuerX500Principal.getName).stringify
+    Base64.encodeBase64String((subjectDN + "-" + cert.getSerialNumber.toString + "-" + issuerDN).getBytes)
   }
 
   // -------------------------------------------------------------------------------------------------

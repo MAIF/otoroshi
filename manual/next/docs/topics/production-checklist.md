@@ -179,7 +179,9 @@ certificate can carry as well.
 
 If you accept client certificates, set `strictBackendServerValidation` to `true`: the chain of a client
 certificate is then validated against your trusted authorities during the handshake, and only then do
-the matching validators restrict which of those certificates get in.
+the matching validators restrict which of those certificates get in. Name the authorities of each route in
+the `trusted_ca_refs` of its plugin, and the ones of the instance in `tlsSettings.trustedCAsServer` when
+several organizations share it (see [TLS](./tls.md#trusted-cas-for-server-side-mtls)).
 :::
 
 ### `otoroshi.ssl.trust.all` disables TLS validation completely

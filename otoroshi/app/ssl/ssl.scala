@@ -1751,17 +1751,73 @@ object DynamicSSLEngineProvider {
       .sortBy(_.id)
       .map { c =>
         val validNow = c.from.getMillis <= now && c.to.getMillis >= now
-        s"${c.id}|${c.contentHash}|${c.revoked}|${c.client}|${c.ca}|${c.keypair}|$validNow"
+        s"${c.id}|${c.contentHash}|${c.revoked}|${c.client}|${c.ca}|${c.keypair}|$validNow|${c.location.tenant.value}"
       }
     val (cacertPath, _) = jdkCacertsLocation(Option(env))
     val settings        = Seq(
       tlsSettings.map(_.includeJdkCaServer).getOrElse(true).toString,
       tlsSettings.map(_.includeJdkCaClient).getOrElse(true).toString,
       tlsSettings.map(_.trustedCAsServerWithLocalCAs(env)).getOrElse(Seq.empty).mkString(","),
+      // the trust managers are strict or not when they are built
+      env.strictBackendServerValidation.toString,
       jdkCacertsFingerprint(cacertPath)
     )
     Hashing.sha256().hashString((certs ++ settings).mkString("\n"), StandardCharsets.UTF_8).toString
   }
+
+  // what an organization trusts, by organization and state of the certificates: none when the handshake already decided
+  private val organizationTrustManagers =
+    Scaffeine().maximumSize(1000).expireAfterAccess(1.hour).build[String, Option[Seq[X509TrustManager]]]()
+
+  private def isReadableBy(tenant: TenantId, cert: Cert): Boolean = {
+    val owner = cert.location.tenant
+    owner == tenant || owner == TenantId.all ||
+    // the authorities otoroshi made for the whole instance
+    (owner == TenantId.default && (cert.id == Cert.OtoroshiCA || cert.id == Cert.OtoroshiIntermediateCA))
+  }
+
+  private def trustManagersOf(tenant: TenantId, env: Env): Option[Seq[X509TrustManager]] = {
+    val tlsSettings      = env.datastores.globalConfigDataStore.latestSafe.map(_.tlsSettings)
+    val (mine, others)   = allUnrevokedCertMap.values.toSeq.partition(isReadableBy(tenant, _))
+    val config           = env.configuration
+    // no chain is validated by the handshake then, whoever signed it
+    val validatesNothing = !env.strictBackendServerValidation ||
+      config.getOptionalWithFileSupport[Boolean]("otoroshi.ssl.trust.all").getOrElse(false) ||
+      config.getOptionalWithFileSupport[Boolean]("play.server.https.trustStore.noCaVerification").getOrElse(false)
+    // an admin of the instance named the authorities every organization trusts
+    val named            = tlsSettings.exists(_.trustedCAsServerWithLocalCAs(env).nonEmpty)
+    if (validatesNothing || named || others.isEmpty) {
+      None
+    } else {
+      val keyStore                     = KeyStore.getInstance("JKS")
+      keyStore.load(null, null)
+      // like the trust store of the listener: every certificate of a bundle, the first one of a chain with its key
+      mine
+        .flatMap(cert => if (cert.ca || cert.privateKey.trim.isEmpty) cert.certificates else cert.certificate.toSeq)
+        .zipWithIndex
+        .foreach { case (c, idx) => keyStore.setCertificateEntry(s"trusted-$idx", c) }
+      val factory                      = TrustManagerFactory.getInstance("SunX509")
+      factory.init(keyStore)
+      val (cacertPath, cacertPassword) = jdkCacertsLocation(Option(env))
+      Some(
+        factory.getTrustManagers.collect { case m: X509TrustManager => m }.toSeq ++
+        (if (tlsSettings.forall(_.includeJdkCaServer)) jdkCaTrustManagers(cacertPath, cacertPassword) else Seq.empty)
+      )
+    }
+  }
+
+  /**
+   * Without a list of trusted authorities, the listener trusts the certificates of every organization. Whether the
+   * chain of a client is trusted with the certificates that a given organization can read too: its own ones, the ones
+   * of every organization (`*`), the authorities of otoroshi, and the ones of the jdk when the listener trusts them.
+   */
+  def isClientTrustedBy(tenant: TenantId, chain: Seq[X509Certificate], env: Env): Boolean =
+    organizationTrustManagers
+      .get(s"${tenant.value}|${lastFingerprint.get()}", _ => trustManagersOf(tenant, env))
+      .forall { managers =>
+        // the kind of key exchange, only read for servers
+        chain.nonEmpty && managers.exists(m => Try(m.checkClientTrusted(chain.toArray, "UNKNOWN")).isSuccess)
+      }
 
   /**
    * The global settings a client context built by `setupSslContextForWithManagers` depends on, besides its

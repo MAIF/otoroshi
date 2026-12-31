@@ -456,6 +456,10 @@ object EntityReferences {
     "otoroshi.next.plugins.NgClientCertApikeyExtractor"     -> (c =>
       ids(c, "trusted_ca_refs", certificate) ++ apikeyExtractor(c)
     ),
+    "otoroshi.next.plugins.NgHasClientCertValidator"        -> (c => ids(c, "trusted_ca_refs", certificate)),
+    "otoroshi.next.plugins.NgHasClientCertMatchingApikeyValidator" -> (c => ids(c, "trusted_ca_refs", certificate)),
+    "otoroshi.next.plugins.NgHasClientCertMatchingValidator" -> (c => ids(c, "trusted_ca_refs", certificate)),
+    "otoroshi.next.plugins.NgCertificateAsApikey"           -> (c => ids(c, "trusted_ca_refs", certificate)),
     "otoroshi.next.plugins.NgExpressionApikeyExtractor"     -> apikeyExtractor,
     "otoroshi.next.plugins.NgClientCredentials"             -> (c => ids(c, "default_key_pair", certificate)),
     "otoroshi.next.plugins.NgClientCredentialTokenEndpoint" -> (c => ids(c, "default_key_pair", certificate)),

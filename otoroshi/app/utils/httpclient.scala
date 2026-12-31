@@ -753,7 +753,7 @@ class AkkWsClient(config: WSClientConfig, env: Env)(using system: ActorSystem, m
 
   // the per-call SSLContext depends on the whole trust configuration, not only on the client certs: targets
   // sharing the same client certs (or having none) but trusting different CAs, or not all of them trusting
-  // everything, must not share a context
+  // everything, must not share a context. Neither must the ones built before and after a change of the global tls settings
   private[utils] def singleSslContextCacheKey(
       clientCerts: Seq[Cert],
       trustedCerts: Seq[Cert],
@@ -761,7 +761,8 @@ class AkkWsClient(config: WSClientConfig, env: Env)(using system: ActorSystem, m
   ): String = {
     val clientKey  = clientCerts.sortWith((c1, c2) => c1.id.compareTo(c2.id) > 0).map(_.cacheKey).mkString("-")
     val trustedKey = trustedCerts.sortWith((c1, c2) => c1.id.compareTo(c2.id) > 0).map(_.cacheKey).mkString("-")
-    s"client=$clientKey|trusted=$trustedKey|trustAll=$trustAll"
+    val settings   = DynamicSSLEngineProvider.clientContextSettingsKey(env)
+    s"client=$clientKey|trusted=$trustedKey|trustAll=$trustAll|$settings"
   }
 
   private[utils] def createSSLEngine(loose: Boolean, clientAuth: Boolean, sslContext: SSLContext): (String, Int) => SSLEngine =

@@ -208,6 +208,12 @@ POST /api/pki/cas/:ca/certs/_sign?duration={millis}
 
 Signs an externally-provided CSR using the referenced CA. The optional `duration` query parameter sets the certificate validity in milliseconds (default: 365 days).
 
+The certificate has the subject, the subject alternative names, the key usage and the extended key usage of the CSR, and is never a certificate authority. The CSR is refused (`400`) when:
+
+- it is not signed with the private key of its own public key;
+- it asks for a certificate authority: `CA:TRUE`, the `keyCertSign` or `cRLSign` key usage, or the `OCSPSigning` extended key usage. Use the generation of a sub CA above for that;
+- it asks for any other extension.
+
 **Request body**: PEM-encoded CSR
 
 **Response**:

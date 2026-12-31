@@ -1,6 +1,9 @@
+import { TrustedCaRefs } from './TrustedCaRefs';
+
 export default {
   id: 'cp:otoroshi.next.plugins.NgCertificateAsApikey',
   config_schema: {
+    trusted_ca_refs: TrustedCaRefs,
     read_only: {
       type: 'bool',
       label: 'Apikey read only',
@@ -37,6 +40,7 @@ export default {
     },
   },
   config_flow: [
+    'trusted_ca_refs',
     'read_only',
     'allow_client_id_only',
     'throttling_quota',

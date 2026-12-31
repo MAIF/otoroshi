@@ -346,7 +346,7 @@ const AccessModePluginConfigurationForm = {
       trusted_ca_refs: {
         type: 'array-select',
         label: 'Trusted authorities',
-        help: 'The CA certificates of the store that must have signed the client certificate: its chain has to lead to one of them, whatever the trust store of the TLS handshake, which trusts every certificate of the store and the CAs of the JDK by default. A revoked or deleted authority refuses every certificate. Empty: no check on the authority.',
+        help: 'The CA certificates of the store that must have signed the client certificate: its chain has to lead to one of them, whatever the trust store of the TLS handshake, which trusts every certificate of the store and the CAs of the JDK by default. A revoked or deleted authority refuses every certificate. Empty: the authorities that the organization of the api can read.',
         props: {
           optionsFrom: '/bo/api/proxy/api/certificates',
           optionsTransformer: (certificates) =>
