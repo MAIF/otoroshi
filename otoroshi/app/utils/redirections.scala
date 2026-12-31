@@ -3,6 +3,7 @@ package otoroshi.utils.http
 import otoroshi.env.Env
 import otoroshi.utils.RegexPool
 import otoroshi.utils.crypto.Signatures
+import play.api.mvc.RequestHeader
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -29,10 +30,40 @@ object Redirections {
     }
   }
 
+  // the login and the logout of the backoffice send back to a path of the backoffice, or to a url of one of its domains
+  def isInBackoffice(url: String)(using env: Env): Boolean = {
+    if (url.exists(c => c.isControl || c == '\\')) {
+      false
+    } else {
+      url match {
+        case path if path.startsWith("/") => !path.startsWith("//")
+        case httpUrl(domain, _, _)        =>
+          domain.equalsIgnoreCase(env.backOfficeHost) || env.backofficeDomains.exists(_.equalsIgnoreCase(domain))
+        case _                            => false
+      }
+    }
+  }
+
+  // the redirection a caller asks for on the login of the backoffice
+  def afterBackofficeLogin(request: RequestHeader)(using env: Env): Option[String] =
+    request.getQueryString("redirect").filter(isInBackoffice)
+
+  // the one of the logout, that can also be a url of app.logoutRedirections.allowedDomains
+  def afterBackofficeLogout(request: RequestHeader)(using env: Env): Option[String] =
+    request.getQueryString("redirect").filter { url =>
+      isInBackoffice(url) || (url match {
+        case httpUrl(domain, _, _) => isListedDomain(domain.toLowerCase) && !url.exists(c => c.isControl || c == '\\')
+        case _                     => false
+      })
+    }
+
+  private def isListedDomain(domain: String)(using env: Env): Boolean =
+    env.logoutRedirectionsAllowedDomains.exists(allowed => RegexPool(allowed.toLowerCase).matches(domain))
+
   private def isAllowedDomain(domain: String, currentDomain: String)(using env: Env): Boolean = {
     domain == currentDomain ||
     env.exposedDomains.contains(domain) ||
-    env.logoutRedirectionsAllowedDomains.exists(allowed => RegexPool(allowed.toLowerCase).matches(domain)) ||
+    isListedDomain(domain) ||
     env.proxyState.namesDomain(domain)
   }
 }

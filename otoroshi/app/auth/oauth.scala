@@ -11,7 +11,7 @@ import otoroshi.env.Env
 import otoroshi.models.{TeamAccess, TenantAccess, UserRight, UserRights, *}
 import otoroshi.security.IdGenerator
 import otoroshi.utils.{JsonPathValidator, JsonValidator}
-import otoroshi.utils.http.MtlsConfig
+import otoroshi.utils.http.{MtlsConfig, Redirections}
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.*
@@ -40,6 +40,31 @@ object GenericOauth2ModuleConfig extends FromJson[AuthModuleConfig] {
       }
 
     override def writes(o: GenericOauth2ModuleConfig) = o.asJson
+  }
+
+  // a module stored without `superAdmins` gave super admin rights to all its users, and does not anymore. Told at startup
+  // for the one of the backoffice
+  def warnBackofficeWithoutSuperAdmins()(using env: Env, ec: ExecutionContext): Future[Boolean] = {
+    env.datastores.globalConfigDataStore.latestSafe.flatMap(_.backOfficeAuthRef) match {
+      case None     => false.vfuture
+      case Some(id) =>
+        env.datastores.rawDataStore
+          .get(env.datastores.authConfigsDataStore.key(id))
+          .map { stored =>
+            val module  = stored.flatMap(raw => Try(Json.parse(raw.utf8String)).toOption).getOrElse(Json.obj())
+            val without = (module \ "type").asOpt[String].exists(_.startsWith("oauth2")) && (module \ "superAdmins").toOption.isEmpty
+            if (without) {
+              logger.warn(
+                s"the auth. module of the backoffice '$id' does not say if its users are super admins: they are not anymore, and only have the rights the module gives them. Set its `superAdmins` field to choose"
+              )
+            }
+            without
+          }
+          .recover { case e: Throwable =>
+            logger.error("error while looking for the auth. module of the backoffice", e)
+            false
+          }
+    }
   }
 
   override def fromJson(json: JsValue): Either[Throwable, AuthModuleConfig] =
@@ -95,7 +120,7 @@ object GenericOauth2ModuleConfig extends FromJson[AuthModuleConfig] {
           tags = (json \ "tags").asOpt[Seq[String]].getOrElse(Seq.empty[String]).toSeq,
           sessionCookieValues =
             (json \ "sessionCookieValues").asOpt(using SessionCookieValues.fmt).getOrElse(SessionCookieValues()),
-          superAdmins = (json \ "superAdmins").asOpt[Boolean].getOrElse(true), // for backward compatibility reasons
+          superAdmins = (json \ "superAdmins").asOpt[Boolean].getOrElse(false),
           rightsOverride = (json \ "rightsOverride")
             .asOpt[Map[String, JsArray]]
             .map(_.view.mapValues(UserRights.readFromArray).toMap)
@@ -394,7 +419,7 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
   ): Future[Result] = {
     implicit val req = request
 
-    val redirect     = request.getQueryString("redirect")
+    val redirect     = Redirections.afterBackofficeLogin(request)
     val clientId     = authConfig.clientId
     val responseType = "code"
     val scope        = authConfig.scope // "openid profile email name"

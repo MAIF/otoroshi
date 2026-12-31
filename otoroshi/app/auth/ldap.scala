@@ -17,6 +17,7 @@ import play.api.libs.json.{JsArray, JsObject, *}
 import play.api.mvc.*
 import otoroshi.security.{IdGenerator, OtoroshiClaim}
 import otoroshi.utils.{JsonPathValidator, JsonValidator, RegexPool}
+import otoroshi.utils.http.Redirections
 import otoroshi.utils.syntax.implicits.*
 
 import java.nio.charset.StandardCharsets
@@ -937,7 +938,7 @@ case class LdapAuthModule(authConfig: LdapAuthModuleConfig) extends AuthModule {
       env: Env
   ): Future[Result] = {
     implicit val req = request
-    val redirect     = request.getQueryString("redirect")
+    val redirect     = Redirections.afterBackofficeLogin(request)
     val hash         = env.sign(s"${authConfig.id}:::backoffice")
     env.datastores.authConfigsDataStore.generateLoginToken().flatMap { token =>
       if (authConfig.basicAuth) {

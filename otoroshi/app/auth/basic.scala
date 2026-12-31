@@ -10,6 +10,7 @@ import org.mindrot.jbcrypt.BCrypt
 import otoroshi.auth.implicits.ResultWithPrivateAppSession
 import otoroshi.models.{OtoroshiAdminType, UserRight, UserRights, WebAuthnOtoroshiAdmin}
 import otoroshi.utils.crypto.BCryptHelper
+import otoroshi.utils.http.Redirections
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.*
@@ -470,7 +471,7 @@ case class BasicAuthModule(authConfig: BasicAuthModuleConfig) extends AuthModule
       env: Env
   ): Future[Result] = {
     implicit val req = request
-    val redirect     = request.getQueryString("redirect")
+    val redirect     = Redirections.afterBackofficeLogin(request)
     val hash         = env.sign(s"${authConfig.id}:::backoffice")
     env.datastores.authConfigsDataStore.generateLoginToken().flatMap { token =>
       if (authConfig.basicAuth) {

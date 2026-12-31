@@ -15,7 +15,7 @@ import otoroshi.models.{BackOfficeUser, CorsSettings, PrivateAppsUser, ServiceDe
 import otoroshi.next.models.{NgPluginInstance, NgRoute}
 import otoroshi.next.plugins.{MultiAuthModule, NgMultiAuthModuleConfig}
 import otoroshi.security.IdGenerator
-import otoroshi.utils.http.LogoutRedirection
+import otoroshi.utils.http.{LogoutRedirection, Redirections}
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.utils.{PasswordAttempts, RegexPool, TypedMap}
@@ -1049,7 +1049,7 @@ class AuthController(
     BackOfficeActionAuth.async { ctx =>
       import otoroshi.utils.http.RequestImplicits.*
       implicit val request = ctx.request
-      val redirect         = request.getQueryString("redirect")
+      val redirect         = Redirections.afterBackofficeLogout(request)
       ctx.user.simpleLogin match {
         case true  =>
           ctx.user.delete().map { _ =>
@@ -1150,6 +1150,7 @@ class AuthController(
             Redirect(
               request.session
                 .get("bo-redirect-after-login")
+                .filter(Redirections.isInBackoffice)
                 .getOrElse(
                   routes.BackOfficeController.index
                     .absoluteURL(env.exposedRootSchemeIsHttps)

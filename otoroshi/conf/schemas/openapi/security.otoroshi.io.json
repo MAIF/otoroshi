@@ -764,7 +764,7 @@
       },
       "superAdmins": {
         "type": "boolean",
-        "description": "Give super admin rights to every user that logs in to the backoffice. When false, the rights come from `rightsOverride`, then from the `otoroshiRightsField` of the profile, then from the location of the module. True when missing, for the modules written before the field existed"
+        "description": "Give super admin rights to every user that logs in to the backoffice. When false, the rights come from `rightsOverride`, then from the `otoroshiRightsField` of the profile, then from the location of the module. False when missing"
       },
       "rightsOverride": {
         "type": "object",
