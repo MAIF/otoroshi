@@ -1029,10 +1029,10 @@ the configuration can have the following values
     "defaultGroup": "default", // the group to put services in otoroshi
     "ingresses": false, // sync ingresses
     "crds": true, // sync crds
-    "crdsAdoptionNamespaces": [], // the namespaces, besides otoroshiNamespace, whose resources can take over an existing entity, see below
     "crdsKinds": { "include": ["*"], "exclude": [], "namespaces": {} }, // the kinds of entities the job reads, see below
     "kubeLeader": false, // delegate leader election to kubernetes, to know where the sync job should run
     "restartDependantDeployments": true, // when a secret/cert changes from otoroshi sync, restart dependant deployments
+    "crdsAdoptionNamespaces": [], // the namespaces, besides otoroshiNamespace, whose resources can take over an existing entity, see below
     "templates": { // template for entities that will be merged with kubernetes entities. can be "default" to use otoroshi default templates
       "service-group": {},
       "service-descriptor": {},

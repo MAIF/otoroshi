@@ -561,7 +561,6 @@ object KubernetesConfig {
         "ingresses"                            -> true,
         "crds"                                 -> true,
         "crdsOverride"                         -> false, // when enabled crds always win, we do not try to read what's in datastore and merge
-        "crdsAdoptionNamespaces"               -> Json.arr(),
         // the kinds of entities read, globally and by namespace (patterns of namespaces), the namespaces only narrow
         "crdsKinds"                            -> Json.obj(
           "include"    -> Json.arr("*"),
@@ -576,6 +575,7 @@ object KubernetesConfig {
         "useProxyState"                        -> false,
         "watch"                                -> true,
         "syncDaikokuApikeysOnly"               -> false,
+        "crdsAdoptionNamespaces"               -> Json.arr(),
         "kubeSystemNamespace"                  -> "kube-system",
         "coreDnsConfigMapName"                 -> "coredns",
         "coreDnsDeploymentName"                -> "coredns",
@@ -655,8 +655,8 @@ object KubernetesConfig {
       ">>>CRDs",
       "crds",
       "crdsKinds",
-      "crdsAdoptionNamespaces",
       "syncDaikokuApikeysOnly",
+      "crdsAdoptionNamespaces",
       "restartDependantDeployments",
       "useProxyState",
       ">>>webhooks",
@@ -824,16 +824,16 @@ object KubernetesConfig {
       more = Json.obj("height" -> "200px")
     )
     ++ makeFormField(
-      "crdsAdoptionNamespaces",
-      "array",
-      "Adoption namespaces",
-      "The namespaces, besides the one of otoroshi, whose resources can take over an entity that was not made from a resource".some
-    )
-    ++ makeFormField(
       "syncDaikokuApikeysOnly",
       "bool",
       "Sync only daikoku apikeys",
       "If enabled, only the apikeys CRDs with daikoku integration token will be synced".some
+    )
+    ++ makeFormField(
+      "crdsAdoptionNamespaces",
+      "array",
+      "Adoption namespaces",
+      "The namespaces, besides the one of otoroshi, whose resources can take over an entity that was not made from a resource".some
     )
     ++ makeFormField(
       "restartDependantDeployments",
