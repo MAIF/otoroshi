@@ -1,6 +1,9 @@
+import { TrustedCaRefs } from './TrustedCaRefs';
+
 export default {
   id: 'cp:otoroshi.next.plugins.NgHasClientCertMatchingValidator',
   config_schema: {
+    trusted_ca_refs: TrustedCaRefs,
     mandatory: {
       type: 'bool',
       label: 'mandatory',
@@ -38,6 +41,7 @@ export default {
   },
   config_flow: [
     'mandatory',
+    'trusted_ca_refs',
     'serial_numbers',
     'subject_dns',
     'issuer_dns',

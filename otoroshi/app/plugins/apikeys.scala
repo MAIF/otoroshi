@@ -16,6 +16,7 @@ import org.joda.time.DateTime
 import otoroshi.cluster.ClusterAgent
 import otoroshi.env.Env
 import otoroshi.models.*
+import otoroshi.next.plugins.NgClientCertAuthorities
 import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
 import otoroshi.utils.JsonPathUtils
 import otoroshi.script.*
@@ -215,17 +216,17 @@ class CertificateAsApikey extends PreRouting {
   override def steps: Seq[NgStep]                = Seq(NgStep.PreRoute)
 
   override def preRoute(context: PreRoutingContext)(using env: Env, ec: ExecutionContext): Future[Unit] = {
-    context.request.clientCertificateChain.flatMap(_.headOption) match {
+    context.request.clientCertificateChain
+      .filter(chain => NgClientCertAuthorities.trusted(chain, context.descriptor, name))
+      .flatMap(_.headOption) match {
       case None       => FastFuture.successful(())
       case Some(cert) => {
         val conf         = context.configFor("CertificateAsApikey")
         val serialNumber = cert.getSerialNumber.toString
         val subjectDN    = DN(cert.getSubjectX500Principal.getName).stringify
-        val clientId     = Base64Codec.encodeToString((subjectDN + "-" + serialNumber).getBytes)
-        // TODO: validate CA DN based on config array
-        // TODO: validate CA serial based on config array
-        env.datastores.apiKeyDataStore
-          .findById(clientId)
+        val clientId     = NgClientCertAuthorities.apikeyId(cert)
+        NgClientCertAuthorities
+          .findApikey(cert)
           .flatMap {
             case Some(apikey) => FastFuture.successful(apikey)
             case None         => {

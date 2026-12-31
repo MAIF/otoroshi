@@ -4710,7 +4710,8 @@
             "monthly_quota": 10000000,
             "constrained_services_only": false,
             "tags": [],
-            "metadata": {}
+            "metadata": {},
+            "trusted_ca_refs": []
         },
         "config_schema": {
             "daily_quota": {
@@ -4746,6 +4747,12 @@
             "constrained_services_only": {
                 "label": "constrained_services_only",
                 "type": "bool"
+            },
+            "trusted_ca_refs": {
+                "label": "trusted_ca_refs",
+                "type": "array",
+                "array": true,
+                "format": null
             }
         },
         "config_flow": [
@@ -4756,7 +4763,8 @@
             "metadata",
             "tags",
             "monthly_quota",
-            "daily_quota"
+            "daily_quota",
+            "trusted_ca_refs"
         ],
         "no_js_form": false,
         "plugin_type": "ng",
@@ -5623,9 +5631,20 @@
         "id": "cp:otoroshi.next.plugins.NgHasClientCertMatchingApikeyValidator",
         "name": "Client Certificate + Api Key only",
         "description": "Check if a client certificate is present in the request and that the apikey used matches the client certificate.\nYou can set the client cert. DN in an apikey metadata named `allowed-client-cert-dn`",
-        "default_config": null,
-        "config_schema": {},
-        "config_flow": [],
+        "default_config": {
+            "trusted_ca_refs": []
+        },
+        "config_schema": {
+            "trusted_ca_refs": {
+                "label": "trusted_ca_refs",
+                "type": "array",
+                "array": true,
+                "format": null
+            }
+        },
+        "config_flow": [
+            "trusted_ca_refs"
+        ],
         "no_js_form": false,
         "plugin_type": "ng",
         "plugin_visibility": "userland",
@@ -5735,7 +5754,8 @@
             "subject_dns": [],
             "issuer_dns": [],
             "regex_subject_dns": [],
-            "regex_issuer_dns": []
+            "regex_issuer_dns": [],
+            "trusted_ca_refs": []
         },
         "config_schema": {
             "subject_dns": {
@@ -5767,6 +5787,12 @@
                 "type": "array",
                 "array": true,
                 "format": null
+            },
+            "trusted_ca_refs": {
+                "label": "trusted_ca_refs",
+                "type": "array",
+                "array": true,
+                "format": null
             }
         },
         "config_flow": [
@@ -5774,7 +5800,8 @@
             "regex_issuer_dns",
             "issuer_dns",
             "serial_numbers",
-            "subject_dns"
+            "subject_dns",
+            "trusted_ca_refs"
         ],
         "no_js_form": false,
         "plugin_type": "ng",
@@ -5796,9 +5823,20 @@
         "id": "cp:otoroshi.next.plugins.NgHasClientCertValidator",
         "name": "Client Certificate Only",
         "description": "Check if a client certificate is present in the request",
-        "default_config": null,
-        "config_schema": {},
-        "config_flow": [],
+        "default_config": {
+            "trusted_ca_refs": []
+        },
+        "config_schema": {
+            "trusted_ca_refs": {
+                "label": "trusted_ca_refs",
+                "type": "array",
+                "array": true,
+                "format": null
+            }
+        },
+        "config_flow": [
+            "trusted_ca_refs"
+        ],
         "no_js_form": false,
         "plugin_type": "ng",
         "plugin_visibility": "userland",

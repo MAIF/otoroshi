@@ -441,7 +441,8 @@ class NgCertificateAsApikeyTests(parent: PluginsTestSpec) {
 
         val serialNumber = cert.getSerialNumber.toString
         val subjectDN    = DN(cert.getSubjectX500Principal.getName).stringify
-        val clientId     = Base64.encodeBase64String((subjectDN + "-" + serialNumber).getBytes)
+        val issuerDN     = DN(cert.getIssuerX500Principal.getName).stringify
+        val clientId     = Base64.encodeBase64String((subjectDN + "-" + serialNumber + "-" + issuerDN).getBytes)
         wsClient
           .url(s"http://localhost:${instance.port}/api/apikeys/$clientId")
           .withHttpHeaders(
