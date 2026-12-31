@@ -36,21 +36,18 @@ object HealthCheckLogic {
 
   val badHealth = new UnboundedTrieMap[String, Unit]()
 
-  // what is read of the response of a target
-  private val maxContentSize = 1024 * 1024
-
-  // the start of the body, the rest is dropped whatever its size
-  private def readContent(resp: WSResponse, timeout: Int)(using
+  // the start of the body, and if there was more: the rest is dropped whatever its size
+  private def readContent(resp: WSResponse, timeout: Int, maxSize: Int)(using
       ec: ExecutionContext,
       mat: Materializer
-  ): Future[String] = {
+  ): Future[(String, Boolean)] = {
     val charset                       = Try(ContentType.parse(resp.contentType).toOption.flatMap(_.charsetOption).map(_.nioCharset)).toOption.flatten
     val body: Source[ByteString, Any] = resp.bodyAsSource
     (if (timeout > 0) body.completionTimeout(timeout.millis) else body)
       .scan(ByteString.empty)(_ ++ _)
-      .takeWhile(_.size < maxContentSize, inclusive = true)
+      .takeWhile(_.size <= maxSize, inclusive = true)
       .runWith(Sink.last)
-      .map(_.take(maxContentSize).decodeString(charset.getOrElse(StandardCharsets.UTF_8)))
+      .map(bytes => (bytes.take(maxSize).decodeString(charset.getOrElse(StandardCharsets.UTF_8)), bytes.size > maxSize))
   }
 
   def contextCheckHealth(content: String, healthCheck: HealthCheck): Option[String] = {
@@ -136,9 +133,13 @@ object HealthCheckLogic {
         )
         .withMethod("GET")
         .stream()
-        .flatMap(res => readContent(res, desc.healthCheck.timeout).map(content => (res, content)))
+        .flatMap { res =>
+          readContent(res, desc.healthCheck.timeout, env.healthCheckMaxResponseSize).map { case (content, truncated) =>
+            (res, content, truncated)
+          }
+        }
         .andThen {
-          case Success((res, content)) => {
+          case Success((res, content, truncated)) => {
             val checkDone = if (desc.healthCheck.logicCheck) {
               res.header(env.Headers.OtoroshiHealthCheckLogicTestResult).exists(_.toLong == value.toLong + 42L)
             } else {
@@ -153,6 +154,15 @@ object HealthCheckLogic {
             val isTextResult       = isTextualContentType(res.contentType)
             val needToCheckContent = hasRegexChecks && isTextResult
 
+            def checkContent(): Option[String] = {
+              if (truncated) {
+                logger.warn(
+                  s"The response of the health check of service '${desc.name}' at '${url}' is larger than ${env.healthCheckMaxResponseSize} bytes, its regular expressions only see the start of it. The size can be changed with 'otoroshi.healthcheck.max-response-size'"
+                )
+              }
+              contextCheckHealth(content, desc.healthCheck)
+            }
+
             val rawHealth = (res.status, checkDone) match {
               case (a, true) if a > 199 && a < 500  => Some("GREEN")
               case (a, false) if a > 199 && a < 500 => Some("YELLOW")
@@ -162,7 +172,7 @@ object HealthCheckLogic {
             val health: Option[String] = if (useDefaultConfiguration) {
               rawHealth match {
                 case Some("RED")             => rawHealth
-                case _ if needToCheckContent => contextCheckHealth(content, desc.healthCheck)
+                case _ if needToCheckContent => checkContent()
                 case _                       => rawHealth
               }
             } else {
@@ -170,7 +180,7 @@ object HealthCheckLogic {
                 Some("RED")
               } else if (desc.healthCheck.healthyStatuses.contains(res.status)) {
                 if (needToCheckContent) {
-                  contextCheckHealth(content, desc.healthCheck)
+                  checkContent()
                 } else {
                   if (checkDone) {
                     Some("GREEN")
@@ -217,7 +227,7 @@ object HealthCheckLogic {
               env.metrics.markString(s"services.${desc.id}.health", hce.health.getOrElse("RED"))
             }
           }
-          case Failure(error)          => {
+          case Failure(error)                     => {
             // error.printStackTrace()
             logger.error(s"Error while checking health of service '${desc.name}' at '${url}': ${error.getMessage}")
             val hce = HealthCheckEvent(

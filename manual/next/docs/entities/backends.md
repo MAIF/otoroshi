@@ -105,7 +105,7 @@ Each target represents a downstream server that Otoroshi can forward requests to
 | `timeout` | number | `5000` | Maximum duration (ms) of a health check call |
 | `blockOnRed` | boolean | `false` | Also remove from the load balancing pool the targets whose health check answers red |
 
-When enabled, Otoroshi periodically calls the health check path on each target. A target answering a status from 200 to 499 is healthy, a target answering another status is red. A target that cannot be reached is removed from the load balancing pool until its last failed health check is older than `otoroshi.healthcheck.ttl` (60 seconds by default). With `blockOnRed`, a red target is removed the same way. At most the first megabyte of a response is read, which is also what the regular expressions of a health check are tried on.
+When enabled, Otoroshi periodically calls the health check path on each target. A target answering a status from 200 to 499 is healthy, a target answering another status is red. A target that cannot be reached is removed from the load balancing pool until its last failed health check is older than `otoroshi.healthcheck.ttl` (60 seconds by default). With `blockOnRed`, a red target is removed the same way. Only the start of a response is read, up to `otoroshi.healthcheck.max-response-size` (1 megabyte by default, in bytes): the regular expressions of a health check do not see what comes after, and a warning is logged when they are tried on a response that was cut.
 
 ## Load balancing
 
