@@ -9,6 +9,7 @@ import otoroshi.env.Env
 import otoroshi.events.{AlertEvent, GatewayEvent}
 import otoroshi.next.plugins.api.*
 import otoroshi.next.utils.JsonHelpers
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.Result
@@ -74,7 +75,7 @@ class PolyfillIoReplacer extends NgRequestTransformer {
     if (isHtml && isNoCsp) {
       val newHeaders =
         ctx.otoroshiResponse.headers.-("Content-Length").-("content-length").+("Transfer-Encoding" -> "chunked")
-      ctx.otoroshiResponse.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      Bodies.readResponse(ctx.otoroshiResponse.body).map { bodyRaw =>
         val htmlStr    = bodyRaw.utf8String
         val parsedHtml = Jsoup.parse(htmlStr)
         val badSrcs    = parsedHtml
@@ -138,7 +139,7 @@ class PolyfillIoDetector extends NgRequestTransformer {
     val isHtml  = ctx.otoroshiResponse.header("Content-Type").exists(_.toLowerCase().contains("text/html"))
     val isNoCsp = ctx.otoroshiResponse.header("Content-Security-Policy").isEmpty
     if (isHtml && isNoCsp) {
-      ctx.otoroshiResponse.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      Bodies.readResponse(ctx.otoroshiResponse.body).map { bodyRaw =>
         val htmlStr    = bodyRaw.utf8String
         val parsedHtml = Jsoup.parse(htmlStr)
         val badSrcs    = parsedHtml

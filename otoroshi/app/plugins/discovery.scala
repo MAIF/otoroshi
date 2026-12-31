@@ -9,6 +9,7 @@ import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
 import otoroshi.script.*
 import otoroshi.security.IdGenerator
 import otoroshi.utils.cache.types.UnboundedTrieMap
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.RequestImplicits.*
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.*
@@ -47,7 +48,7 @@ object DiscoveryHelper {
       ec: ExecutionContext
   ): Future[Result] = {
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
-    body.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+    Bodies.readRequest(body).flatMap { bodyRaw =>
       val json      = bodyRaw.utf8String.parseJson.asObject
       // on a route, the route itself: the body only chooses the service through the global endpoints
       val serviceId = serviceIdOpt.orElse(json.select("serviceId").asOpt[String]).get

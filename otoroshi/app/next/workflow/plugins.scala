@@ -8,6 +8,7 @@ import otoroshi.gateway.Errors
 import otoroshi.next.plugins.BodyHelper
 import otoroshi.next.plugins.api.*
 import otoroshi.next.proxy.NgProxyEngineError
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.wasm.{WasmConfig, WasmUtils}
 import play.api.libs.json.*
@@ -440,7 +441,7 @@ class WorkflowResumeBackend extends NgBackendCall {
                     case Some(session) if session.expired                => error(404, "session expired")
                     case Some(session) => {
                       val dataF = if (ctx.request.hasBody) {
-                        ctx.request.body.runFold(ByteString(""))(_ ++ _).flatMap { rawBody =>
+                        Bodies.readRequest(ctx.request.body).flatMap { rawBody =>
                           Json
                             .obj(
                               "query" -> (ctx.request.queryParams - "resume-token"),

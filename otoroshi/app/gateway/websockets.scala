@@ -23,6 +23,7 @@ import otoroshi.script.Implicits.*
 import otoroshi.script.TransformerRequestContext
 import otoroshi.security.{IdGenerator, OtoroshiClaim}
 import otoroshi.utils.future.Implicits.*
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.RequestImplicits.*
 import otoroshi.utils.http.{HeadersHelper, ManualResolveTransport, WSCookieWithSameSite, WSProxyServerUtils}
 import otoroshi.utils.syntax.implicits.BetterSyntax
@@ -759,13 +760,11 @@ object WebSocketProxyActor {
                 case org.apache.pekko.http.scaladsl.model.ws.TextMessage.Strict(text)       =>
                   FastFuture.successful(PlayWSTextMessage(text))
                 case org.apache.pekko.http.scaladsl.model.ws.TextMessage.Streamed(source)   =>
-                  source.runFold("")((concat, str) => concat + str).map(str => PlayWSTextMessage(str))
+                  Bodies.readTextMessage(source).map(str => PlayWSTextMessage(str))
                 case org.apache.pekko.http.scaladsl.model.ws.BinaryMessage.Strict(data)     =>
                   FastFuture.successful(PlayWSBinaryMessage(data))
                 case org.apache.pekko.http.scaladsl.model.ws.BinaryMessage.Streamed(source) =>
-                  source
-                    .runFold(ByteString.empty)((concat, str) => concat ++ str)
-                    .map(data => PlayWSBinaryMessage(data))
+                  Bodies.readBinaryMessage(source).map(data => PlayWSBinaryMessage(data))
                 //case other                                                      => FastFuture.failed(new RuntimeException(s"Unkown message type ${other}"))
               }
             )
@@ -918,7 +917,7 @@ class WebSocketProxyActor(
             logger.trace(
               s"[WEBSOCKET] connected to target ${r.response.status} :: ${r.response.headers.map(h => h.toString()).mkString(", ")}"
             )
-          r.response.entity.dataBytes.runFold(ByteString.empty)(_ ++ _).map { bs =>
+          Bodies.readResponse(r.response.entity.dataBytes).map { bs =>
             if (logger.isTraceEnabled) logger.trace(s"[WEBSOCKET] connected to target with response '${bs.utf8String}'")
           }
         }

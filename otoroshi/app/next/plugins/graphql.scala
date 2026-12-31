@@ -14,6 +14,7 @@ import otoroshi.next.models.NgTreeRouter
 import otoroshi.next.models.NgTreeRouter_Test.NgFakeRoute
 import otoroshi.next.plugins.api.*
 import otoroshi.next.proxy.NgProxyEngineError
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.utils.{JsonPathUtils, JsonPathValidator, TypedMap}
 import play.api.libs.json.*
@@ -827,8 +828,8 @@ class GraphQLBackend extends NgBackendCall {
       )
       .flatMap {
         case Right(value) =>
-          value.response.body
-            .runFold(ByteString.empty)(_ ++ _)
+          Bodies
+            .readResponse(value.response.body)
             .map(_.utf8String)
         case Left(error)  => FastFuture.successful(error)
       }
@@ -1006,7 +1007,7 @@ class GraphQLBackend extends NgBackendCall {
       .flatMap {
         case Left(_)      => GraphlCallException("Something happens when calling GraphQL directive").future
         case Right(value) =>
-          bodyToJson(value.response.body).map(body => {
+          bodyToJson(Bodies.readResponse(value.response.body)).map(body => {
             if (value.status > 299) {
               GraphlCallException((body \ "stringified").as[String])
             } else {
@@ -1019,8 +1020,7 @@ class GraphQLBackend extends NgBackendCall {
       }
   }
 
-  def bodyToJson(source: Source[ByteString, ?])(using mat: Materializer, ec: ExecutionContext) = source
-    .runFold(ByteString.empty)(_ ++ _)
+  def bodyToJson(bytes: Future[ByteString])(using ec: ExecutionContext) = bytes
     .map { rawBody =>
       {
         val body = rawBody.utf8String
@@ -1157,7 +1157,7 @@ class GraphQLBackend extends NgBackendCall {
       .cachedConfig(internalName)(GraphQLBackendConfig.format)
       .getOrElse(GraphQLBackendConfig(schema = DEFAULT_GRAPHQL_SCHEMA))
 
-    bodyToJson(ctx.request.body).flatMap(body => {
+    bodyToJson(Bodies.readRequest(ctx.request.body)).flatMap(body => {
       val jsonBody                                           = (body \ "json").as[JsObject]
       val customBuilder: ResolverBasedAstSchemaBuilder[Unit] = builder(config, ctx, delegates, body)
       if ((jsonBody \ "operationName").asOpt[String].contains("IntrospectionQuery"))
@@ -1417,7 +1417,7 @@ class GraphQLProxy extends NgBackendCall {
         InstanceCheck.field[Unit, JsValue],
         FieldResolver.defaultInput[Unit, JsValue]
       )
-      ctx.request.body.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+      Bodies.readRequest(ctx.request.body).flatMap { bodyRaw =>
         val body          = bodyRaw.utf8String.parseJson.asObject
         val operationName = body.select("operationName").asOpt[String]
         if (operationName.contains("IntrospectionQuery")) {

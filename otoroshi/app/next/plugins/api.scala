@@ -15,6 +15,7 @@ import otoroshi.next.proxy.{NgExecutionReport, NgProxyEngineError, NgReportPlugi
 import otoroshi.next.utils.JsonHelpers
 import otoroshi.script.{InternalEventListener, NamedPlugin, PluginType, StartableAndStoppable}
 import otoroshi.utils.TypedMap
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.WSCookieWithSameSite
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
@@ -508,7 +509,7 @@ trait NgCachedConfigContext {
   )(using env: Env, ec: ExecutionContext): Future[Option[(ByteString, String)]] = {
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
     if (request.hasBody) {
-      request.body.runFold(ByteString.empty)(_ ++ _).map { b =>
+      Bodies.readRequest(request.body).map { b =>
         Some((b, request.contentType.getOrElse("application/octet-stream")))
       }
     } else {
@@ -534,7 +535,7 @@ trait NgCachedConfigContext {
       response: NgPluginHttpResponse
   )(using env: Env, ec: ExecutionContext): Future[Option[(ByteString, String)]] = {
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
-    response.body.runFold(ByteString.empty)(_ ++ _).map { b =>
+    Bodies.readResponse(response.body).map { b =>
       Some((b, response.contentType.getOrElse("application/octet-stream")))
     }
   }
@@ -1594,34 +1595,29 @@ object WebsocketMessage {
     override def bytes()(using m: Materializer, ec: ExecutionContext): Future[ByteString] = data match {
       case org.apache.pekko.http.scaladsl.model.ws.TextMessage.Strict(text)       => text.byteString.future
       case org.apache.pekko.http.scaladsl.model.ws.TextMessage.Streamed(source)   =>
-        source.runFold(ByteString.empty)((concat, str) => concat ++ str.byteString)
+        Bodies.readTextMessage(source).map(_.byteString)
       case org.apache.pekko.http.scaladsl.model.ws.BinaryMessage.Strict(data)     => data.future
       case org.apache.pekko.http.scaladsl.model.ws.BinaryMessage.Streamed(source) =>
-        source
-          .runFold(ByteString.empty)((concat, str) => concat ++ str)
+        Bodies.readBinaryMessage(source)
       // case _                                                          => ByteString.empty.future
     }
     override def str()(using m: Materializer, ec: ExecutionContext): Future[String]       = data match {
       case org.apache.pekko.http.scaladsl.model.ws.TextMessage.Strict(text)       => text.future
       case org.apache.pekko.http.scaladsl.model.ws.TextMessage.Streamed(source)   =>
-        source.runFold("")((concat, str) => concat + str)
+        Bodies.readTextMessage(source)
       case org.apache.pekko.http.scaladsl.model.ws.BinaryMessage.Strict(data)     => data.utf8String.future
       case org.apache.pekko.http.scaladsl.model.ws.BinaryMessage.Streamed(source) =>
-        source
-          .runFold(ByteString.empty)((concat, str) => concat ++ str)
-          .map(_.utf8String)
+        Bodies.readBinaryMessage(source).map(_.utf8String)
       // case _                                                          => "".future
     }
 
     override def size()(using m: Materializer, ec: ExecutionContext): Future[Int] = data match {
       case org.apache.pekko.http.scaladsl.model.ws.TextMessage.Strict(text)       => text.length.future
       case org.apache.pekko.http.scaladsl.model.ws.TextMessage.Streamed(source)   =>
-        source.runFold("")((concat, str) => concat + str).map(_.length)
+        Bodies.readTextMessage(source).map(_.length)
       case org.apache.pekko.http.scaladsl.model.ws.BinaryMessage.Strict(data)     => data.size.future
       case org.apache.pekko.http.scaladsl.model.ws.BinaryMessage.Streamed(source) =>
-        source
-          .runFold(ByteString.empty)((concat, str) => concat ++ str)
-          .map(_.size)
+        Bodies.readBinaryMessage(source).map(_.size)
       // case _                                                          => 0.future
     }
 
@@ -1633,12 +1629,10 @@ object WebsocketMessage {
       data match {
         case org.apache.pekko.http.scaladsl.model.ws.TextMessage.Strict(text)       => PlayWSTextMessage(text).vfuture
         case org.apache.pekko.http.scaladsl.model.ws.TextMessage.Streamed(source)   =>
-          source.runFold("")((concat, str) => concat + str).map(text => PlayWSTextMessage(text))
+          Bodies.readTextMessage(source).map(text => PlayWSTextMessage(text))
         case org.apache.pekko.http.scaladsl.model.ws.BinaryMessage.Strict(data)     => PlayWSBinaryMessage(data).vfuture
         case org.apache.pekko.http.scaladsl.model.ws.BinaryMessage.Streamed(source) =>
-          source
-            .runFold(ByteString.empty)((concat, str) => concat ++ str)
-            .map(data => PlayWSBinaryMessage(data))
+          Bodies.readBinaryMessage(source).map(data => PlayWSBinaryMessage(data))
         // case other                                                      => throw new RuntimeException(s"Unkown message type ${other}")
       }
     }

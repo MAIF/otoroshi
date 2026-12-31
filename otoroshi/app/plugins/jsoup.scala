@@ -9,6 +9,7 @@ import org.jsoup.nodes.Element
 import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
 import otoroshi.script.{HttpResponse, RequestTransformer, TransformerResponseBodyContext, TransformerResponseContext}
 import play.api.mvc.Result
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.{JsObject, Json}
 
@@ -72,7 +73,7 @@ class HtmlPatcher extends RequestTransformer {
     ctx.rawResponse.headers.getIgnoreCase("Content-Type") match {
       case Some(ctype) if ctype.contains("text/html") => {
         Source.future(
-          ctx.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+          Bodies.readResponse(ctx.body).map { bodyRaw =>
             val body       = bodyRaw.utf8String
             val doc        = Jsoup.parse(body)
             val config     = ctx.configFor("HtmlPatcher")

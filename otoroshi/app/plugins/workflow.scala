@@ -8,6 +8,7 @@ import otoroshi.env.Env
 import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
 import otoroshi.script.*
 import otoroshi.utils.cache.types.UnboundedTrieMap
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.utils.workflow.{WorkFlow, WorkFlowRequest, WorkFlowSpec}
 import play.api.Logger
@@ -174,7 +175,7 @@ class WorkflowEndpoint extends RequestTransformer {
           consumed.set(true)
         })
 
-      bodySource.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+      Bodies.readRequest(bodySource).flatMap { bodyRaw =>
         val body  =
           if (ctx.request.contentType.getOrElse("--").contains("application/json")) Json.parse(bodyRaw.utf8String)
           else JsString(bodyRaw.utf8String)

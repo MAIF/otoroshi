@@ -11,6 +11,7 @@ import otoroshi.models.{PrivateAppsUser, PrivateAppsUserHelper}
 import otoroshi.next.plugins.api.*
 import otoroshi.next.proxy.NgProxyEngineError
 import otoroshi.security.IdGenerator
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.*
@@ -224,7 +225,7 @@ class Auth0PasswordlessStartFlowEndpoint extends NgBackendCall {
         if (
           ctx.request.method == "POST" && ctx.request.hasBody && ctx.request.contentType.contains("application/json")
         ) {
-          ctx.request.body.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+          Bodies.readRequest(ctx.request.body).flatMap { bodyRaw =>
             doStartFlow(ctx, Json.parse(bodyRaw.utf8String).asObject, config, oauthConfig)
           }
         } else {
@@ -392,7 +393,7 @@ class Auth0PasswordlessEndFlowEndpoint extends NgBackendCall {
         if (
           ctx.request.method == "POST" && ctx.request.hasBody && ctx.request.contentType.contains("application/json")
         ) {
-          ctx.request.body.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+          Bodies.readRequest(ctx.request.body).flatMap { bodyRaw =>
             doEndFlow(ctx, Json.parse(bodyRaw.utf8String).asObject, config, oauthConfig)
           }
         } else {

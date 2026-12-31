@@ -13,6 +13,7 @@ import otoroshi.next.proxy.NgProxyEngineError
 import otoroshi.next.utils.JsonHelpers
 import otoroshi.script.*
 import otoroshi.utils.cache.types.UnboundedTrieMap
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.utils.{ConcurrentMutableTypedMap, TypedMap}
@@ -645,7 +646,7 @@ class WasmSink extends NgRequestSink {
       body: Source[ByteString, ?]
   )(using ec: ExecutionContext, env: Env): Future[JsValue] = {
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
-    body.runFold(ByteString.empty)(_ ++ _).map { rawBody =>
+    Bodies.readRequest(body).map { rawBody =>
       Writes.arrayWrites[Byte].writes(rawBody.toArray[Byte])
     }
   }
@@ -753,7 +754,7 @@ class WasmRequestHandler extends RequestHandler {
   )(using ec: ExecutionContext, env: Env): Future[JsValue] = {
     if (request.theHasBody) {
       implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
-      request.body.runFold(ByteString.empty)(_ ++ _).map { rawBody =>
+      Bodies.readRequest(request.body).map { rawBody =>
         JsonHelpers.requestToJson(request, TypedMap.empty).asObject ++ Json.obj(
           "request_body_bytes" -> rawBody.toArray[Byte]
         )

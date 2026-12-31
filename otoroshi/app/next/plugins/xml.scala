@@ -10,6 +10,7 @@ import otoroshi.el.GlobalExpressionLanguage
 import otoroshi.env.Env
 import otoroshi.next.plugins.api.*
 import otoroshi.next.proxy.NgProxyEngineError
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.*
 import play.api.mvc.{Result, Results}
@@ -82,7 +83,7 @@ class XmlToJsonRequest extends NgRequestTransformer with JsonTransform {
       ctx.request.hasBody && ctx.otoroshiRequest.contentType
         .exists(c => c.contains("text/xml") || c.contains("application/xml"))
     ) {
-      ctx.otoroshiRequest.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      Bodies.readRequest(ctx.otoroshiRequest.body).map { bodyRaw =>
         val str      = bodyRaw.utf8String.dropWhile(_.isWhitespace).stripPrefix("\uFEFF")
         val xmlBody  = scala.xml.XML.loadString(str)
         val jsonBody = otoroshi.utils.xml.Xml.toJson(xmlBody).stringify
@@ -130,7 +131,7 @@ class JsonToXmlRequest extends NgRequestTransformer with JsonTransform {
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpRequest]] = {
     val config = ctx.cachedConfig(internalName)(configReads).getOrElse(JsonTransformConfig())
     if (ctx.request.hasBody && ctx.otoroshiRequest.contentType.exists(_.contains("application/json"))) {
-      ctx.otoroshiRequest.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      Bodies.readRequest(ctx.otoroshiRequest.body).map { bodyRaw =>
         val jsonBody = bodyRaw.utf8String
         transform(jsonBody, config) match {
           case Left(err)   => Results.InternalServerError(err).as("application/json").left
@@ -177,7 +178,7 @@ class XmlToJsonResponse extends NgRequestTransformer with JsonTransform {
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpResponse]] = {
     val config = ctx.cachedConfig(internalName)(configReads).getOrElse(JsonTransformConfig())
     if (ctx.otoroshiResponse.contentType.exists(c => c.contains("text/xml") || c.contains("application/xml"))) {
-      ctx.otoroshiResponse.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      Bodies.readResponse(ctx.otoroshiResponse.body).map { bodyRaw =>
         val cleanXml = bodyRaw.utf8String.dropWhile(_.isWhitespace).stripPrefix("\uFEFF")
         val xmlBody  = scala.xml.XML.loadString(cleanXml)
         val jsonBody = otoroshi.utils.xml.Xml.toJson(xmlBody).stringify
@@ -225,7 +226,7 @@ class JsonToXmlResponse extends NgRequestTransformer with JsonTransform {
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpResponse]] = {
     val config = ctx.cachedConfig(internalName)(configReads).getOrElse(JsonTransformConfig())
     if (ctx.otoroshiResponse.contentType.exists(_.contains("application/json"))) {
-      ctx.otoroshiResponse.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      Bodies.readResponse(ctx.otoroshiResponse.body).map { bodyRaw =>
         transform(bodyRaw.utf8String, config) match {
           case Left(err)   => Results.InternalServerError(err).as("application/json").left
           case Right(body) => {
@@ -399,7 +400,7 @@ class SOAPAction extends NgBackendCall {
       mat: Materializer
   ): Future[Either[NgProxyEngineError, BackendCallResponse]] = {
     val bodyF: Future[Either[String, Option[String]]] = if (ctx.request.hasBody) {
-      ctx.request.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      Bodies.readRequest(ctx.request.body).map { bodyRaw =>
         val body = bodyRaw.utf8String
         if (config.convertRequestBodyToXml && ctx.request.contentType.exists(_.contains("application/json"))) {
           transformRequestBody(body, config) match {

@@ -34,6 +34,7 @@ Nothing here is a bug report. It is the list of things nobody else can decide fo
 - [ ] `useLegacyClientIpAddress` is off
 - [ ] No route runs the apikey plugin with both *validate* and *mandatory* turned off
 - [ ] API keys authenticating with keypair-signed JWTs pin their keypair
+- [ ] The maximum size of the bodies read in memory by the plugins fits the memory of your instances
 - [ ] Your event exporters are treated as secret material
 
 ## Identity and administrative access
@@ -358,6 +359,26 @@ It does not bring back the rewriting Play used to do for proxies connected throu
 complete rollback of that part also needs
 `-Dplay.http.forwarded.trustedProxies=["127.0.0.1","::1"]`, which only takes effect with the default
 HTTP server and after a restart.
+
+## Memory
+
+### The bodies the plugins read in memory have a maximum size
+
+A route streams the bodies of its requests and responses to and from its backend, whatever their
+size. Some plugins need a whole body to work on it though (json and xml transformations, schema
+validation, http signatures, wasm, workflows, graphql, ...): the plugins that do have a *Request body
+in memory* or a *Response body in memory* flag in the route designer.
+
+Those plugins read at most 10 Mb. A larger request is refused with a `413`, and a larger response is
+replaced by a `502`. Both sizes, in bytes, can be changed for the whole instance:
+
+```sh
+export OTOROSHI_OPTIONS_MAXREQUESTBODYINMEMORY=10485760
+export OTOROSHI_OPTIONS_MAXRESPONSEBODYINMEMORY=10485760
+```
+
+`0` removes the limit, the memory use then grows with the size of the bodies. The plugins with a
+maximum size of their own keep it.
 
 ## API key plugin configuration
 

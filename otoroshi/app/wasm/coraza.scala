@@ -17,6 +17,7 @@ import otoroshi.security.IdGenerator
 import otoroshi.storage.{BasicStore, RedisLike, RedisLikeStore}
 import otoroshi.utils.TypedMap
 import otoroshi.utils.cache.types.UnboundedTrieMap
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.wasm.*
@@ -168,8 +169,8 @@ class NgCorazaWAF extends NgRequestTransformer {
     ctx.attrs.put(otoroshi.wasm.proxywasm.CorazaPluginKeys.HasBodyKey -> hasBody)
 
     if (hasBody && plugin.config.inspectInputBody) {
-      ctx.otoroshiRequest.body
-        .runFold(ByteString.empty)(_ ++ _)
+      Bodies
+        .readRequest(ctx.otoroshiRequest.body)
         .flatMap { bytes =>
           val req     = ctx.otoroshiRequest.copy(body = bytes.chunks(16 * 1024))
           val promise = Promise[Source[ByteString, ?]]()
@@ -209,8 +210,8 @@ class NgCorazaWAF extends NgRequestTransformer {
     val request = NgPluginHttpRequest.fromRequest(ctx.request)
 
     if (plugin.config.inspectOutputBody) {
-      ctx.otoroshiResponse.body
-        .runFold(ByteString.empty)(_ ++ _)
+      Bodies
+        .readResponse(ctx.otoroshiResponse.body)
         .flatMap { bytes =>
           val res = ctx.otoroshiResponse.copy(body = bytes.chunks(16 * 1024))
           plugin

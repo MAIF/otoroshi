@@ -6,6 +6,7 @@ import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 import com.github.blemale.scaffeine.{Cache, Scaffeine}
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.KaleidoscopeShim.*
 import otoroshi.env.Env
 import otoroshi.gateway.Errors
@@ -492,7 +493,7 @@ class EurekaServerSink extends NgBackendCall {
   ): Future[Either[NgProxyEngineError, BackendCallResponse]] = {
 
     val pluginId = ctx.route.id
-    val body     = ctx.request.body.runFold(ByteString.empty)(_ ++ _)
+    val body     = Bodies.readRequest(ctx.request.body)
     val config   = ctx.cachedConfig(internalName)(EurekaServerConfig.format).getOrElse(EurekaServerConfig())
 
     (ctx.request.method, ctx.request.path) match {

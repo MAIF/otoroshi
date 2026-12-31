@@ -22,6 +22,7 @@ import otoroshi.script.{
 import otoroshi.utils.{RegexPool, TypedMap}
 import play.api.libs.json.{JsNull, JsObject, JsValue, Json}
 import play.api.mvc.{Cookie, RequestHeader, Result, Results}
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.ws.{DefaultWSCookie, WSAuthScheme, WSCookie}
 import otoroshi.security.IdGenerator
@@ -225,7 +226,7 @@ class IzanamiProxy extends RequestTransformer {
           .future(promise.future)
           .flatMapConcat(s => s)
 
-        bodySource.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+        Bodies.readRequest(bodySource).flatMap { bodyRaw =>
           env.Ws
             .url(s"${config.izanamiUrl}/api/tree/features?pattern=${config.featurePattern}")
             .withRequestTimeout(config.timeout)

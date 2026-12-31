@@ -7,6 +7,7 @@ import otoroshi.env.Env
 import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
 import otoroshi.script.{HttpRequest, RequestTransformer, TransformerRequestBodyContext, TransformerRequestContext}
 import otoroshi.utils.body.BodyUtils
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
@@ -181,7 +182,7 @@ class Log4ShellFilter extends RequestTransformer {
       Results.Status(status)(body).as("text/plain").leftf
     } else {
       if (parseBody && BodyUtils.hasBody(ctx.request)) {
-        ctx.rawRequest.body().runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+        Bodies.readRequest(ctx.rawRequest.body()).map { bodyRaw =>
           val bodyStr = bodyRaw.utf8String
           if (containsBadValue(bodyStr)) {
             Results.Status(status)(body).as("text/plain").left

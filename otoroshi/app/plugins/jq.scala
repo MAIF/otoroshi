@@ -8,6 +8,7 @@ import otoroshi.env.Env
 import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
 import otoroshi.script.*
 import otoroshi.utils.body.BodyUtils
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
@@ -88,7 +89,7 @@ class JqBodyTransformer extends RequestTransformer {
     if (shouldApply(included, excluded, ctx.request.thePath)) {
       val newHeaders =
         ctx.otoroshiResponse.headers.-("Content-Length").-("content-length").+("Transfer-Encoding" -> "chunked")
-      ctx.rawResponse.body().runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      Bodies.readResponse(ctx.rawResponse.body()).map { bodyRaw =>
         val bodyStr  = bodyRaw.utf8String
         val request  = ImmutableJqRequest
           .builder()
@@ -154,7 +155,7 @@ class JqBodyTransformer extends RequestTransformer {
     val included = config.select("included").asOpt[Seq[String]].getOrElse(Seq.empty).toSeq
     val excluded = config.select("excluded").asOpt[Seq[String]].getOrElse(Seq.empty).toSeq
     if (BodyUtils.hasBody(ctx.request) && shouldApply(included, excluded, ctx.request.thePath)) {
-      ctx.rawRequest.body().runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      Bodies.readRequest(ctx.rawRequest.body()).map { bodyRaw =>
         val bodyStr  = bodyRaw.utf8String
         val request  = ImmutableJqRequest
           .builder()

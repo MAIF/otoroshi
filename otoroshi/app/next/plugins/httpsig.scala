@@ -7,6 +7,7 @@ import org.apache.pekko.util.ByteString
 import com.nimbusds.jose.jwk.{ECKey, JWK, OctetKeyPair, RSAKey}
 import otoroshi.env.Env
 import otoroshi.next.plugins.api.*
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.RequestImplicits.*
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
@@ -1232,7 +1233,7 @@ class HttpSignatureVerifyRequest extends NgAccessValidator with NgRequestTransfo
         case None         =>
           Future.successful(Left(denyJson(401, "signature covers content-digest but Content-Digest header is missing")))
         case Some(digest) =>
-          ctx.otoroshiRequest.body.runFold(ByteString.empty)(_ ++ _).map { raw =>
+          Bodies.readRequest(ctx.otoroshiRequest.body).map { raw =>
             HttpSigContentDigest.verify(digest, raw.toArray) match {
               case Left(err) => Left(denyJson(401, s"content-digest verification failed: $err"))
               case Right(_)  =>
@@ -1425,7 +1426,7 @@ class HttpSignatureSignResponse extends NgRequestTransformer {
         } else {
           val needsBody                              = config.addContentDigest && config.components.exists(_.equalsIgnoreCase("content-digest"))
           val futureBody: Future[Option[ByteString]] =
-            if (needsBody) ctx.otoroshiResponse.body.runFold(ByteString.empty)(_ ++ _).map(Some(_))
+            if (needsBody) Bodies.readResponse(ctx.otoroshiResponse.body).map(Some(_))
             else Future.successful(None)
 
           futureBody.flatMap { maybeBody =>

@@ -2,8 +2,10 @@ package otoroshi.next.utils
 
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.util.ByteString
+import otoroshi.env.Env
 import otoroshi.next.plugins.api.{NgPluginHttpRequest, NgPluginHttpResponse}
 import otoroshi.utils.TypedMap
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.DN
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
@@ -19,9 +21,9 @@ object JsonHelpers {
 
   def requestBody(
       request: NgPluginHttpRequest
-  )(using ec: ExecutionContext, mat: Materializer): Future[(JsValue, Option[ByteString])] = {
+  )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[(JsValue, Option[ByteString])] = {
     if (request.hasBody) {
-      request.body.runFold(ByteString.empty)(_ ++ _).map { b =>
+      Bodies.readRequest(request.body).map { b =>
         val arr = b.toArray[Byte]
         (Writes.arrayWrites[Byte].writes(arr), b.some)
       }
@@ -32,8 +34,8 @@ object JsonHelpers {
 
   def responseBody(
       response: NgPluginHttpResponse
-  )(using ec: ExecutionContext, mat: Materializer): Future[(JsValue, Option[ByteString])] = {
-    response.body.runFold(ByteString.empty)(_ ++ _).map { b =>
+  )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[(JsValue, Option[ByteString])] = {
+    Bodies.readResponse(response.body).map { b =>
       val arr = b.toArray[Byte]
       if (arr.isEmpty) {
         (JsNull, None)

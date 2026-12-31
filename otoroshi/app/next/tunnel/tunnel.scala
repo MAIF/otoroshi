@@ -18,6 +18,7 @@ import otoroshi.next.plugins.api.*
 import otoroshi.next.proxy.{NgProxyEngineError, ProxyEngine, TunnelRequest}
 import otoroshi.script.RequestHandler
 import otoroshi.security.IdGenerator
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.{ManualResolveTransport, MtlsConfig}
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
@@ -588,7 +589,7 @@ class TunnelManager(env: Env) {
     } else {
       val requestId: String = TunnelActor.genRequestId(env) // legit !
       if (logger.isDebugEnabled) logger.debug(s"forwarding request for '${tunnelId}' - ${requestId} to ${member.name}")
-      TunnelActor.requestToJson(request, addr, secured, requestId)(using ec, env.otoroshiMaterializer).flatMap { json =>
+      TunnelActor.requestToJson(request, addr, secured, requestId)(using ec, env, env.otoroshiMaterializer).flatMap { json =>
         val requestJson       = json.stringify.byteString
         val url               = Uri(env.clusterConfig.leader.urls.head)
         val ipAddress         = member.location
@@ -1143,9 +1144,10 @@ object TunnelActor {
   // agent reads them
   def requestToJson(request: NgPluginHttpRequest, addr: String, secured: Boolean, requestId: String)(using
       ec: ExecutionContext,
+      env: Env,
       mat: Materializer
   ): Future[JsValue] = {
-    request.body.runFold(ByteString.empty)(_ ++ _).map { body =>
+    Bodies.readRequest(request.body).map { body =>
       request.json.asObject ++ Json.obj(
         "path"              -> request.relativeUri,
         "request_id"        -> requestId,
@@ -1244,7 +1246,7 @@ class TunnelActor(
     awaitingResponse.put(requestId, promise)
     // sent once the body of the request is read
     TunnelActor
-      .requestToJson(request, addr, secured, requestId)(using env.otoroshiExecutionContext, env.otoroshiMaterializer)
+      .requestToJson(request, addr, secured, requestId)(using env.otoroshiExecutionContext, env, env.otoroshiMaterializer)
       .map(json => out ! BinaryMessage(json.stringify.byteString))(using env.otoroshiExecutionContext)
       .failed
       .foreach { e =>

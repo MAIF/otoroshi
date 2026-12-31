@@ -6,6 +6,7 @@ import org.apache.pekko.util.ByteString
 import org.jsoup.Jsoup
 import otoroshi.env.Env
 import otoroshi.next.plugins.api.*
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.RequestImplicits.*
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.*
@@ -95,7 +96,7 @@ class Robots extends NgRequestTransformer {
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpResponse]] = {
     val config = ctx.cachedConfig(internalName)(configReads).getOrElse(RobotConfig())
     if (config.metaEnabled && ctx.otoroshiResponse.contentType.exists(v => v.contains("text/html"))) {
-      ctx.otoroshiResponse.body.runFold(ByteString.empty)(_ ++ _).map { bodyRaw =>
+      Bodies.readResponse(ctx.otoroshiResponse.body).map { bodyRaw =>
         val body        = bodyRaw.utf8String
         val doc         = Jsoup.parse(body)
         val meta        = Jsoup.parseBodyFragment(s"""<meta name="robots" content="${config.metaContent}">""").body()

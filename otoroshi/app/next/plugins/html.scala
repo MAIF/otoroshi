@@ -6,6 +6,7 @@ import org.apache.pekko.util.ByteString
 import otoroshi.el.GlobalExpressionLanguage
 import otoroshi.env.Env
 import otoroshi.next.plugins.api.*
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.gzip.GzipFlow
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.{JsArray, JsValue, Json}
@@ -70,9 +71,11 @@ class NgHtmlPatcher extends NgRequestTransformer {
           ctx.otoroshiResponse.headers.-("Content-Length").-("content-length").+("Transfer-Encoding" -> "chunked")
         val isGzip        = ctx.otoroshiResponse.headers.getIgnoreCase("Content-Encoding").contains("gzip")
         val newBodySource = Source.future(
-          (ctx.otoroshiResponse.body: org.apache.pekko.stream.scaladsl.Source[org.apache.pekko.util.ByteString, Any])
-            .applyOnIf(isGzip)(src => src.via(GzipFlow.gunzip()))
-            .runFold(ByteString.empty)(_ ++ _)
+          Bodies
+            .readResponse(
+              (ctx.otoroshiResponse.body: org.apache.pekko.stream.scaladsl.Source[org.apache.pekko.util.ByteString, Any])
+                .applyOnIf(isGzip)(src => src.via(GzipFlow.gunzip()))
+            )
             .map { bodyRaw =>
               val body                = bodyRaw.utf8String
               val appendHead          = ctx.config

@@ -15,6 +15,7 @@ import otoroshi.next.proxy.NgProxyEngineError
 import otoroshi.security.IdGenerator
 import otoroshi.utils.RegexPool
 import otoroshi.utils.cache.types.UnboundedTrieMap
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.http.WSCookieWithSameSite
 import otoroshi.utils.syntax.implicits.*
@@ -163,7 +164,7 @@ class NgIzanamiV1Proxy extends NgRequestTransformer {
       config: NgIzanamiV1ProxyConfig,
       body: Source[ByteString, ?]
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpRequest]] = {
-    body.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+    Bodies.readRequest(body).flatMap { bodyRaw =>
       env.Ws
         .url(s"${config.izanamiUrl}/api/tree/features?pattern=${config.featurePattern}")
         .withRequestTimeout(config.timeout)
@@ -612,7 +613,7 @@ class IzanamiV2Proxy extends NgBackendCall {
     val response: scala.concurrent.Future[Either[otoroshi.next.proxy.NgProxyEngineError, play.api.libs.ws.WSResponse]] = if (method == "GET") {
       baseRequest.get().map(r => r.right)
     } else if (method == "POST") {
-      ctx.request.body.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+      Bodies.readRequest(ctx.request.body).flatMap { bodyRaw =>
         baseRequest.post(bodyRaw).map(r => r.right)
       }
     } else {

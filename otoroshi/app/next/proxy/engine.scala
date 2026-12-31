@@ -22,6 +22,7 @@ import otoroshi.next.proxy.NgProxyEngineError.*
 import otoroshi.next.utils.{FEither, JsonHelpers}
 import otoroshi.script.RequestHandler
 import otoroshi.security.IdGenerator
+import otoroshi.utils.http.BodyTooLargeException
 import otoroshi.utils.http.Implicits.*
 import otoroshi.utils.http.RequestImplicits.*
 import otoroshi.utils.http.ResponseImplicits.*
@@ -292,6 +293,37 @@ class ProxyEngine() extends RequestHandler {
       attrs = attrs,
       maybeRoute = route
     )
+  }
+
+  // the answer to a request one of the plugins failed on
+  private def pluginError(exception: Throwable, phase: String, attrs: TypedMap, req: RequestHeader)(using
+      env: Env,
+      ec: ExecutionContext
+  ): Result = {
+    val route = attrs.get(otoroshi.next.plugins.Keys.RouteKey)
+    exception match {
+      case e: BodyTooLargeException =>
+        otoroshiJsonError(
+          Json.obj("error" -> e.causeId, "error_description" -> e.getMessage),
+          e.status,
+          route,
+          attrs,
+          req
+        )
+      case _                        =>
+        otoroshiJsonError(
+          Json
+            .obj(
+              "error"             -> "internal_server_error",
+              "error_description" -> s"an error happened during $phase plugins phase"
+            )
+            .applyOnIf(env.isDev) { obj => obj ++ Json.obj("jvm_error" -> JsonHelpers.errToJson(exception)) },
+          Results.InternalServerError,
+          route,
+          attrs,
+          req
+        )
+    }
   }
 
   override def handledDomains(using ec: ExecutionContext, env: Env): Seq[String] = {
@@ -1265,7 +1297,10 @@ class ProxyEngine() extends RequestHandler {
         }
         .map { case (wrapper, ctx) =>
           FEither.apply[NgProxyEngineError, NgRoute](
-            wrapper.plugin.handle(ctx).map(r => Left(NgResultProxyEngineError(r)))
+            wrapper.plugin.handle(ctx).map(r => Left(NgResultProxyEngineError(r))).recover {
+              case e: BodyTooLargeException =>
+                Left(NgResultProxyEngineError(pluginError(e, "request-sink", attrs, request)))
+            }
           )
         }
         .getOrElse {
@@ -3048,18 +3083,7 @@ class ProxyEngine() extends RequestHandler {
             Success(
               Left(
                 NgResultProxyEngineError(
-                  otoroshiJsonError(
-                    Json
-                      .obj(
-                        "error"             -> "internal_server_error",
-                        "error_description" -> "an error happened during request-transformation plugins phase"
-                      )
-                      .applyOnIf(env.isDev) { obj => obj ++ Json.obj("jvm_error" -> JsonHelpers.errToJson(exception)) },
-                    Results.InternalServerError,
-                    attrs.get(otoroshi.next.plugins.Keys.RouteKey),
-                    attrs,
-                    request
-                  )
+                  pluginError(exception, "request-transformation", attrs, request)
                 )
               )
             )
@@ -3116,20 +3140,7 @@ class ProxyEngine() extends RequestHandler {
                   promise.trySuccess(
                     Left(
                       NgResultProxyEngineError(
-                        otoroshiJsonError(
-                          Json
-                            .obj(
-                              "error"             -> "internal_server_error",
-                              "error_description" -> "an error happened during request-transformation plugins phase"
-                            )
-                            .applyOnIf(env.isDev) { obj =>
-                              obj ++ Json.obj("jvm_error" -> JsonHelpers.errToJson(exception))
-                            },
-                          Results.InternalServerError,
-                          attrs.get(otoroshi.next.plugins.Keys.RouteKey),
-                          attrs,
-                          request
-                        )
+                        pluginError(exception, "request-transformation", attrs, request)
                       )
                     )
                   )
@@ -3352,7 +3363,10 @@ class ProxyEngine() extends RequestHandler {
               plugins,
               engineConfig
             ).value
-        )
+        ).recover { case e: BodyTooLargeException =>
+          // an answer and not a failure, that the circuit breaker of the backend would count
+          Left(NgResultProxyEngineError(pluginError(e, "backend-call", attrs, rawRequest)))
+        }
       )
     } else {
 
@@ -3657,18 +3671,7 @@ class ProxyEngine() extends RequestHandler {
             Success(
               Left(
                 NgResultProxyEngineError(
-                  otoroshiJsonError(
-                    Json
-                      .obj(
-                        "error"             -> "internal_server_error",
-                        "error_description" -> "an error happened during response-transformation plugins phase"
-                      )
-                      .applyOnIf(env.isDev) { obj => obj ++ Json.obj("jvm_error" -> JsonHelpers.errToJson(exception)) },
-                    Results.InternalServerError,
-                    attrs.get(otoroshi.next.plugins.Keys.RouteKey),
-                    attrs,
-                    rawRequest
-                  )
+                  pluginError(exception, "response-transformation", attrs, rawRequest)
                 )
               )
             )
@@ -3729,20 +3732,7 @@ class ProxyEngine() extends RequestHandler {
                   promise.trySuccess(
                     Left(
                       NgResultProxyEngineError(
-                        otoroshiJsonError(
-                          Json
-                            .obj(
-                              "error"             -> "internal_server_error",
-                              "error_description" -> "an error happened during response-transformation plugins phase"
-                            )
-                            .applyOnIf(env.isDev) { obj =>
-                              obj ++ Json.obj("jvm_error" -> JsonHelpers.errToJson(exception))
-                            },
-                          Results.InternalServerError,
-                          attrs.get(otoroshi.next.plugins.Keys.RouteKey),
-                          attrs,
-                          rawRequest
-                        )
+                        pluginError(exception, "response-transformation", attrs, rawRequest)
                       )
                     )
                   )

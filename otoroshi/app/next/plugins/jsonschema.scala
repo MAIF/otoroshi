@@ -7,6 +7,7 @@ import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 import otoroshi.env.Env
 import otoroshi.next.plugins.api.*
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.*
@@ -152,7 +153,7 @@ class JsonSchemaRequestValidator extends NgRequestTransformer {
     if (!ctx.otoroshiRequest.hasBody || !JsonSchemaValidator.isJsonContentType(ctx.otoroshiRequest.contentType)) {
       ctx.otoroshiRequest.right.vfuture
     } else {
-      ctx.otoroshiRequest.body.runFold(ByteString.empty)(_ ++ _).map { rawBody =>
+      Bodies.readRequest(ctx.otoroshiRequest.body).map { rawBody =>
         val bodyStr = rawBody.utf8String
         JsonSchemaValidator.validate(bodyStr, config) match {
           case Right(_)     =>
@@ -215,7 +216,7 @@ class JsonSchemaResponseValidator extends NgRequestTransformer {
     if (!JsonSchemaValidator.isJsonContentType(ct)) {
       ctx.otoroshiResponse.right.vfuture
     } else {
-      ctx.otoroshiResponse.body.runFold(ByteString.empty)(_ ++ _).map { rawBody =>
+      Bodies.readResponse(ctx.otoroshiResponse.body).map { rawBody =>
         val bodyStr = rawBody.utf8String
         JsonSchemaValidator.validate(bodyStr, config) match {
           case Right(_)     =>

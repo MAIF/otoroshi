@@ -18,6 +18,7 @@ import otoroshi.script.{
 }
 import play.api.libs.json.{JsArray, JsNull, JsObject, JsString, JsValue, Json}
 import play.api.mvc.{Result, Results}
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.ssl.Cert
 import otoroshi.utils.cache.types.UnboundedTrieMap
@@ -436,7 +437,7 @@ class EnvoyControlPlane extends RequestTransformer {
       val bodySource: Source[ByteString, ?] = Source
         .future(promise.future)
         .flatMapConcat(s => s)
-      bodySource.runFold(ByteString.empty)(_ ++ _).flatMap { body =>
+      Bodies.readRequest(bodySource).flatMap { body =>
         f(Json.parse(body.utf8String))
       }
     } getOrElse {

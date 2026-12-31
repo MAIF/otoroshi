@@ -405,6 +405,15 @@ class Env(
   lazy val apikeyJwtPinnedKeyPairOnly: Boolean =
     configuration.getOptionalWithFileSupport[Boolean]("otoroshi.options.apikeyJwtPinnedKeyPairOnly").getOrElse(false)
 
+  // the largest body a plugin can read whole in memory. 0 for no limit
+  lazy val maxRequestBodyInMemory: Long  = maxBodyInMemory("otoroshi.options.maxRequestBodyInMemory")
+  lazy val maxResponseBodyInMemory: Long = maxBodyInMemory("otoroshi.options.maxResponseBodyInMemory")
+
+  private def maxBodyInMemory(path: String): Long = {
+    val max = configuration.getOptionalWithFileSupport[Long](path).getOrElse(10L * 1024L * 1024L)
+    if (max <= 0L) Long.MaxValue else max
+  }
+
   lazy val globalMaintenanceMode: Boolean =
     configuration.getOptionalWithFileSupport[Boolean]("otoroshi.maintenanceMode").getOrElse(false)
 

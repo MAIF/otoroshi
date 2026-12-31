@@ -7,6 +7,7 @@ import otoroshi.models.TenantId
 import otoroshi.next.models.NgRoute
 import otoroshi.next.plugins.api.*
 import otoroshi.next.proxy.NgProxyEngineError
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
@@ -327,7 +328,7 @@ class RemoteCatalogDeployWebhook extends NgBackendCall {
           .NgResultProxyEngineError(Results.NotFound(Json.obj("error" -> "extension not found")))
           .leftf
       case Some(ext) =>
-        ctx.request.body.runFold(ByteString.empty)(_ ++ _).flatMap { body =>
+        Bodies.readRequest(ctx.request.body).flatMap { body =>
           lazy val event = RemoteCatalogPlugins.webhookPayload(ctx.request.contentType, body)
           CatalogSources.source(config.sourceType) match {
             case None                                    =>

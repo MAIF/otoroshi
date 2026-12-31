@@ -8,6 +8,7 @@ import otoroshi.models.{DataExporterConfig, SimpleOtoroshiAdmin, Team, Tenant}
 import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
 import otoroshi.script.{RequestOrigin, RequestSink, RequestSinkContext, Script}
 import otoroshi.tcp.TcpService
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.utils.yaml.Yaml
 import play.api.Logger
@@ -88,7 +89,7 @@ class KubernetesAdmissionWebhookCRDValidator extends RequestSink {
 
   override def handle(ctx: RequestSinkContext)(using env: Env, ec: ExecutionContext): Future[Result] = {
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
-    ctx.body.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+    Bodies.readRequest(ctx.body).flatMap { bodyRaw =>
       val json: JsValue = ctx.request.contentType match {
         case Some(v) if v.contains("application/json") => Json.parse(bodyRaw.utf8String)
         case Some(v) if v.contains("application/yaml") => Yaml.parse(bodyRaw.utf8String).get
@@ -301,7 +302,7 @@ class KubernetesAdmissionWebhookSidecarInjector extends RequestSink {
 
   override def handle(ctx: RequestSinkContext)(using env: Env, ec: ExecutionContext): Future[Result] = {
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
-    ctx.body.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+    Bodies.readRequest(ctx.body).flatMap { bodyRaw =>
       val json: JsValue = ctx.request.contentType match {
         case Some(v) if v.contains("application/json") => Json.parse(bodyRaw.utf8String)
         case Some(v) if v.contains("application/yaml") => Yaml.parse(bodyRaw.utf8String).get

@@ -5,6 +5,7 @@ import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 import otoroshi.env.Env
 import otoroshi.next.plugins.api.*
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.TypedMap
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.*
@@ -278,13 +279,9 @@ class RegexResponseBodyRewriter extends NgRequestTransformer {
       Right(ctx.otoroshiResponse).vfuture
     } else {
       val charset = detectCharset(ctHeader, conf.charsetFallback.getOrElse("UTF-8"))
-      val limited = conf.maxBodySize
-        .map { max =>
-          ctx.otoroshiResponse.body.limitWeighted(max)(_.size)
-        }
-        .getOrElse(ctx.otoroshiResponse.body)
+      val max     = conf.maxBodySize.getOrElse(env.maxResponseBodyInMemory)
 
-      limited.runFold(ByteString.empty)(_ ++ _).map { bs =>
+      Bodies.readResponse(ctx.otoroshiResponse.body, max).map { bs =>
         val in     = bs.decodeString(charset)
         val afterR = applyRegexReplacementRules(in, conf.rules)
         val out    = conf.autoHrefPrefix.filter(_.nonEmpty).map(p => autoPrefixHref(afterR, p)).getOrElse(afterR)
@@ -431,13 +428,9 @@ class RegexRequestBodyRewriter extends NgRequestTransformer {
       Right(ctx.otoroshiRequest).vfuture
     } else {
       val charset = detectCharset(ctHeader, conf.charsetFallback.getOrElse("UTF-8"))
-      val limited = conf.maxBodySize
-        .map { max =>
-          ctx.otoroshiRequest.body.limitWeighted(max)(_.size)
-        }
-        .getOrElse(ctx.otoroshiRequest.body)
+      val max     = conf.maxBodySize.getOrElse(env.maxRequestBodyInMemory)
 
-      limited.runFold(ByteString.empty)(_ ++ _).map { bs =>
+      Bodies.readRequest(ctx.otoroshiRequest.body, max).map { bs =>
         val in     = bs.decodeString(charset)
         val afterR = applyRegexReplacementRules(in, conf.rules)
         val out    = conf.autoHrefPrefix.filter(_.nonEmpty).map(p => autoPrefixHref(afterR, p)).getOrElse(afterR)

@@ -21,6 +21,7 @@ import otoroshi.script.*
 import otoroshi.security.{IdGenerator, OtoroshiClaim}
 import otoroshi.ssl.{Cert, DynamicSSLEngineProvider}
 import otoroshi.utils.cache.types.UnboundedTrieMap
+import otoroshi.utils.http.Bodies
 import otoroshi.utils.http.DN
 import otoroshi.utils.jwk.JWKSHelper
 import otoroshi.utils.syntax.implicits.*
@@ -403,7 +404,7 @@ class ClientCredentialFlow extends RequestTransformer {
             consumed.set(true)
           })
 
-        bodySource.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+        Bodies.readRequest(bodySource).flatMap { bodyRaw =>
           ctx.request.headers.get("Content-Type") match {
             case Some(ctype) if ctype.toLowerCase().contains("application/x-www-form-urlencoded") => {
 
@@ -746,7 +747,7 @@ class ClientCredentialFlow extends RequestTransformer {
                   .leftf
             }
 
-          bodySource.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+          Bodies.readRequest(bodySource).flatMap { bodyRaw =>
             ctx.request.headers.get("Content-Type") match {
               case Some(ctype) if ctype.toLowerCase().contains("application/x-www-form-urlencoded") => {
 
@@ -1027,7 +1028,7 @@ class ClientCredentialService extends RequestSink {
   )(f: Map[String, String] => Future[Result])(using env: Env, ec: ExecutionContext): Future[Result] = {
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
     val charset      = ctx.request.charset.getOrElse("UTF-8")
-    ctx.body.runFold(ByteString.empty)(_ ++ _).flatMap { bodyRaw =>
+    Bodies.readRequest(ctx.body).flatMap { bodyRaw =>
       ctx.request.headers.get("Content-Type") match {
         case Some(ctype) if ctype.toLowerCase().contains("application/x-www-form-urlencoded") => {
           val urlEncodedString         = bodyRaw.utf8String
