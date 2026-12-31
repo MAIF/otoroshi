@@ -1,7 +1,17 @@
 package otoroshi.next.plugins
 
-import com.networknt.schema.{InputFormat, SchemaRegistry, SchemaRegistryConfig, SpecificationVersion}
+import com.github.blemale.scaffeine.{Cache, Scaffeine}
 import com.networknt.schema.path.PathType
+import com.networknt.schema.{
+  Error,
+  ExecutionConfig,
+  ExecutionContext as JsonSchemaExecutionContext,
+  InputFormat,
+  Schema,
+  SchemaRegistry,
+  SchemaRegistryConfig,
+  SpecificationVersion
+}
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
@@ -12,8 +22,10 @@ import play.api.Logger
 import play.api.libs.json.*
 import play.api.mvc.{Result, Results}
 
+import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
 import scala.jdk.CollectionConverters.*
+import scala.util.control.NoStackTrace
 import scala.util.{Failure, Success, Try}
 
 case class JsonSchemaValidatorConfig(
@@ -94,31 +106,112 @@ object JsonSchemaValidator {
   def isJsonContentType(ct: Option[String]): Boolean =
     ct.exists(c => c.toLowerCase.contains("json"))
 
+  // the errors given back to the caller and to the logs
+  private val maxReportedErrors = 100
+
+  // a compiled schema can be used by several threads at once
+  private val schemas: Cache[(String, String), Schema] = Scaffeine()
+    .expireAfterWrite(10.minutes)
+    .maximumSize(1000)
+    .build()
+
+  def schemaOf(schema: String, specification: String): Schema = schemas.get(
+    (schema, specification),
+    _ => {
+      val versionFlag  = Option(SpecificationVersion.fromDialectId(specification).orElse(null))
+        .getOrElse(SpecificationVersion.DRAFT_2020_12)
+      val schemaConfig = SchemaRegistryConfig
+        .builder()
+        .pathType(PathType.JSON_POINTER)
+        .formatAssertionsEnabled(true)
+        .build()
+      SchemaRegistry
+        .withDefaultDialect(versionFlag, b => b.schemaRegistryConfig(schemaConfig))
+        .getSchema(schema, InputFormat.JSON)
+    }
+  )
+
+  def errorsOf(data: String, schema: Schema): Seq[Error] = {
+    val context = new BoundedExecutionContext(schema.createExecutionContext().getExecutionConfig, data.length)
+    try schema.validate(context, data, InputFormat.JSON).asScala.toSeq
+    catch {
+      // not an error Try or a future handle
+      case _: StackOverflowError => throw new JsonSchemaValidationTooComplexException()
+    }
+  }
+
   def validate(bodyStr: String, config: JsonSchemaValidatorConfig): Either[Seq[String], Unit] = {
     val userSchema = config.schema.getOrElse("")
     if (userSchema.trim.isEmpty) {
       Right(())
     } else {
-      Try {
-        val versionFlag = Option(SpecificationVersion.fromDialectId(config.specification).orElse(null))
-          .getOrElse(SpecificationVersion.DRAFT_2020_12)
-        val schemaConfig = SchemaRegistryConfig
-          .builder()
-          .pathType(PathType.JSON_POINTER)
-          .formatAssertionsEnabled(true)
-          .build()
-        val registry = SchemaRegistry.withDefaultDialect(versionFlag, b => b.schemaRegistryConfig(schemaConfig))
-        val schema = registry.getSchema(userSchema, InputFormat.JSON)
-        val results = schema.validate(bodyStr, InputFormat.JSON)
-        if (results.isEmpty) Right(())
+      Try(errorsOf(bodyStr, schemaOf(userSchema, config.specification))) match {
+        case Success(errors) if errors.isEmpty => Right(())
         // since json-schema-validator 2.x the message no longer carries the instance location, so it is
         // prepended again to keep pointing at the failing field (eg. '/user/email: ...', ': ...' at the root)
-        else Left(results.asScala.toSeq.map(e => s"${e.getInstanceLocation}: ${e.getMessage}"))
-      } match {
-        case Success(v) => v
-        case Failure(t) => Left(Seq(s"validation error: ${t.getMessage}"))
+        case Success(errors)                   =>
+          val reported = errors.take(maxReportedErrors).map(e => s"${e.getInstanceLocation}: ${e.getMessage}")
+          val others   = errors.size - reported.size
+          Left(if (others > 0) reported :+ s"$others other errors" else reported)
+        case Failure(t)                        => Left(Seq(s"validation error: ${t.getMessage}"))
       }
     }
+  }
+}
+
+class JsonSchemaValidationTooComplexException
+    extends RuntimeException("the document is too complex for the schema")
+    with NoStackTrace
+
+object BoundedExecutionContext {
+  // the errors kept at once
+  val maxErrors: Int        = 100000
+  // the evaluations of a keyword, or of a branch of a oneOf, anyOf, ...
+  val maxSteps: Long        = 1000000L
+  val maxStepsPerChar: Long = 100L
+}
+
+/**
+ * The execution context of a validation, stopped when the document asks for too much work: a schema that contains itself
+ * in a oneOf or an anyOf is evaluated once per branch at each level of the document, and keeps the errors of all of them.
+ * A valid document has errors as well while it is validated, the ones of the branches it does not match, so the limits are
+ * far above what a document of that size needs.
+ */
+class BoundedExecutionContext(config: ExecutionConfig, documentSize: Int) extends JsonSchemaExecutionContext(config) {
+
+  private val maxSteps = BoundedExecutionContext.maxSteps + documentSize * BoundedExecutionContext.maxStepsPerChar
+  private var steps    = 0L
+
+  private def step(): Unit = {
+    steps += 1
+    if (steps > maxSteps) throw new JsonSchemaValidationTooComplexException()
+  }
+
+  private def checked(errors: java.util.List[Error]): java.util.List[Error] = {
+    if (errors != null && errors.size() > BoundedExecutionContext.maxErrors) throw new JsonSchemaValidationTooComplexException()
+    errors
+  }
+
+  override def evaluationPathAddLast(token: String): Unit = {
+    step()
+    super.evaluationPathAddLast(token)
+  }
+
+  override def evaluationPathAddLast(index: Int): Unit = {
+    step()
+    super.evaluationPathAddLast(index)
+  }
+
+  override def getErrors: java.util.List[Error] = checked(super.getErrors)
+
+  override def setErrors(errors: java.util.List[Error]): Unit = {
+    checked(super.getErrors)
+    super.setErrors(errors)
+  }
+
+  override def addError(error: Error): Unit = {
+    checked(super.getErrors)
+    super.addError(error)
   }
 }
 

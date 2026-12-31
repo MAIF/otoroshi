@@ -15,7 +15,9 @@ import otoroshi.next.proxy.NgProxyEngineError
 import otoroshi.utils.syntax.implicits.{BetterJsValue, BetterString, BetterSyntax}
 import play.api.libs.json.*
 import play.api.mvc.{Result, Results}
+import play.utils.UriEncoding
 
+import java.nio.charset.StandardCharsets
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Success, Try}
@@ -145,6 +147,13 @@ object EurekaServerConfig {
   }
 }
 
+object EurekaServerSink {
+
+  private val validId = "[A-Za-z0-9._:-]{1,256}".r
+
+  def isValidId(id: String): Boolean = validId.matches(id)
+}
+
 class EurekaServerSink extends NgBackendCall {
 
   override def useDelegates: Boolean  = false
@@ -161,6 +170,22 @@ class EurekaServerSink extends NgBackendCall {
 
   private def notFoundResponse() = {
     emptyBodyResponse(404, Map("Content-Type" -> "application/json")).vfuture
+  }
+
+  private def badIdResponse() = {
+    inMemoryBodyResponse(
+      400,
+      Map("Content-Type" -> "application/json"),
+      Json.obj("error" -> "bad app id or instance id").stringify.byteString
+    ).vfuture
+  }
+
+  // the ids end up in the keys of the datastore. the ones of the path can be url encoded, as some clients do for the ':'
+  private def withId(rawId: String)(
+      f: String => Future[Either[NgProxyEngineError, BackendCallResponse]]
+  ): Future[Either[NgProxyEngineError, BackendCallResponse]] = {
+    val id = Try(UriEncoding.decodePathSegment(rawId, StandardCharsets.UTF_8)).getOrElse(rawId)
+    if (EurekaServerSink.isValidId(id)) f(id) else badIdResponse()
   }
 
   private def successfulResponse(body: Seq[JsValue]) = {
@@ -192,6 +217,7 @@ class EurekaServerSink extends NgBackendCall {
         val rawInstanceId = (instance \ "instance" \ "instanceId").asOpt[String]
 
         rawInstanceId match {
+          case Some(instanceId) if !EurekaServerSink.isValidId(instanceId) => badIdResponse()
           case Some(instanceId) =>
             env.datastores.rawDataStore
               .set(
@@ -497,28 +523,30 @@ class EurekaServerSink extends NgBackendCall {
 
     (ctx.request.method, ctx.request.path) match {
       case ("PUT", r"/eureka/apps/$appId@(.*)/$instanceId@(.*)/status")   =>
-        takeInstanceOutOfService(pluginId, appId, instanceId, ctx.rawRequest.getQueryString("value"))
+        withId(appId) { app =>
+          withId(instanceId)(takeInstanceOutOfService(pluginId, app, _, ctx.rawRequest.getQueryString("value")))
+        }
       case ("PUT", r"/eureka/apps/$appId@(.*)/$instanceId@(.*)/metadata") =>
-        putMetadata(pluginId, appId, instanceId, ctx.request.queryString)
+        withId(appId)(app => withId(instanceId)(putMetadata(pluginId, app, _, ctx.request.queryString)))
       case ("GET", r"/eureka/apps/$appId@(.*)")                           =>
         if (s"$appId".isEmpty)
           getApps(pluginId)
         else
-          getAppWithId(pluginId, appId)
+          withId(appId)(getAppWithId(pluginId, _))
       case ("GET", r"/eureka/apps/$appId@(.*)/$instanceId@(.*)")          =>
-        getAppWithIdAndInstanceId(pluginId, appId, instanceId)
+        withId(appId)(app => withId(instanceId)(getAppWithIdAndInstanceId(pluginId, app, _)))
       case ("GET", r"/eureka/instances/$instanceId@(.*)")                 =>
-        getInstanceWithId(pluginId, instanceId)
+        withId(instanceId)(getInstanceWithId(pluginId, _))
       case ("GET", r"/eureka/vips/$vipAddress@(.*)")                      =>
         getInstancesUnderVipAddress(pluginId, vipAddress)
       case ("GET", r"/eureka/svips/$svipAddress@(.*)")                    =>
         getInstancesUnderSecureVipAddress(pluginId, svipAddress)
       case ("POST", r"/eureka/apps/$appId@(.*)")                          =>
-        createApp(pluginId, appId, ctx.request.hasBody, body, config.evictionTimeout)
+        withId(appId)(createApp(pluginId, _, ctx.request.hasBody, body, config.evictionTimeout))
       case ("DELETE", r"/eureka/apps/$appId@(.*)/$instanceId@(.*)")       =>
-        deleteAppWithId(pluginId, appId, instanceId)
+        withId(appId)(app => withId(instanceId)(deleteAppWithId(pluginId, app, _)))
       case ("PUT", r"/eureka/apps/$appId@(.*)/$instanceId@(.*)")          =>
-        checkHeartbeat(pluginId, appId, instanceId, config.evictionTimeout)
+        withId(appId)(app => withId(instanceId)(checkHeartbeat(pluginId, app, _, config.evictionTimeout)))
       case _                                                              => notFoundResponse()
     }
   }

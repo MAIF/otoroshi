@@ -26,7 +26,7 @@ import scala.concurrent.duration.DurationInt
  * Concrete specs only provide the container and the otoroshi configuration pointing at it,
  * so each one can be run on its own (see PgDatastoreSpec / LettuceDatastoreSpec).
  */
-trait ContainerizedDatastoreSpec extends OtoroshiSpec with BeforeAndAfterAll with SetnxScenarios {
+trait ContainerizedDatastoreSpec extends OtoroshiSpec with BeforeAndAfterAll with SetnxScenarios with KeyPatternScenarios {
 
   def storeName: String
   def container: GenericContainer
@@ -75,6 +75,11 @@ trait ContainerizedDatastoreSpec extends OtoroshiSpec with BeforeAndAfterAll wit
     "set a key for one of the writers that set it at once" in {
       given env: Env = otoroshiComponents.env
       setnxOneWriterOfMany(env.datastores.redis)
+    }
+
+    "find the keys of a pattern" in {
+      given env: Env = otoroshiComponents.env
+      keysOfPatterns(env.datastores.redis)
     }
 
     "set a key again once it expired" in {

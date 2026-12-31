@@ -1065,10 +1065,9 @@ class ReactivePgRedis(
 
   override def keys(pattern: String): Future[Seq[String]] =
     measure("pg.ops.keys") {
-      val processed = pattern.replace("*", ".*")
       querySeq(
-        s"select key from $schemaDotTable where key ~ $$1 and (ttl_starting_at + ttl) > NOW();",
-        Seq(processed)
+        s"select key from $schemaDotTable where key like $$1 and (ttl_starting_at + ttl) > NOW();",
+        Seq(KeyPattern.toSqlLike(pattern))
       ) { row =>
         row.optString("key")
       }

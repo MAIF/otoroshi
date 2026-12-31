@@ -91,6 +91,8 @@ Stacking `JsonSchemaRequestValidator` and `JsonSchemaResponseValidator` on the s
 ## Notes & limitations
 
 - The body is fully buffered in memory before validation. Avoid these plugins on very large or streamed bodies.
-- The schema string is parsed and compiled on every request. For high-throughput routes consider caching at the JVM level (future improvement) or move validation to your backend.
+- The schema is compiled once and kept for ten minutes.
+- A body that asks for too much work is refused like an invalid one, with the error `the document is too complex for the schema`. This is what happens with a deep document and a schema that contains itself in a `oneOf` or an `anyOf`, as each level of the document multiplies the work. A document cannot be nested deeper than 500 levels.
+- At most 100 errors are listed in the answer and in the logs, followed by the number of the others.
 - Only bodies whose `Content-Type` contains `json` (e.g. `application/json`, `application/vnd.api+json`) are validated. Other content types pass through.
 - Format assertions (`format: "email"`, `format: "date-time"`, …) are enabled by default through `SchemaValidatorsConfig.setFormatAssertionsEnabled(true)`.

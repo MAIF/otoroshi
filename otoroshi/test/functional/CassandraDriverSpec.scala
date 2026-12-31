@@ -21,7 +21,7 @@ import scala.jdk.CollectionConverters.*
  * Run it alone with:
  *   sbt 'testOnly functional.CassandraDriverSpec'
  */
-class CassandraDriverSpec extends OtoroshiSpec with BeforeAndAfterAll with SetnxScenarios {
+class CassandraDriverSpec extends OtoroshiSpec with BeforeAndAfterAll with SetnxScenarios with KeyPatternScenarios {
 
   private val cassandraPort = 9042
 
@@ -75,6 +75,11 @@ class CassandraDriverSpec extends OtoroshiSpec with BeforeAndAfterAll with Setnx
     "set a key for one of the writers that set it at once" in {
       given env: Env = otoroshiComponents.env
       setnxOneWriterOfMany(cassandra)
+    }
+
+    "find the keys of a pattern" in {
+      given env: Env = otoroshiComponents.env
+      keysOfPatterns(cassandra)
     }
 
     "set a key again once it expired" in {
