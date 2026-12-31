@@ -381,7 +381,9 @@ class KubernetesNamespacesSpec extends PluginsTestSpecBase {
             "/api/v1/namespaces/team-prod/services/shop"   -> service("team-prod")
           )
         )
-        KubernetesIngressSyncJob.syncIngresses(conf, TypedMap.empty).futureValue
+        KubernetesIngressSyncJob
+          .syncIngresses(conf.copy(ingressRawAnnotationIdentity = true), TypedMap.empty)
+          .futureValue
       }
       def fromIngresses: Map[String, String]                                                                        =
         env.datastores.routeDataStore
