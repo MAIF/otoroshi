@@ -429,7 +429,7 @@ All annotations use the prefix `proxy.otoroshi.io/` and expect JSON-encoded valu
 | `proxy.otoroshi.io/route-flags` | JSON object | Override route boolean flags: `enabled`, `debugFlow`, `capture`, `exportReporting` |
 | `proxy.otoroshi.io/route-groups` | JSON array | Override the Otoroshi group IDs for the route |
 | `proxy.otoroshi.io/route-bound-listeners` | JSON array | Override the Otoroshi bound listener IDs for the route |
-| `proxy.otoroshi.io/route-metadata` | JSON object | Additional key/value metadata merged into the route's metadata |
+| `proxy.otoroshi.io/route-metadata` | JSON object | Additional key/value metadata merged into the route's metadata. The ones written by the sync (`otoroshi-provider`, `kubernetes-name`, `kubernetes-namespace`, `kubernetes-path`, `kubernetes-uid`, `gateway-api-kind`) cannot be changed |
 
 ### Adding plugins via annotations
 

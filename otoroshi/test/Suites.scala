@@ -384,6 +384,12 @@ class KubernetesCrdsKindsTests
       new KubernetesCrdsKindsFetchSpec("InMemory", Configurations.InMemoryConfiguration)
     )
 
+// what the kubernetes jobs write in otoroshi and in the secrets, against a fake kubernetes api server
+class KubernetesSyncTests
+    extends Suites(
+      new KubernetesSyncSpec("InMemory", Configurations.InMemoryConfiguration)
+    )
+
 // rights limited to some kinds of entities, user rights policies and personal admin apikeys
 class UserRightsPoliciesTests
     extends Suites(

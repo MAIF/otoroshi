@@ -1088,6 +1088,10 @@ By default, the job reads every kind of Otoroshi entity, in every namespace it w
 
 With the helm chart, set the `crdsKinds` value the same way.
 
+### Note about `admins` resources
+
+The `password` of an admin should be its BCrypt hash, as anybody who can read the resource can read it. A password written in clear is hashed before it is saved in Otoroshi, and an admin with an empty password is not synced.
+
 ### Note about `apikeys` and `certificates` resources
 
 Apikeys and Certificates are a little bit different than the other resources. They have ability to be defined without their secret part, but with an export setting so otoroshi will generate the secret parts and export the apikey or the certificate to kubernetes secret. Then any app will be able to mount them as volumes (see the full example below)
@@ -1099,7 +1103,11 @@ exportSecret: true
 secretName: the-secret-name
 ```
 
-and omit `clientSecret` for apikey or `publicKey`, `privateKey` for certificates. For certificate you will have to provide a `csr` for the certificate in order to generate it
+and omit `clientSecret` for apikey or `publicKey`, `privateKey` for certificates. An apikey with a `secretName` and without `exportSecret` takes its credentials from this kubernetes secret: it is not synced until the secret exists.
+
+A certificate is only exported in a new secret, or in the one made by a former export of this certificate: any other secret with the same name is left as it is, and an error is logged.
+
+For certificate you will have to provide a `csr` for the certificate in order to generate it
 
 ```yaml
 csr:

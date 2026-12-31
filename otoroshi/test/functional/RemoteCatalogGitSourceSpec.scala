@@ -1,12 +1,18 @@
 package functional
 
+import com.sun.net.httpserver.{HttpExchange, HttpServer}
+import otoroshi.next.catalogs.GitRepository
 import otoroshi.security.IdGenerator
 import play.api.libs.json.*
 
 import java.io.File
+import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
+import java.util.Base64
+import java.util.concurrent.ConcurrentLinkedQueue
 import scala.concurrent.duration.DurationInt
+import scala.jdk.CollectionConverters.*
 import scala.sys.process.*
 import scala.util.Try
 
@@ -23,6 +29,9 @@ class RemoteCatalogGitSourceSpec extends PluginsTestSpecBase {
   private val branchRouteId   = s"git-branch-route-$suffix"
   private val tagCatalogId    = s"remote-catalog_git-tag-$suffix"
   private val branchCatalogId = s"remote-catalog_git-branch-$suffix"
+  private val linksCatalogId  = s"remote-catalog_git-links-$suffix"
+  private val httpCatalogId   = s"remote-catalog_git-http-$suffix"
+  private val catalogIds      = Seq(tagCatalogId, branchCatalogId, linksCatalogId, httpCatalogId)
   private val catalogsPath    = "/apis/catalogs.otoroshi.io/v1/remote-catalogs"
 
   // the clones of the source, see CatalogSourceGit.repoDir
@@ -30,7 +39,7 @@ class RemoteCatalogGitSourceSpec extends PluginsTestSpecBase {
     new File(new File(System.getProperty("java.io.tmpdir"), "otoroshi-remote-catalogs-git"), catalogId)
 
   override def afterAll(): Unit = {
-    Seq(tagCatalogId, branchCatalogId).foreach { id =>
+    catalogIds.foreach { id =>
       Try(
         otoroshiApiCall(
           "POST",
@@ -40,7 +49,7 @@ class RemoteCatalogGitSourceSpec extends PluginsTestSpecBase {
       )
       Try(otoroshiApiCall("DELETE", s"$catalogsPath/$id").futureValue)
     }
-    (Seq(root.toFile) ++ Seq(tagCatalogId, branchCatalogId).map(cacheDir)).foreach(dir => Try(deleteDir(dir)))
+    (Seq(root.toFile) ++ catalogIds.map(cacheDir)).foreach(dir => Try(deleteDir(dir)))
     super.afterAll()
   }
 
@@ -183,6 +192,123 @@ class RemoteCatalogGitSourceSpec extends PluginsTestSpecBase {
     }
     "not take the new commits of the branch when it follows a tag" in {
       sync(tagCatalogId, tagRouteId, "tagged-3")
+    }
+    "make again a clone that has a remote" in {
+      val clone  = cacheDir(tagCatalogId)
+      val config = new File(clone, ".git/config").toPath
+      git(clone, "remote", "add", "origin", "https://user:password@git.oto.tools/repo.git")
+      Files.readString(config) must include("password")
+      sync(tagCatalogId, tagRouteId, "tagged-3")
+      Files.readString(config) must not include "remote"
+    }
+    "only read the files of the repository" in {
+      val routeId = s"git-links-route-$suffix"
+      val outside = root.resolve("outside")
+      Files.createDirectories(outside)
+      val route   = Json.obj(
+        "id"       -> routeId,
+        "kind"     -> "Route",
+        "name"     -> "outside",
+        "frontend" -> Json.obj("domains" -> Json.arr(s"$routeId.oto.tools")),
+        "backend"  -> Json.obj("targets" -> Json.arr(Json.obj("hostname" -> "localhost", "port" -> 8080)))
+      )
+      Files.writeString(outside.resolve("route.json"), Json.stringify(route))
+      Files.writeString(outside.resolve("inside.json"), Json.stringify(route ++ Json.obj("name" -> "inside")))
+      val links   = Files.createDirectories(work.toPath.resolve("links"))
+      def write(name: String, listing: String*): Unit =
+        Files.writeString(links.resolve(name), Json.stringify(Json.toJson(listing)))
+      Files.createDirectories(links.resolve("files"))
+      Files.createSymbolicLink(links.resolve("files/route.json"), outside.resolve("route.json"))
+      Files.createSymbolicLink(links.resolve("dir"), outside)
+      Files.move(outside.resolve("inside.json"), links.resolve("inside.json"))
+      Files.createSymbolicLink(links.resolve("inside-link.json"), Path.of("inside.json"))
+      write("listing-link.json", "./files/route.json")
+      write("listing-path.json", s"${"../" * 40}${outside.toRealPath().toString.stripPrefix("/")}/route.json")
+      write("listing-glob.json", "./dir/*.json")
+      git(work, "add", "-A")
+      git(work, "commit", "--quiet", "-m", "links")
+      git(work, "push", "--quiet", "origin", "main")
+
+      def deployed(path: String): (JsObject, String) = {
+        otoroshiApiCall("DELETE", s"/api/routes/$routeId").futureValue
+        val json     = catalog(linksCatalogId, "main", path)
+        otoroshiApiCall("DELETE", s"$catalogsPath/$linksCatalogId").futureValue
+        otoroshiApiCall("POST", catalogsPath, Some(json)).futureValue._2 mustBe 201
+        env.adminExtensions.syncStates().futureValue
+        val (body, _) = otoroshiApiCall(
+          "POST",
+          "/api/extensions/remote-catalogs/_deploy",
+          Some(Json.arr(Json.obj("id" -> linksCatalogId, "args" -> Json.obj())))
+        ).futureValue
+        (body.as[Seq[JsObject]].head, routeName(routeId))
+      }
+      Seq(
+        "links/files",
+        "links/files/route.json",
+        "links/dir",
+        "links/dir/route.json",
+        "links/listing-link.json",
+        "links/listing-path.json",
+        "links/listing-glob.json",
+        s"${"../" * 40}${outside.toRealPath().toString.stripPrefix("/")}/route.json"
+      ).foreach { path =>
+        val (report, name) = deployed(path)
+        withClue(s"$path: $report ") {
+          name mustBe ""
+          (report \ "error").asOpt[String] must not be Some("catalog not found")
+        }
+      }
+      // a link to another file of the repository is one of its files
+      deployed("links/inside-link.json")._2 mustBe "inside"
+      otoroshiApiCall("DELETE", s"/api/routes/$routeId").futureValue
+    }
+    "give its credentials to the repository only" in {
+      val authorizations = new ConcurrentLinkedQueue[String]()
+      val server         = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
+      server.createContext(
+        "/",
+        (exchange: HttpExchange) => {
+          authorizations.add(Option(exchange.getRequestHeaders.getFirst("Authorization")).getOrElse("--"))
+          exchange.sendResponseHeaders(404, -1)
+          exchange.close()
+        }
+      )
+      server.start()
+      try {
+        val repo      = s"http://git-user:git-password@127.0.0.1:${server.getAddress.getPort}/repo.git"
+        val json      = catalog(httpCatalogId, "main", "") ++
+          Json.obj("source_config" -> Json.obj("repo" -> repo, "branch" -> "main", "path" -> ""))
+        otoroshiApiCall("POST", catalogsPath, Some(json)).futureValue._2 mustBe 201
+        env.adminExtensions.syncStates().futureValue
+        val (body, _) = otoroshiApiCall(
+          "POST",
+          "/api/extensions/remote-catalogs/_deploy",
+          Some(Json.arr(Json.obj("id" -> httpCatalogId, "args" -> Json.obj())))
+        ).futureValue
+        val expected  = Base64.getEncoder.encodeToString("git-user:git-password".getBytes(StandardCharsets.UTF_8))
+        authorizations.asScala.toSet mustBe Set(s"Basic $expected")
+        Json.stringify(body) must include("git fetch failed")
+        Json.stringify(body) must not include "git-password"
+        Files.readString(new File(cacheDir(httpCatalogId), ".git/config").toPath) must not include "git-password"
+      } finally {
+        server.stop(0)
+      }
+    }
+    "keep the credentials apart from the url of the repository" in {
+      def repository(repo: String, more: (String, String)*): GitRepository = GitRepository.from(
+        JsObject((Seq("repo" -> repo) ++ more).map { case (key, value) => key -> JsString(value) })
+      )
+      val url                                                              = "https://git.oto.tools/acme/repo.git"
+      repository(url) mustBe GitRepository(url, None)
+      repository(url, "token" -> "abc") mustBe GitRepository(url, Some("abc:"))
+      repository(url, "token" -> "abc", "username" -> "oauth2") mustBe GitRepository(url, Some("oauth2:abc"))
+      repository("https://jane:p%40ss+word@git.oto.tools/acme/repo.git") mustBe GitRepository(url, Some("jane:p@ss+word"))
+      repository("https://abc@git.oto.tools/acme/repo.git") mustBe GitRepository(url, Some("abc:"))
+      repository("https://old@git.oto.tools/acme/repo.git", "token" -> "abc") mustBe GitRepository(url, Some("abc:"))
+      repository("git@git.oto.tools:acme/repo.git", "token" -> "abc") mustBe
+        GitRepository("git@git.oto.tools:acme/repo.git", None)
+      repository("ssh://git@git.oto.tools/acme/repo.git") mustBe
+        GitRepository("ssh://git@git.oto.tools/acme/repo.git", None)
     }
   }
 }

@@ -153,11 +153,19 @@
                         }
                     ]
                 }
+            },
+            "secret": {
+                "type": "password",
+                "label": "Secret",
+                "props": {
+                    "help": "The secret of the webhook, as set in the git provider. The calls that do not prove they know it are refused"
+                }
             }
         },
         "config_flow": [
             "catalog_refs",
-            "source_type"
+            "source_type",
+            "secret"
         ],
         "no_js_form": true,
         "plugin_type": "ng",

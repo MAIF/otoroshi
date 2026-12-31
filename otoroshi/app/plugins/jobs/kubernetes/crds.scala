@@ -23,6 +23,7 @@ import otoroshi.security.IdGenerator
 import otoroshi.ssl.pki.models.GenCsrQuery
 import otoroshi.ssl.{Cert, DynamicSSLEngineProvider}
 import otoroshi.tcp.TcpService
+import otoroshi.utils.crypto.BCryptHelper
 import otoroshi.utils.http.DN
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.utils.{RegexPool, TypedMap}
@@ -337,6 +338,11 @@ class ClientSupportTest extends Job {
     ().future
   }
 }*/
+
+object ClientSupport {
+  // the client secret of an apikey whose kubernetes secret does not exist: such an apikey is not synced
+  val missingApikeySecret = "secret-not-found"
+}
 
 class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: ExecutionContext, env: Env) {
 
@@ -659,22 +665,22 @@ class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: Exec
             val path                      = s"$namespace/$name"
             val apiKeyOpt: Option[ApiKey] = apikeys
               .filter(_.metadata.get("otoroshi-provider").contains("kubernetes-crds"))
+              // synced before its kubernetes secret was there, by a previous version
+              .filterNot(_.clientSecret == ClientSupport.missingApikeySecret)
               .find(_.metadata.get("kubernetes-path").contains(res.path))
-            val secretOpt                 = secrets.find(_.path == path)
-            val possibleClientSecret      = if (shouldExport) IdGenerator.token(128) else "secret-not-found"
-            val clientId                  = apiKeyOpt
-              .map(_.clientId)
+            val fromSecret                = for {
+              secret       <- secrets.find(_.path == path)
+              clientId     <- (secret.raw \ "data" \ "clientId").asOpt[String].map(_.fromBase64)
+              clientSecret <- (secret.raw \ "data" \ "clientSecret").asOpt[String].map(_.fromBase64)
+            } yield (clientId, clientSecret)
+            val (clientId, clientSecret)  = apiKeyOpt
+              .map(apikey => (apikey.clientId, apikey.clientSecret))
+              .orElse(fromSecret)
               .getOrElse(
-                secretOpt
-                  .map(s => (s.raw \ "data" \ "clientId").as[String].applyOn(_.fromBase64))
-                  .getOrElse(IdGenerator.token(64))
-              )
-            val clientSecret              = apiKeyOpt
-              .map(_.clientSecret)
-              .getOrElse(
-                secretOpt
-                  .map(s => (s.raw \ "data" \ "clientSecret").as[String].applyOn(_.fromBase64))
-                  .getOrElse(possibleClientSecret)
+                (
+                  IdGenerator.token(64),
+                  if (shouldExport) IdGenerator.token(128) else ClientSupport.missingApikeySecret
+                )
               )
             if (shouldExport) {
               registerApkToExport(
@@ -1285,6 +1291,11 @@ class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: Exec
         ApiKey._fmt,
         (a, b) => customizeApiKey(a, b, otoApikeySecrets, apikeys, registerApkToExport)
       )
+      .map(_.filter { apikey =>
+        val synced = apikey.typed.clientSecret != ClientSupport.missingApikeySecret
+        if (!synced) logger.warn(s"the apikey ${apikey.path} is not synced: its secret does not exist, or has no credentials")
+        synced
+      })
       .map {
         case apikeys if conf.syncDaikokuApikeysOnly =>
           apikeys.filter(_.typed.metadata.contains("daikoku_integration_token"))
@@ -1455,6 +1466,36 @@ object KubernetesCRDsJob {
       (value, () => save(value))
     }
   }
+
+  // a password can be written in clear in a resource, only its hash is stored. a hash is different each time it is made:
+  // the stored one is kept as long as it is the one of the password, for the admin not to change at each sync
+  private[kubernetes] def withStoredPasswords(
+      admins: Seq[OtoResHolder[SimpleOtoroshiAdmin]],
+      stored: Seq[SimpleOtoroshiAdmin]
+  ): Seq[OtoResHolder[SimpleOtoroshiAdmin]] = {
+    val hashes = stored.map(admin => (admin.username, admin.password)).toMap
+    admins.map { admin =>
+      val password = admin.typed.password
+      hashes.get(admin.typed.username) match {
+        case Some(hash)
+            if !BCryptHelper.isHash(password) && BCryptHelper.isHash(hash) && BCryptHelper.checkpw(password, hash) =>
+          admin.copy(typed = admin.typed.copy(password = hash))
+        case _ => admin
+      }
+    }
+  }
+
+  private[kubernetes] def saveAdmin(
+      admin: SimpleOtoroshiAdmin
+  )(using env: Env, ec: ExecutionContext): Future[Boolean] =
+    SimpleOtoroshiAdmin
+      .writeValidator(admin, admin.json, None, "admin", admin.username.some, WriteAction.Update, env)
+      .flatMap {
+        case Left(error)  =>
+          logger.error(s"the admin '${admin.username}' is not synced: ${error.select("error").asOpt[String].getOrElse("--")}")
+          false.vfuture
+        case Right(valid) => env.datastores.simpleAdminDataStore.registerUser(valid)
+      }
 
   def getNamespaces(client: KubernetesClient, conf: KubernetesConfig)(using
       env: Env,
@@ -1698,10 +1739,10 @@ object KubernetesCRDsJob {
         ),
         EntityBatch(
           "SimpleAdmin",
-          compareAndSave(ctx.kubernetes.simpleAdmins)(
+          compareAndSave(withStoredPasswords(ctx.kubernetes.simpleAdmins, ctx.otoroshi.simpleAdmins))(
             ctx.otoroshi.simpleAdmins,
             v => v.username,
-            v => env.datastores.simpleAdminDataStore.registerUser(v)
+            v => saveAdmin(v)
           )
         ),
         EntityBatch(
@@ -1890,7 +1931,13 @@ object KubernetesCRDsJob {
       _ <-
         ctx.otoroshi.apiKeys
           .filter(sg => managedByCrds(conf, "apikeys", sg.metadata))
-          .filterNot(sg => ctx.kubernetes.apiKeys.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path)))
+          .filterNot(sg =>
+            ctx.kubernetes.apiKeys.exists(ssg =>
+              sg.metadata.get("kubernetes-path").contains(ssg.path) &&
+              // once its kubernetes secret is there, the apikey has the client id of this secret
+              (sg.clientSecret != ClientSupport.missingApikeySecret || sg.clientId == ssg.typed.clientId)
+            )
+          )
           .map(_.clientId)
           .debug(seq => logger.info(s"Will delete ${seq.size} out of date apikey entities"))
           .applyOn(env.datastores.apiKeyDataStore.deleteByIds)
@@ -2100,6 +2147,11 @@ object KubernetesCRDsJob {
 
     logger.info(s"will export ${certs.size} certificates as secrets")
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
+    // the id of a certificate can change after its first export: a secret keeps the one it was exported with
+    val knownCerts                                         =
+      (ctx.otoroshi.certificates.map(_.id) ++ ctx.kubernetes.certificates.map(_.typed.id)).toSet
+    def exportedFrom(secret: KubernetesSecret, cert: Cert): Boolean =
+      secret.metaKind.contains("crd/cert") && secret.metaId.exists(id => id == cert.id || !knownCerts.contains(id))
     Source(certs.toList)
       .mapAsync(1) { case (namespace, name, cert) =>
         clientSupport.client.fetchSecret(namespace, name).flatMap {
@@ -2119,12 +2171,18 @@ object KubernetesCRDsJob {
               "crd/cert",
               cert.id
             )
+          case Some(secret) if !exportedFrom(secret, cert) =>
+            updatedSecrets.updateAndGet(seq => seq :+ (namespace, name))
+            logger.error(
+              s"unable to export certificate ${cert.id} as secret $namespace/$name, because secret already exists and is not the export of this certificate"
+            )
+            ().future
           case Some(secret) =>
-            val chain      = (secret.raw \ "data" \ "tls.crt").as[String].applyOn(s => s.fromBase64)
-            val privateKey = (secret.raw \ "data" \ "tls.key").as[String].applyOn(s => s.fromBase64)
+            val chain      = (secret.raw \ "data" \ "tls.crt").asOpt[String].map(s => s.fromBase64)
+            val privateKey = (secret.raw \ "data" \ "tls.key").asOpt[String].map(s => s.fromBase64)
             //if ((chain != cert.chain) || (privateKey != cert.privateKey)) {
             updatedSecrets.updateAndGet(seq => seq :+ (namespace, name))
-            if (!(chain == cert.chain && privateKey == cert.privateKey)) {
+            if (!(chain.contains(cert.chain) && privateKey.contains(cert.privateKey))) {
               logger.info(s"updating secret: $namespace/$name")
               clientSupport.client.updateSecret(
                 namespace,
@@ -2143,6 +2201,10 @@ object KubernetesCRDsJob {
             } else {
               ().future
             }
+        }.recover { case e: Throwable =>
+          // the next exports do not depend on this one
+          logger.error(s"error while exporting certificate ${cert.id} as secret $namespace/$name", e)
+          ()
         }
       }
       .runWith(Sink.ignore)

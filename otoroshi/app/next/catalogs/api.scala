@@ -1,5 +1,7 @@
 package otoroshi.next.catalogs
 
+import org.apache.commons.codec.binary.Hex
+import org.apache.pekko.util.ByteString
 import org.joda.time.DateTime
 import otoroshi.api.{Resource, WriteAction}
 import otoroshi.env.Env
@@ -7,6 +9,7 @@ import otoroshi.events.{AdminApiEvent, Audit, AuditEvent}
 import otoroshi.models.{ApiKey, BackOfficeUser, EntityLocation, PrivateAppsUser}
 import otoroshi.next.models.{Api, NgRoute}
 import otoroshi.utils.cache.types.UnboundedTrieMap
+import otoroshi.utils.crypto.Signatures
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.JsError.toJson
@@ -14,6 +17,9 @@ import play.api.libs.json.*
 import play.api.mvc.Results
 import otoroshi.utils.yaml.Yaml
 
+import java.nio.charset.StandardCharsets
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Success, Try}
 
@@ -82,6 +88,9 @@ object RemoteEntity {
 trait CatalogSource {
   def sourceKind: String
   def supportsWebhook: Boolean
+  // whether a webhook was sent by somebody who knows the secret: most of the forges sign the body with it
+  def webhookVerify(headers: Map[String, String], body: ByteString, secret: String): Boolean =
+    WebhookSignature.verify(headers, body, secret)
   def webhookDeploySelect(possibleCatalogs: Seq[RemoteCatalog], payload: JsValue)(using
       ec: ExecutionContext,
       env: Env
@@ -94,6 +103,27 @@ trait CatalogSource {
       ec: ExecutionContext,
       env: Env
   ): Future[Either[JsValue, Seq[RemoteEntity]]]
+}
+
+object WebhookSignature {
+
+  // github, bitbucket (cloud and server), forgejo and gitea. github also sends a sha1 signature in x-hub-signature,
+  // which is not one of these
+  private val headerNames = Set("x-hub-signature-256", "x-hub-signature", "x-forgejo-signature", "x-gitea-signature")
+
+  def sign(body: ByteString, secret: String): String = {
+    val mac = Mac.getInstance("HmacSHA256")
+    mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
+    Hex.encodeHexString(mac.doFinal(body.toArray))
+  }
+
+  def verify(headers: Map[String, String], body: ByteString, secret: String): Boolean = {
+    lazy val expected = sign(body, secret)
+    headers.exists { case (name, value) =>
+      headerNames.contains(name.toLowerCase) &&
+      Signatures.constantTimeEquals(expected, value.trim.toLowerCase.stripPrefix("sha256="))
+    }
+  }
 }
 
 object CatalogSources {
