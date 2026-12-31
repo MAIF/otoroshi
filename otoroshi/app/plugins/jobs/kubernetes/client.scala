@@ -852,13 +852,15 @@ class KubernetesClient(val config: KubernetesConfig, env: Env) {
       }
   }
 
+  // annotations: the ones to keep, they are all replaced
   def updateSecret(
       namespace: String,
       name: String,
       typ: String,
       data: JsObject,
       kind: String,
-      id: String
+      id: String,
+      annotations: Map[String, String] = Map.empty
   ): Future[Option[KubernetesSecret]] = {
     val cli: WSRequest = client(s"/api/v1/namespaces/$namespace/secrets/$name", false)
     val req            = cli
@@ -873,10 +875,10 @@ class KubernetesClient(val config: KubernetesConfig, env: Env) {
           "kind"       -> "Secret",
           "metadata"   -> Json.obj(
             "name"        -> name,
-            "annotations" -> Json.obj(
+            "annotations" -> (Json.toJsObject(annotations) ++ Json.obj(
               "otoroshi.io/kind" -> kind,
               "otoroshi.io/id"   -> id
-            )
+            ))
           ),
           "type"       -> typ,
           "data"       -> data

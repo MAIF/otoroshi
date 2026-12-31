@@ -385,7 +385,9 @@ class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: Exec
       metaExtr: T => Map[String, String],
       idExtr: T => String
   ): Option[T] = {
-    val existingById     = entities.find(s => res.metaId.contains(idExtr(s)))
+    // an entity the resource cannot use is not read either: the resource is refused when it is saved
+    val existingById     =
+      entities.find(s => res.metaId.contains(idExtr(s)) && KubernetesIds.canUse(client.config, metaExtr(s), res))
     val existingKubePath = entities
       .filter(e => metaExtr(e).get("otoroshi-provider").contains("kubernetes-crds"))
       .find(e => metaExtr(e).get("kubernetes-path").contains(res.path))
@@ -651,17 +653,26 @@ class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: Exec
             )
           }
           case Some(v) => {
-            val parts                     = v.split("/").toList.map(_.trim)
+            val parts                     = v.split("/", -1).toList.map(_.trim)
             val name                      = if (parts.size == 2) parts.last else v
             val namespace                 = if (parts.size == 2) parts.head else res.namespace
             val path                      = s"$namespace/$name"
+            // a secret of another namespace has to accept the one of the resource, to be read and to be written
+            val usable                    = parts.size <= 2 && parts.forall(KubernetesSecret.isValidName) && (
+              namespace == res.namespace || secrets.exists(s => s.path == path && s.isUsableFrom(res.namespace))
+            )
+            if (!usable) {
+              logger.error(
+                s"the apikey ${res.path} cannot use the secret '$v': a secret of another namespace must exist, be of type 'otoroshi.io/apikey-secret', and have '${res.namespace}' in its '${KubernetesSecret.allowedNamespacesKey}' annotation"
+              )
+            }
             val apiKeyOpt: Option[ApiKey] = apikeys
               .filter(_.metadata.get("otoroshi-provider").contains("kubernetes-crds"))
               // synced before its kubernetes secret was there, by a previous version
               .filterNot(_.clientSecret == ClientSupport.missingApikeySecret)
               .find(_.metadata.get("kubernetes-path").contains(res.path))
             val fromSecret                = for {
-              secret       <- secrets.find(_.path == path)
+              secret       <- secrets.find(_.path == path) if usable
               clientId     <- (secret.raw \ "data" \ "clientId").asOpt[String].map(_.fromBase64)
               clientSecret <- (secret.raw \ "data" \ "clientSecret").asOpt[String].map(_.fromBase64)
             } yield (clientId, clientSecret)
@@ -671,10 +682,10 @@ class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: Exec
               .getOrElse(
                 (
                   IdGenerator.token(64),
-                  if (shouldExport) IdGenerator.token(128) else ClientSupport.missingApikeySecret
+                  if (shouldExport && usable) IdGenerator.token(128) else ClientSupport.missingApikeySecret
                 )
               )
-            if (shouldExport) {
+            if (shouldExport && usable) {
               registerApkToExport(
                 namespace,
                 name,
@@ -714,8 +725,9 @@ class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: Exec
       )
   }
 
+  // the certificate already made for this resource: the one of another resource has its own private key
   private[kubernetes] def foundACertWithSameIdAndCsr(
-      id: String,
+      res: KubernetesOtoroshiResource,
       csrJson: JsValue,
       caOpt: Option[Cert],
       certs: Seq[Cert]
@@ -723,6 +735,7 @@ class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: Exec
     certs
       //.find(c => c.id == id)
       .filter(_.entityMetadata.get("otoroshi-provider").contains("kubernetes-crds"))
+      .filter(_.entityMetadata.get(KubernetesIds.pathKey).contains(res.path))
       .filter(_.entityMetadata.get("csr").contains(csrJson.stringify))
       .filter(c => caOpt.map(_.id) == c.caRef)
       .headOption
@@ -783,8 +796,12 @@ class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: Exec
         }
       )
       .applyOn { s =>
-        val shouldExport = (s \ "exportSecret").asOpt[Boolean].getOrElse(false)
         val secretName   = (s \ "secretName").asOpt[String].getOrElse(res.name + "-secret")
+        val validName    = KubernetesSecret.isValidName(secretName)
+        val shouldExport = (s \ "exportSecret").asOpt[Boolean].getOrElse(false) && validName
+        if (!validName) {
+          logger.error(s"the certificate ${res.path} is not exported: '$secretName' is not the name of a secret")
+        }
         (s \ "csr").asOpt[JsValue] match {
           case None          => s
           case Some(csrJson) => {
@@ -795,7 +812,7 @@ class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: Exec
                   cert.id == dn || cert.certificate.exists(c => DN(c.getSubjectX500Principal.getName).isEqualsTo(DN(dn)))
                 }
             }
-            val maybeCert = foundACertWithSameIdAndCsr(id, csrJson, caOpt.map(_._2), certs)
+            val maybeCert = foundACertWithSameIdAndCsr(res, csrJson, caOpt.map(_._2), certs)
             if (maybeCert.isDefined) {
               val c = maybeCert.get
               if (shouldExport) registerCertToExport(res.namespace, secretName, c)
@@ -1443,19 +1460,26 @@ object KubernetesCRDsJob {
   private val shouldRunNext    = new AtomicBoolean(false)
   private val lastDnsConfigRef = new AtomicReference[String]("--")
 
-  // the entities to write, by id, with what writes them. The one whose id belongs to another resource fails
+  // the entities to write, by id, with what writes them. The one whose id belongs to another resource, or to an entity
+  // that comes from no resource, fails. adopts: when a resource can take over such an entity anyway
   def compareAndSave[T](
       entities: Seq[OtoResHolder[T]]
   )(
       all: => Seq[T],
       id: T => String,
       metadata: T => Map[String, String],
-      save: T => Future[Boolean]
-  ): Seq[(String, () => Future[Boolean])] = {
+      save: T => Future[Boolean],
+      adopts: (OtoResHolder[T], T) => Boolean = (_: OtoResHolder[T], _: T) => false
+  )(using conf: KubernetesConfig): Seq[(String, () => Future[Boolean])] = {
     val existing = all.map(v => (id(v), v)).toMap
     val kube     = entities.map(e => (id(e.typed), e))
+    def notAdopted(key: String, e: OtoResHolder[T]): Boolean = existing.get(key).exists { stored =>
+      !metadata(stored).contains(KubernetesIds.pathKey) &&
+      !KubernetesIds.canAdopt(conf, e.namespace) &&
+      !adopts(e, stored)
+    }
     val holders  = KubernetesIds.holders(
-      kube.map { case (key, e) => KubernetesIdClaim(key, e.path, e.createdAt) },
+      kube.collect { case (key, e) if !notAdopted(key, e) => KubernetesIdClaim(key, e.path, e.createdAt) },
       existing.flatMap { case (key, value) => metadata(value).get(KubernetesIds.pathKey).map(path => (key, path)) }
     )
     kube.filter { case (key, e) =>
@@ -1465,6 +1489,8 @@ object KubernetesCRDsJob {
         case _                                               => true
       }
     } map {
+      case (key, e) if notAdopted(key, e)     =>
+        (key, () => Future.failed(new KubernetesEntityNotAdopted(key, e.path)))
       case (key, e) if holders(key) != e.path =>
         (key, () => Future.failed(new KubernetesIdHeldByAnother(key, e.path, holders(key))))
       case (key, e)                           => (key, () => save(e.typed))
@@ -1706,6 +1732,7 @@ object KubernetesCRDsJob {
       ec: ExecutionContext
   ): Future[SyncReport] = {
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
+    given KubernetesConfig                                 = conf
 
     if (ctx.kubernetes.globalConfigs.size > 1) {
       Future.failed(new RuntimeException("There can only be one GlobalConfig entity !"))
@@ -1732,7 +1759,14 @@ object KubernetesCRDsJob {
       val entityBatches = Seq(
         EntityBatch(
           "GlobalConfig",
-          compareAndSave(ctx.kubernetes.globalConfigs)(ctx.otoroshi.globalConfigs, _ => "global", _ => Map.empty, _.save())
+          compareAndSave(ctx.kubernetes.globalConfigs)(
+            ctx.otoroshi.globalConfigs,
+            _ => "global",
+            _ => Map.empty,
+            _.save(),
+            // there is only one, that is always there
+            (_, _) => true
+          )
         ),
         EntityBatch(
           "SimpleAdmin",
@@ -1797,7 +1831,15 @@ object KubernetesCRDsJob {
         //[REMOVE SERVICEDESC] ),
         EntityBatch(
           "ApiKey",
-          compareAndSave(ctx.kubernetes.apiKeys)(ctx.otoroshi.apiKeys, _.clientId, _.metadata, _.save())
+          compareAndSave(ctx.kubernetes.apiKeys)(
+            ctx.otoroshi.apiKeys,
+            _.clientId,
+            _.metadata,
+            _.save(),
+            // daikoku makes the apikey, and gives its token to the one that writes the resource
+            (e, stored) =>
+              (e.spec \ "daikokuToken").asOpt[String].exists(stored.metadata.get("daikoku_integration_token").contains)
+          )
         ),
         EntityBatch("Route", compareAndSave(ctx.kubernetes.routes)(ctx.otoroshi.routes, _.id, _.metadata, _.save())),
         EntityBatch(
@@ -2152,7 +2194,8 @@ object KubernetesCRDsJob {
                   "bearer"          -> apikey.toBearer().base64
                 ),
                 "crd/apikey",
-                apikey.clientId
+                apikey.clientId,
+                secret.sharing
               )
             } else {
               if (!kind.contains("otoroshi.io/apikey-secret")) {
@@ -2324,7 +2367,9 @@ object KubernetesCRDsJob {
       updatedSecretsRef: AtomicReference[Seq[(String, String)]]
   )(using env: Env, ec: ExecutionContext): Future[Unit] = {
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
-    val lastSecrets  = updatedSecretsRef.get().map(t => t._1 + "/" + t._2)
+    // a secret an apikey names in another namespace, and cannot write anymore, is left as it is
+    val namedSecrets = ctx.kubernetes.apiKeys.flatMap(a => (a.spec \ "secretName").asOpt[String]).filter(_.contains("/"))
+    val lastSecrets  = updatedSecretsRef.get().map(t => t._1 + "/" + t._2) ++ namedSecrets
     clientSupport.client.fetchSecrets().flatMap { allSecretsRaw =>
       val allSecrets = allSecretsRaw.filter(_.metaId.isDefined).map(_.path)
       val outOfSync  = allSecrets.filterNot(v => lastSecrets.contains(v))

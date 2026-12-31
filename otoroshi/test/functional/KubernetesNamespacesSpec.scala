@@ -303,10 +303,12 @@ class KubernetesNamespacesSpec extends PluginsTestSpecBase {
       resources.set(Map(path -> items(theirs(), annotated(shared))))
       sync().failureCount mustBe 1
       holderOf(shared) mustBe Some("team-prod/api")
-      // a route made by hand is still taken over
+      // a route made by hand is taken over from the namespaces that can do it
       storeRoute("made-by-hand", Map.empty)
       resources.set(Map(path -> items(theirs(), annotated("made-by-hand"))))
-      sync().successCount mustBe 1
+      sync().failureCount mustBe 1
+      holderOf("made-by-hand") mustBe None
+      sync(conf.copy(crdsAdoptionNamespaces = Seq("team"))).successCount mustBe 1
       holderOf("made-by-hand") mustBe Some("team/annotated")
       dropRoutes(shared, "made-by-hand")
     }

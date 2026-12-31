@@ -170,7 +170,13 @@ class KubernetesSyncSpec(name: String, configurationSpec: => Configuration) exte
     val username = "kube-admin@oto.tools"
 
     def admin(password: String): OtoResHolder[SimpleOtoroshiAdmin] = {
-      val spec = Json.obj("username" -> username, "password" -> password, "label" -> "kube admin", "createdAt" -> 0)
+      val spec = Json.obj(
+        "username"  -> username,
+        "password"  -> password,
+        "label"     -> "kube admin",
+        "createdAt" -> 0,
+        "metadata"  -> Json.obj("otoroshi-provider" -> "kubernetes-crds", "kubernetes-path" -> "apps/kube-admin")
+      )
       OtoResHolder(resource("Admin", "kube-admin", spec), SimpleOtoroshiAdmin.reads(spec).get)
     }
 

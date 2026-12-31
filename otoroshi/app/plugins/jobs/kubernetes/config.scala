@@ -158,6 +158,8 @@ case class KubernetesConfig(
     ingressEndpointPublishedService: Option[String],
     crds: Boolean,
     crdsOverride: Boolean,
+    // the namespaces, besides otoroshiNamespace, whose resources can take over an entity that comes from no resource
+    crdsAdoptionNamespaces: Seq[String],
     crdsKinds: KubernetesCrdsKinds,
     syncDaikokuApikeysOnly: Boolean,
     restartDependantDeployments: Boolean,
@@ -354,6 +356,7 @@ object KubernetesConfig {
           ingresses = (conf \ "ingresses").asOpt[Boolean].getOrElse(true),
           crds = (conf \ "crds").asOpt[Boolean].getOrElse(true),
           crdsOverride = (conf \ "crdsOverride").asOpt[Boolean].getOrElse(false),
+          crdsAdoptionNamespaces = (conf \ "crdsAdoptionNamespaces").asOpt[Seq[String]].getOrElse(Seq.empty),
           crdsKinds = KubernetesCrdsKinds.read(conf),
           kubeLeader = (conf \ "kubeLeader").asOpt[Boolean].getOrElse(false),
           restartDependantDeployments = (conf \ "restartDependantDeployments").asOpt[Boolean].getOrElse(false),
@@ -471,6 +474,7 @@ object KubernetesConfig {
           coreDnsAzure = (conf \ "coreDnsAzure").asOpt[Boolean].getOrElse(false),
           crds = (conf \ "crds").asOpt[Boolean].getOrElse(true),
           crdsOverride = (conf \ "crdsOverride").asOpt[Boolean].getOrElse(false),
+          crdsAdoptionNamespaces = (conf \ "crdsAdoptionNamespaces").asOpt[Seq[String]].getOrElse(Seq.empty),
           crdsKinds = KubernetesCrdsKinds.read(conf),
           kubeLeader = (conf \ "kubeLeader").asOpt[Boolean].getOrElse(false),
           restartDependantDeployments = (conf \ "restartDependantDeployments").asOpt[Boolean].getOrElse(false),
@@ -557,6 +561,7 @@ object KubernetesConfig {
         "ingresses"                            -> true,
         "crds"                                 -> true,
         "crdsOverride"                         -> false, // when enabled crds always win, we do not try to read what's in datastore and merge
+        "crdsAdoptionNamespaces"               -> Json.arr(),
         // the kinds of entities read, globally and by namespace (patterns of namespaces), the namespaces only narrow
         "crdsKinds"                            -> Json.obj(
           "include"    -> Json.arr("*"),
@@ -650,6 +655,7 @@ object KubernetesConfig {
       ">>>CRDs",
       "crds",
       "crdsKinds",
+      "crdsAdoptionNamespaces",
       "syncDaikokuApikeysOnly",
       "restartDependantDeployments",
       "useProxyState",
@@ -816,6 +822,12 @@ object KubernetesConfig {
       "Kinds of entities",
       "The kinds of entities (plural names of the crds, or patterns like * or *-plugins) the job reads: globally with include and exclude, and by namespace (patterns of namespaces) with namespaces. The rules of a namespace only narrow the global ones. The job neither writes nor deletes the entities of the kinds it does not read".some,
       more = Json.obj("height" -> "200px")
+    )
+    ++ makeFormField(
+      "crdsAdoptionNamespaces",
+      "array",
+      "Adoption namespaces",
+      "The namespaces, besides the one of otoroshi, whose resources can take over an entity that was not made from a resource".some
     )
     ++ makeFormField(
       "syncDaikokuApikeysOnly",

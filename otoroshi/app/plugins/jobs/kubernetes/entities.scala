@@ -176,6 +176,28 @@ case class KubernetesSecret(raw: JsValue) extends KubernetesEntity {
   lazy val stringData: Option[Map[String, String]] = (raw \ "stringData").asOpt[Map[String, String]]
   lazy val hasStringData: Boolean                  = stringData.isDefined
   def cert: KubernetesCertSecret                   = KubernetesCertSecret(raw)
+
+  // the annotation of a secret that the resources of other namespaces can use. The other annotations are not kept when
+  // it is written
+  lazy val sharing: Map[String, String] =
+    annotations.view.filterKeys(_ == KubernetesSecret.allowedNamespacesKey).toMap
+
+  // whether the resources of a namespace can use this secret
+  def isUsableFrom(from: String): Boolean =
+    namespace == from || annotations
+      .get(KubernetesSecret.allowedNamespacesKey)
+      .exists(_.split(",").exists(p => p.trim.nonEmpty && KubernetesCrdsKinds.matches(p, from)))
+}
+
+object KubernetesSecret {
+
+  // the namespaces, or patterns of namespaces, whose resources can use a secret, separated by commas
+  val allowedNamespacesKey = "otoroshi.io/allowed-namespaces"
+
+  private val validName = "[a-z0-9]([-a-z0-9.]*[a-z0-9])?".r
+
+  // the names written in a resource end in the urls of the api server
+  def isValidName(name: String): Boolean = validName.matches(name)
 }
 
 case class OtoResHolder[T](raw: JsValue, typed: T) extends KubernetesEntity
@@ -197,6 +219,18 @@ object KubernetesIds {
       (id, stored.getOrElse(id, sameId.minBy(claim => (claim.createdAt, claim.path)).path))
     }
 
+  // whether a resource can use an entity that is already there: it comes from this resource, or it comes from none and
+  // the namespace of the resource can take it over
+  def canUse(conf: KubernetesConfig, metadata: Map[String, String], resource: KubernetesEntity): Boolean =
+    metadata.get(pathKey) match {
+      case Some(path) => path == resource.path
+      case None       => canAdopt(conf, resource.namespace)
+    }
+
+  def canAdopt(conf: KubernetesConfig, namespace: String): Boolean =
+    namespace == conf.otoroshiNamespace ||
+    conf.crdsAdoptionNamespaces.exists(pattern => KubernetesCrdsKinds.matches(pattern, namespace))
+
   def refusal(id: String, path: String, holder: String): String =
     s"the resource $path is not synced: the id '$id' is the one of the resource $holder"
 
@@ -205,6 +239,12 @@ object KubernetesIds {
   def isIn(onlyIn: Option[Seq[String]], metadata: Map[String, String]): Boolean =
     onlyIn.forall(namespaces => namespaces.contains("*") || metadata.get(namespaceKey).exists(namespaces.contains))
 }
+
+class KubernetesEntityNotAdopted(id: String, path: String)
+    extends RuntimeException(
+      s"the resource $path is not synced: the entity '$id' already exists and does not come from it. The namespaces that can take over such an entity are the one of otoroshi, and the ones of crdsAdoptionNamespaces in the kubernetes configuration"
+    )
+    with NoStackTrace
 
 class KubernetesIdHeldByAnother(id: String, path: String, holder: String)
     extends RuntimeException(KubernetesIds.refusal(id, path, holder))

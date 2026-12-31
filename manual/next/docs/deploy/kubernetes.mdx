@@ -1029,6 +1029,7 @@ the configuration can have the following values
     "defaultGroup": "default", // the group to put services in otoroshi
     "ingresses": false, // sync ingresses
     "crds": true, // sync crds
+    "crdsAdoptionNamespaces": [], // the namespaces, besides otoroshiNamespace, whose resources can take over an existing entity, see below
     "crdsKinds": { "include": ["*"], "exclude": [], "namespaces": {} }, // the kinds of entities the job reads, see below
     "kubeLeader": false, // delegate leader election to kubernetes, to know where the sync job should run
     "restartDependantDeployments": true, // when a secret/cert changes from otoroshi sync, restart dependant deployments
@@ -1080,6 +1081,22 @@ The `Kubernetes Namespace Scanner` plugin starts a sync of some namespaces when 
 
 The id of an entity is made from the namespace and the name of its resource, unless the resource has an `otoroshi.io/id` annotation. Two resources can give the same id (`team/prod-api` and `team-prod/api`, for instance). The id then belongs to the resource the entity comes from (`kubernetes-path` in its metadata), or to the oldest resource when there is no entity yet. The other resource is not synced, and an error in the logs says which resource has the id. The same goes for the certificates imported from secrets, the ingresses and the routes of the Gateway API.
 
+### Take over an existing entity
+
+A resource only changes the entity it made. When its id (the `otoroshi.io/id` annotation, the `clientId` of an apikey, the `username` of an admin, the `email` of a user rights policy) is the one of an entity that comes from no resource, made in the UI or with the admin API for instance, the resource is not synced, and an error in the logs says it.
+
+The resources of the namespace of Otoroshi (`otoroshiNamespace`) can take over such an entity. `crdsAdoptionNamespaces` lists the other namespaces, or patterns of namespaces, that can do it too, `["*"]` for all of them:
+
+```json
+{
+  "KubernetesConfig": {
+    "crdsAdoptionNamespaces": ["shops", "team-*"]
+  }
+}
+```
+
+The entity then belongs to the resource: it follows its changes, and it is deleted with it. It stays so when the namespace is removed from the list. An apikey made by Daikoku is taken over by the resource that has its `daikokuToken`, from any namespace.
+
 ### Choose the kinds of entities the job reads
 
 By default, the job reads every kind of Otoroshi entity, in every namespace it watches. `crdsKinds` limits the kinds it reads, globally and by namespace, both at once if needed:
@@ -1126,6 +1143,21 @@ secretName: the-secret-name
 ```
 
 and omit `clientSecret` for apikey or `publicKey`, `privateKey` for certificates. An apikey with a `secretName` and without `exportSecret` takes its credentials from this kubernetes secret: it is not synced until the secret exists.
+
+`secretName` is the name of a secret of the namespace of the resource. An apikey can also use the secret of another namespace, with `secretName: the-namespace/the-secret-name`. This secret must exist, have the `otoroshi.io/apikey-secret` type, and accept the namespace of the resource in its `otoroshi.io/allowed-namespaces` annotation, a list of namespaces, or patterns of namespaces, separated by commas:
+
+```yaml
+apiVersion: v1
+kind: Secret
+type: otoroshi.io/apikey-secret
+metadata:
+  name: the-secret-name
+  namespace: the-namespace
+  annotations:
+    otoroshi.io/allowed-namespaces: "shops, team-*"
+```
+
+It goes for an apikey that takes its credentials from the secret, and for one that is exported to it (`exportSecret: true`, the secret can be empty at first). Without the annotation, an error in the logs says it, an apikey that is already in Otoroshi keeps its credentials, and the secret is left as it is.
 
 A certificate is only exported in a new secret, or in the one made by a former export of this certificate: any other secret with the same name is left as it is, and an error is logged.
 
