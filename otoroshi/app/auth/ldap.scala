@@ -849,7 +849,7 @@ case class LdapAuthModule(authConfig: LdapAuthModuleConfig) extends AuthModule {
                 bindUser(username, password, descriptor) flatMap {
                   case Left(_)     => Results.Forbidden(otoroshi.views.html.oto.error("Forbidden access", env)).vfuture
                   case Right(user) =>
-                    env.datastores.authConfigsDataStore.setUserForToken(token, user.toJson).map { _ =>
+                    PromptedUser.keep(token, authConfig.id, descriptor.id, user.toJson).map { _ =>
                       Results.Redirect(
                         s"/privateapps/generic/callback?route=$isRoute&desc=${descriptor.id}&token=$token&hash=$hash&ref=${authConfig.id}"
                       )
@@ -898,8 +898,8 @@ case class LdapAuthModule(authConfig: LdapAuthModuleConfig) extends AuthModule {
     if (req.method == "GET" && authConfig.basicAuth) {
       req.getQueryString("token") match {
         case Some(token) =>
-          env.datastores.authConfigsDataStore
-            .getUserForToken(token)
+          PromptedUser
+            .find(token, authConfig.id, descriptor.id)
             .map(_.flatMap(a => PrivateAppsUser.fmt.reads(a).asOpt))
             .flatMap {
               case Some(user) =>
@@ -961,7 +961,7 @@ case class LdapAuthModule(authConfig: LdapAuthModuleConfig) extends AuthModule {
                 bindAdminUser(username, password) flatMap {
                   case Left(_)     => Results.Forbidden(otoroshi.views.html.oto.error("Forbidden access", env)).vfuture
                   case Right(user) =>
-                    env.datastores.authConfigsDataStore.setUserForToken(token, user.toJson).map { _ =>
+                    PromptedUser.keep(token, authConfig.id, LoginAttempt.backoffice, user.toJson).map { _ =>
                       Results.Redirect(s"/backoffice/auth0/callback?token=$token&hash=$hash")
                     }
                 }
@@ -994,12 +994,12 @@ case class LdapAuthModule(authConfig: LdapAuthModuleConfig) extends AuthModule {
     if (req.method == "GET" && authConfig.basicAuth) {
       req.getQueryString("token") match {
         case Some(token) =>
-          env.datastores.authConfigsDataStore
-            .getUserForToken(token)
+          PromptedUser
+            .find(token, authConfig.id, LoginAttempt.backoffice)
             .map(_.flatMap(a => BackOfficeUser.fmt.reads(a).asOpt))
-            .map {
-              case Some(user) => Right(user)
-              case None       => Left(ErrorReason("No user found"))
+            .flatMap {
+              case Some(user) => user.validate(env.backOfficeServiceDescriptor, isRoute = false, authConfig)
+              case None       => Left(ErrorReason("No user found")).vfuture
             }
         case _           => FastFuture.successful(Left(ErrorReason("Forbidden access")))
       }

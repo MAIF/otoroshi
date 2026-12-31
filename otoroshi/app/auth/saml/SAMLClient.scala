@@ -67,6 +67,7 @@ import java.util.zip.Deflater
 
 case class SAMLModule(authConfig: SamlAuthModuleConfig) extends AuthModule {
 
+  import LoginAttempt.*
   import SAMLModule.*
 
   def this() = this(SAMLModule.defaultConfig)
@@ -95,7 +96,8 @@ case class SAMLModule(authConfig: SamlAuthModuleConfig) extends AuthModule {
       routes.PrivateAppsController.home.absoluteURL(env.exposedRootSchemeIsHttps)
     )
     val hash       = env.sign(s"${authConfig.id}:::${descriptor.id}")
-    val requestId  = "z" + UUID.randomUUID().toString
+    val attempt    = LoginAttempt.start(authConfig.id, descriptor.id, answeredByPost = true)
+    val requestId  = attempt.id
     val relayState = JWT
       .create()
       .withClaim("hash", hash)
@@ -114,6 +116,7 @@ case class SAMLModule(authConfig: SamlAuthModuleConfig) extends AuthModule {
       case Right(encoded) =>
         if (authConfig.ssoProtocolBinding == SAMLProtocolBinding.Post)
           Ok(otoroshi.views.html.oto.saml(encoded, authConfig.singleSignOnUrl, env, Some(relayState)))
+            .startingLogin(attempt)
         else {
           val redirectUrl = if (authConfig.singleSignOnUrl.contains("?")) {
             s"${authConfig.singleSignOnUrl}&SAMLRequest=${URLEncoder.encode(encoded, "UTF-8")}&RelayState=$relayState"
@@ -121,6 +124,7 @@ case class SAMLModule(authConfig: SamlAuthModuleConfig) extends AuthModule {
             s"${authConfig.singleSignOnUrl}?SAMLRequest=${URLEncoder.encode(encoded, "UTF-8")}&RelayState=$relayState"
           }
           Redirect(redirectUrl)
+            .startingLogin(attempt)
             .addingToPrivateAppSession(
               s"pa-redirect-after-login-${authConfig.cookieSuffix(descriptor)}" -> redirectTo,
               "hash"                                                            -> env.sign(s"${authConfig.id}:::${descriptor.id}"),
@@ -165,8 +169,18 @@ case class SAMLModule(authConfig: SamlAuthModuleConfig) extends AuthModule {
       env: Env
   ): Future[Either[ErrorReason, PrivateAppsUser]] = {
 
+    implicit val req = request
+
+    // an answer to a request of otoroshi is for the browser that was sent with it. one that the provider sends by itself
+    // has no request
+    def isFromAnotherBrowser(body: Map[String, Seq[String]]): Boolean = {
+      val requestId = SAMLModule.requestIdFrom(body, env)
+      requestId.isDefined && !LoginAttempt.isFromBrowser(requestId, authConfig.id, descriptor.id)
+    }
+
     request.body.asFormUrlEncoded match {
-      case Some(body) =>
+      case Some(body) if isFromAnotherBrowser(body) => FastFuture.successful(Left(LoginAttempt.unknown))
+      case Some(body)                               =>
         val samlResponse = body("SAMLResponse").head
 
         decodeAndValidateSamlResponse(
@@ -240,7 +254,9 @@ case class SAMLModule(authConfig: SamlAuthModuleConfig) extends AuthModule {
       ec: ExecutionContext,
       env: Env
   ): Future[Result] = {
-    val requestId      = "z" + UUID.randomUUID().toString
+    implicit val req   = request
+    val attempt        = LoginAttempt.start(authConfig.id, LoginAttempt.backoffice, answeredByPost = true)
+    val requestId      = attempt.id
     val relayState     = JWT
       .create()
       .withClaim(SAMLModule.requestIdClaim, requestId)
@@ -252,13 +268,14 @@ case class SAMLModule(authConfig: SamlAuthModuleConfig) extends AuthModule {
       case Right(encoded) =>
         if (authConfig.ssoProtocolBinding == SAMLProtocolBinding.Post)
           Ok(otoroshi.views.html.oto.saml(encoded, authConfig.singleSignOnUrl, env, Some(relayState)))
+            .startingLogin(attempt)
         else {
           val redirectUrl = if (authConfig.singleSignOnUrl.contains("?")) {
             s"${authConfig.singleSignOnUrl}&SAMLRequest=${URLEncoder.encode(encoded, "UTF-8")}&RelayState=$relayState"
           } else {
             s"${authConfig.singleSignOnUrl}?SAMLRequest=${URLEncoder.encode(encoded, "UTF-8")}&RelayState=$relayState"
           }
-          Redirect(redirectUrl).addingToSession("hash" -> env.sign(s"${authConfig.id}:::backoffice"))(using request)
+          Redirect(redirectUrl).startingLogin(attempt).addingToSession("hash" -> env.sign(s"${authConfig.id}:::backoffice"))(using request)
         }
     }
   }
@@ -294,8 +311,18 @@ case class SAMLModule(authConfig: SamlAuthModuleConfig) extends AuthModule {
       env: Env
   ): Future[Either[ErrorReason, BackOfficeUser]] = {
 
+    implicit val req = request
+
+    // an answer to a request of otoroshi is for the browser that was sent with it. one that the provider sends by itself
+    // has no request
+    def isFromAnotherBrowser(body: Map[String, Seq[String]]): Boolean = {
+      val requestId = SAMLModule.requestIdFrom(body, env)
+      requestId.isDefined && !LoginAttempt.isFromBrowser(requestId, authConfig.id, LoginAttempt.backoffice)
+    }
+
     request.body.asFormUrlEncoded match {
-      case Some(body) =>
+      case Some(body) if isFromAnotherBrowser(body) => FastFuture.successful(Left(LoginAttempt.unknown))
+      case Some(body)                               =>
         val samlResponse = body("SAMLResponse").head
 
         decodeAndValidateSamlResponse(
