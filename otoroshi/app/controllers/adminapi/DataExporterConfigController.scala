@@ -2,8 +2,8 @@ package otoroshi.controllers.adminapi
 
 import otoroshi.actions.ApiAction
 import otoroshi.env.Env
-import otoroshi.events.UpdateExporters
-import otoroshi.models.DataExporterConfig
+import otoroshi.events.{ExportedFiles, UpdateExporters}
+import otoroshi.models.{BackOfficeUser, DataExporterConfig}
 import otoroshi.utils.controllers.{
   ApiError,
   BulkControllerHelper,
@@ -15,7 +15,7 @@ import otoroshi.utils.controllers.{
   SeqEntityAndContext
 }
 import play.api.Logger
-import play.api.libs.json.{JsArray, JsError, JsObject, JsValue, Json}
+import play.api.libs.json.{JsArray, JsError, JsObject, JsString, JsValue, Json}
 import play.api.mvc.{AbstractController, ControllerComponents, RequestHeader}
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -47,6 +47,18 @@ class DataExporterConfigController(val ApiAction: ApiAction, val cc: ControllerC
           Left(Json.obj("error" -> "something wrong appened"))
         } get
       case Right(r) => Right(r)
+    }
+  }
+
+  override def readAndValidateEntity(json: JsValue, f: => Either[String, Option[BackOfficeUser]])(using
+      env: Env
+  ): Either[JsValue, DataExporterConfig] = {
+    val user = f
+    super.readAndValidateEntity(json, user).flatMap { entity =>
+      user.toOption.flatten.flatMap(u => ExportedFiles.refusal(entity, u)) match {
+        case Some(error) => Left(JsString(error))
+        case None        => Right(entity)
+      }
     }
   }
 
