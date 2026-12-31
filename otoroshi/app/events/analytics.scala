@@ -429,6 +429,8 @@ object GatewayEvent {
     "authorization",
     "apikey",
     "apikeyprivate",
+    "biscuitprivkey",
+    "biscuitpubkey",
     "clientcertkey",
     "encryptionkey",
     "keypass",

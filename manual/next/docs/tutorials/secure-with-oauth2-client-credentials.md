@@ -137,3 +137,5 @@ This should output a successful call with the list of headers with a field named
 
 By default, Otoroshi generate the access token with the specified key pair in the configuration. But, in some case, you want a specific key pair by client_id/client_secret.
 The `jwt-sign-keypair` metadata can be set on any api key with the id of the key pair as value. 
+
+The endpoint can also give [Biscuit tokens](https://www.biscuitsec.org/), with `"bearer_kind": "biscuit"` in the request. They are signed with the private key (in hexadecimal) of the `biscuit_privkey` metadata of the api key, or with the `privkey` of the `biscuit` object of the plugin configuration. They hold a check on their end, so any verifier that gives the current time refuses them once `expires_in` is over. The `biscuit_privkey` metadata is not shown to the clients nor to the backends. Its former name, `biscuit_pubkey`, is still read, but a key that was written under this name has been shown with the other metadata of the api key: it should be replaced.

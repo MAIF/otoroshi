@@ -6,8 +6,6 @@ import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import org.apache.pekko.util.ByteString
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
-import org.biscuitsec.biscuit.datalog.SymbolTable
-import org.biscuitsec.biscuit.token.builder.parser.Parser
 import com.github.blemale.scaffeine.{Cache, Scaffeine}
 import java.nio.charset.StandardCharsets
 import com.nimbusds.jose.jwk.{Curve, ECKey, RSAKey}
@@ -17,12 +15,12 @@ import otoroshi.cluster.ClusterAgent
 import otoroshi.env.Env
 import otoroshi.models.*
 import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
+import otoroshi.plugins.biscuit.BiscuitHelper
 import otoroshi.utils.JsonPathUtils
 import otoroshi.script.*
 import otoroshi.security.{IdGenerator, OtoroshiClaim}
 import otoroshi.ssl.{Cert, DynamicSSLEngineProvider}
 import otoroshi.utils.cache.types.UnboundedTrieMap
-import otoroshi.utils.crypto.Signatures
 import otoroshi.utils.http.DN
 import otoroshi.utils.jwk.JWKSHelper
 import otoroshi.utils.syntax.implicits.*
@@ -31,7 +29,7 @@ import play.api.mvc.{Result, Results}
 import play.core.parsers.FormUrlEncodedParser
 
 import java.security.interfaces.{ECPrivateKey, ECPublicKey, RSAPrivateKey, RSAPublicKey}
-import java.security.{KeyPair, SecureRandom}
+import java.security.KeyPair
 import java.util.concurrent.atomic.AtomicBoolean
 import scala.collection.concurrent.TrieMap
 import scala.concurrent.duration.*
@@ -1150,79 +1148,16 @@ class ClientCredentialService extends RequestSink {
                 clientSecret
               )) && bearerKind == "biscuit" => {
 
-            import org.biscuitsec.biscuit.crypto.KeyPair
-            import org.biscuitsec.biscuit.token.Biscuit
-            import org.biscuitsec.biscuit.token.builder.Block
-            import org.biscuitsec.biscuit.token.builder.Utils.*
-
-            import scala.jdk.CollectionConverters.*
-
-            val biscuitConf: BiscuitConf = conf.biscuit
-
-            val symbols           = new SymbolTable()
-            val authority_builder = new org.biscuitsec.biscuit.token.builder.Block()
-
-            authority_builder.add_fact(fact("token_id", Seq(s("authority"), string(IdGenerator.uuid)).asJava))
-            authority_builder.add_fact(
-              fact("token_exp", Seq(s("authority"), date(DateTime.now().plus(conf.expiration.toMillis).toDate)).asJava)
+            val biscuitConf = conf.biscuit
+            val biscuit     = BiscuitHelper.issue(
+              apiKey,
+              biscuitConf.privkey,
+              biscuitConf.checks,
+              biscuitConf.facts,
+              biscuitConf.rules,
+              conf.expiration,
+              ctx.request.theProtocol + "://" + ctx.request.host
             )
-            authority_builder.add_fact(fact("token_iat", Seq(s("authority"), date(DateTime.now().toDate)).asJava))
-            authority_builder.add_fact(fact("token_nbf", Seq(s("authority"), date(DateTime.now().toDate)).asJava))
-            authority_builder.add_fact(
-              fact("token_iss", Seq(s("authority"), string(ctx.request.theProtocol + "://" + ctx.request.host)).asJava)
-            )
-            authority_builder.add_fact(fact("token_aud", Seq(s("authority"), s("otoroshi")).asJava))
-            authority_builder.add_fact(fact("client_id", Seq(s("authority"), string(apiKey.clientId)).asJava))
-            authority_builder.add_fact(
-              fact(
-                "client_sign",
-                Seq(s("authority"), string(Signatures.hmacSha256Sign(apiKey.clientId, apiKey.clientSecret))).asJava
-              )
-            )
-
-            biscuitConf.checks
-              .map(Parser.check)
-              .filter(_.isRight)
-              .map(_.get()._2)
-              .foreach(r => authority_builder.add_check(r))
-            biscuitConf.facts
-              .map(Parser.fact)
-              .filter(_.isRight)
-              .map(_.get()._2)
-              .foreach(r => authority_builder.add_fact(r))
-            biscuitConf.rules
-              .map(Parser.rule)
-              .filter(_.isRight)
-              .map(_.get()._2)
-              .foreach(r => authority_builder.add_rule(r))
-
-            def fromApiKey(name: String): Seq[String] =
-              apiKey.metadata.get(name).map(Json.parse).map(_.asArray.value.toSeq.map(_.asString)).getOrElse(Seq.empty).toSeq
-
-            fromApiKey("biscuit_checks")
-              .map(Parser.check)
-              .filter(_.isRight)
-              .map(_.get()._2)
-              .foreach(r => authority_builder.add_check(r))
-            fromApiKey("biscuit_facts")
-              .map(Parser.fact)
-              .filter(_.isRight)
-              .map(_.get()._2)
-              .foreach(r => authority_builder.add_fact(r))
-            fromApiKey("biscuit_rules")
-              .map(Parser.rule)
-              .filter(_.isRight)
-              .map(_.get()._2)
-              .foreach(r => authority_builder.add_rule(r))
-
-            val accessToken: String = {
-              val privKeyValue = apiKey.metadata.get("biscuit_pubkey").orElse(biscuitConf.privkey)
-              val keypair      = new KeyPair(privKeyValue.get)
-              val rng          = new SecureRandom()
-              Biscuit
-                .make(rng, keypair, authority_builder.build(symbols))
-                .serialize_b64url()
-            }
 
             val pass = scope.forall { s =>
               val scopes     = s.split(" ").toSeq
@@ -1232,13 +1167,19 @@ class ClientCredentialService extends RequestSink {
                 .map(_.split(" ").toSeq.intersect(scopes).size)
                 .getOrElse(scopes.size) == scopes.size
             }
-            if (pass) {
+            if (biscuit.isLeft) {
+              Results
+                .InternalServerError(
+                  Json.obj("error" -> "server_error", "error_description" -> "the biscuit cannot be made")
+                )
+                .future
+            } else if (pass) {
               val scopeObj =
                 scope.orElse(apiKey.metadata.get("scope")).map(v => Json.obj("scope" -> v)).getOrElse(Json.obj())
               Results
                 .Ok(
                   Json.obj(
-                    "access_token" -> accessToken,
+                    "access_token" -> biscuit.getOrElse("--"),
                     "token_type"   -> "Bearer",
                     "expires_in"   -> conf.expiration.toSeconds
                   ) ++ scopeObj

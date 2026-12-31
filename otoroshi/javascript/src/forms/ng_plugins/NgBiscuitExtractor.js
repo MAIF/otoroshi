@@ -32,6 +32,7 @@ export default {
     revocation_ids: {
       type: 'array',
       label: 'Revocation ids',
+      help: 'The revocation identifiers of the refused tokens (the one of any block, in hexadecimal or in base64), or the values of their revocation_id facts',
       array: true,
       format: null,
     },
