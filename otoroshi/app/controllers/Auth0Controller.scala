@@ -6,6 +6,7 @@ import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import otoroshi.actions.{BackOfficeAction, BackOfficeActionAuth, PrivateAppsAction, PrivateAppsActionContext}
 import otoroshi.auth.*
+import otoroshi.auth.LoginAttempt.*
 import otoroshi.next.plugins.AuthModule
 import otoroshi.auth.implicits.*
 import otoroshi.env.Env
@@ -63,6 +64,15 @@ class AuthController(
     } recover { case _ =>
       Json.obj()
     } get
+  }
+
+  // the id of the login that a callback ends, see LoginAttempt: in the state, clear or encrypted, or in the relay state
+  private def loginId(req: Request[AnyContent]): Option[String] = {
+    def fromRelayState = req.body.asFormUrlEncoded.flatMap(body => SAMLModule.requestIdFrom(body, env))
+    req.getQueryString("state") match {
+      case Some(state) => scala.util.Try(decryptState(req)).toOption.flatMap(s => (s \ "login").asOpt[String]).orElse(Some(state))
+      case None        => fromRelayState
+    }
   }
 
   // the password checks of the basic and ldap modules (login forms, webauthn ceremonies) are guarded against online
@@ -996,6 +1006,7 @@ class AuthController(
         case (_, _)                           =>
           NotFound(otoroshi.views.html.oto.error(s"${if (isRoute) "Route" else "service"} not found", env)).vfuture
       })
+        .map(_.endingLogin(loginId(ctx.request)))
         .recover {
           case t: Throwable => {
             val errorId = IdGenerator.uuid
@@ -1221,7 +1232,7 @@ class AuthController(
                             case Right(user) =>
                               if (logger.isDebugEnabled) logger.debug(s"Login successful for user '${user.email}'")
                               saveUser(user, auth, false)(using ctx.request)
-                          }
+                          }.map(_.endingLogin(loginId(ctx.request)))
                         }
                       }
                   }

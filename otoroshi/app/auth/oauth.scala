@@ -267,6 +267,7 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
 
   lazy val logger = Logger("otoroshi-global-oauth2-module")
 
+  import LoginAttempt.*
   import otoroshi.utils.http.Implicits.*
   import otoroshi.utils.syntax.implicits.*
   import play.api.libs.ws.DefaultBodyWritables.*
@@ -281,6 +282,21 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
     )
     val bytes          = cipher.doFinal(Json.stringify(signingObject).getBytes)
     java.util.Base64.getUrlEncoder.encodeToString(bytes)
+  }
+
+  private def decryptState(state: String)(using env: Env): JsValue = Try {
+    val cipher: Cipher = Cipher.getInstance("AES")
+    cipher.init(
+      Cipher.DECRYPT_MODE,
+      new SecretKeySpec(env.otoroshiSecret.padTo(16, "0").mkString("").take(16).getBytes, "AES")
+    )
+    Json.parse(new String(cipher.doFinal(java.util.Base64.getUrlDecoder.decode(state))))
+  }.getOrElse(Json.obj())
+
+  // the id of the login the provider answers to, see LoginAttempt
+  def loginId(request: RequestHeader)(using env: Env): Option[String] = request.getQueryString("state").flatMap {
+    case state if authConfig.noWildcardRedirectURI => (decryptState(state) \ "login").asOpt[String]
+    case state                                     => Some(state)
   }
 
   override def paLoginPage(
@@ -319,16 +335,19 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
           case url                                                => url
         }
 
+    val attempt = LoginAttempt.start(authConfig.id, descriptor.id)
+
     val state =
       if (authConfig.noWildcardRedirectURI)
         encryptState(
           Json.obj(
             "descriptor" -> descriptor.id,
             "hash"       -> hash,
-            "ref"        -> authConfig.id
+            "ref"        -> authConfig.id,
+            "login"      -> attempt.id
           )
         )
-      else ""
+      else attempt.id
 
     if (authConfig.noWildcardRedirectURI && logger.isDebugEnabled) {
       logger.debug(s"secret used $redirectUri")
@@ -354,9 +373,7 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
         )
     }
 
-    Redirect(
-      if (authConfig.noWildcardRedirectURI) s"$loginUrl&state=$state" else loginUrl
-    ).addingToPrivateAppSession(
+    Redirect(s"$loginUrl&state=$state").startingLogin(attempt).addingToPrivateAppSession(
       sessionParams ++ Map(
         // s"${authConfig.id}-desc"                                          -> descriptor.id,
         "route"                                                           -> s"$isRoute",
@@ -409,15 +426,18 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
           case url                                                => url
         }
 
+    val attempt = LoginAttempt.start(authConfig.id, LoginAttempt.backoffice)
+
     val state =
       if (authConfig.noWildcardRedirectURI)
         encryptState(
           Json.obj(
-            "hash" -> hash,
-            "ref"  -> authConfig.id
+            "hash"  -> hash,
+            "ref"   -> authConfig.id,
+            "login" -> attempt.id
           )
         )
-      else ""
+      else attempt.id
 
     val (loginUrl, sessionParams) = authConfig.pkce match {
       case Some(pcke) if pcke.enabled =>
@@ -438,9 +458,7 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
         )
     }
 
-    Redirect(
-      if (authConfig.noWildcardRedirectURI) s"$loginUrl&state=$state" else loginUrl
-    ).addingToSession(
+    Redirect(s"$loginUrl&state=$state").startingLogin(attempt).addingToSession(
       sessionParams ++ Map(
         "hash"                    -> hash,
         "bo-redirect-after-login" -> redirect.getOrElse(
@@ -722,6 +740,7 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
       ec: ExecutionContext,
       env: Env
   ): Future[Either[ErrorReason, PrivateAppsUser]] = {
+    implicit val req = request
     val clientId     = authConfig.clientId
     val clientSecret = Option(authConfig.clientSecret).map(_.trim).filterNot(_.isEmpty)
     val redirectUri  =
@@ -734,8 +753,10 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
       case Some(error) => Left(ErrorReason(error)).asFuture
       case None        => {
         request.getQueryString("code") match {
-          case None       => Left(ErrorReason("No code :(")).asFuture
-          case Some(code) => {
+          case None                                                                   => Left(ErrorReason("No code :(")).asFuture
+          case Some(_) if !LoginAttempt.isFromBrowser(loginId(request), authConfig.id, descriptor.id) =>
+            Left(LoginAttempt.unknown).asFuture
+          case Some(code)                                                             => {
             getToken(
               code,
               clientId,
@@ -798,6 +819,7 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
       request: Request[AnyContent],
       config: GlobalConfig
   )(using ec: ExecutionContext, env: Env): Future[Either[ErrorReason, BackOfficeUser]] = {
+    implicit val req = request
     val clientId     = authConfig.clientId
     val clientSecret = Option(authConfig.clientSecret).map(_.trim).filterNot(_.isEmpty)
     val hash         = env.sign(s"${authConfig.id}:::backoffice")
@@ -815,8 +837,10 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
       case Some(error) => Left(ErrorReason(error)).asFuture
       case None        => {
         request.getQueryString("code") match {
-          case None       => Left(ErrorReason("No code :(")).asFuture
-          case Some(code) => {
+          case None                                                                   => Left(ErrorReason("No code :(")).asFuture
+          case Some(_) if !LoginAttempt.isFromBrowser(loginId(request), authConfig.id, LoginAttempt.backoffice) =>
+            Left(LoginAttempt.unknown).asFuture
+          case Some(code)                                                             => {
             getToken(
               code,
               clientId,

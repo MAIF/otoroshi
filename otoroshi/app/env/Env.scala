@@ -13,7 +13,7 @@ import otoroshi.metrics.{HasMetrics, Metrics}
 import org.joda.time.DateTime
 import org.mindrot.jbcrypt.BCrypt
 import org.slf4j.LoggerFactory
-import otoroshi.auth.{AuthModuleConfig, PrivateAppsSessionManager, SessionCookieValues}
+import otoroshi.auth.{AuthModuleConfig, LoginAttempt, PrivateAppsSessionManager, SessionCookieValues}
 import otoroshi.cluster.*
 import otoroshi.events.*
 import otoroshi.gateway.{AnalyticsQueue, CircuitBreakersHolder}
@@ -1470,7 +1470,8 @@ class Env(
 
   // the cookies of the otoroshi sessions (backoffice, private apps): they never have to reach a backend
   def isOtoroshiSessionCookie(name: String): Boolean = {
-    name == httpConfiguration.session.cookieName || name.startsWith("oto-papps-") || name == privateAppsSessionManager.cookieName
+    name == httpConfiguration.session.cookieName || name.startsWith("oto-papps-") || name == privateAppsSessionManager.cookieName ||
+    LoginAttempt.isCookie(name)
   }
 
   def withoutOtoroshiSessionCookies(cookieHeader: String): Option[String] = {
