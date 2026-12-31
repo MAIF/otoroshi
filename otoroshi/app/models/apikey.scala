@@ -371,12 +371,14 @@ case class ApiKey(
       (within, rotation, quotas)
     }
   }
-  def metadataJson: JsValue                                                                               = JsObject(metadata.view.mapValues(JsString.apply).toMap)
+  // the metadata without the private key that signs the biscuits of the apikey
+  def visibleMetadata: Map[String, String]                                                                = metadata -- ApiKey.privateMetadataKeys
+  def metadataJson: JsValue                                                                               = JsObject(visibleMetadata.view.mapValues(JsString.apply).toMap)
   def lightJson: JsObject                                                                                 =
     Json.obj(
       "clientId"   -> clientId,
       "clientName" -> clientName,
-      "metadata"   -> metadata,
+      "metadata"   -> visibleMetadata,
       "tags"       -> tags
     )
 
@@ -533,6 +535,12 @@ object ApiKey {
   // rights of the holder of this apikey when it is used against the admin api, see
   // otoroshi.actions.ApiActionContextCapable
   val accessRightsMetadataKey = "otoroshi-access-rights"
+
+  // the private key that signs the biscuits given for an apikey, and the name it had first, which told it was public
+  val biscuitPrivkeyMetadataKey        = "biscuit_privkey"
+  val legacyBiscuitPrivkeyMetadataKey  = "biscuit_pubkey"
+  // the metadata that are never shown to who calls with an apikey, nor to the backends
+  val privateMetadataKeys: Set[String] = Set(biscuitPrivkeyMetadataKey, legacyBiscuitPrivkeyMetadataKey)
 
   // every place enforcing apikey quotas has to raise the very same alerts, whether the apikey was
   // presented by the caller or minted from an api plan, so the alerting rules live here and not in

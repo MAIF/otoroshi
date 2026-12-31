@@ -2,25 +2,31 @@ package otoroshi.plugins.biscuit
 
 import org.apache.pekko.http.scaladsl.util.FastFuture
 import org.biscuitsec.biscuit.crypto.*
-import org.biscuitsec.biscuit.datalog.SymbolTable
+import org.biscuitsec.biscuit.datalog.{RunLimits, SymbolTable}
 import org.biscuitsec.biscuit.error.Error
 import org.biscuitsec.biscuit.token.builder.Term.Str
-import org.biscuitsec.biscuit.token.builder.Utils.{fact, string}
+import org.biscuitsec.biscuit.token.builder.Utils.{date, fact, s as symbol, string}
 import org.biscuitsec.biscuit.token.builder.parser.Parser
 import org.biscuitsec.biscuit.token.{Authorizer, Biscuit}
+import org.joda.time.DateTime
 import otoroshi.env.Env
 import otoroshi.models.{ApiKey, PrivateAppsUser, ServiceDescriptor}
 import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
 import otoroshi.script.*
+import otoroshi.security.IdGenerator
+import otoroshi.utils.cache.Caches
 import otoroshi.utils.crypto.Signatures
 import otoroshi.utils.http.RequestImplicits.*
 import otoroshi.utils.syntax.implicits.*
+import play.api.Logger
 import play.api.libs.json.{JsObject, JsValue, Json}
 import play.api.mvc.{RequestHeader, Results}
 
 import java.security.SecureRandom
+import java.util.{Base64, Date}
+import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
-import scala.util.Try
+import scala.util.{Failure, Success, Try}
 
 object vavr_implicits {
   implicit class BetterVavrEither[L, R](val either: io.vavr.control.Either[L, R]) extends AnyVal {
@@ -93,6 +99,45 @@ object BiscuitHelper {
 
   import scala.jdk.CollectionConverters.*
 
+  private val logger     = Logger("otoroshi-plugins-biscuit")
+  // an expression that cannot be read is logged once a minute, not for each request
+  private val unreadable = Caches.expireAfterWrite[String, Boolean](1.minute, 1000)
+
+  private type Parsed[A] =
+    io.vavr.control.Either[org.biscuitsec.biscuit.token.builder.parser.Error, io.vavr.Tuple2[String, A]]
+
+  // an expression is read as a whole: a parser can stop at the first thing it does not know, and give back the rest
+  private def read[A](kind: String, text: String, parser: String => Parsed[A]): Either[String, A] = {
+    val result = Try(parser(text.trim.stripSuffix(";"))) match {
+      case Failure(e)                     => Left(e.getMessage)
+      case Success(res) if res.isLeft     => Left(res.getLeft.toString)
+      case Success(res)                   =>
+        val rest = res.get()._1.trim
+        if (rest.isEmpty) Right(res.get()._2) else Left(s"unexpected text '$rest'")
+    }
+    result.left.map { error =>
+      if (unreadable.getIfPresent(s"$kind-$text").isEmpty) {
+        unreadable.put(s"$kind-$text", true)
+        logger.error(s"the biscuit $kind '$text' cannot be read: $error")
+      }
+      s"the $kind '$text' cannot be read"
+    }
+  }
+
+  // the checks are what restricts a token: all of them have to be read, or none is used
+  def readChecks(checks: Seq[String]): Either[String, Seq[org.biscuitsec.biscuit.token.builder.Check]] =
+    checks.foldLeft[Either[String, Seq[org.biscuitsec.biscuit.token.builder.Check]]](Right(Seq.empty)) {
+      case (Left(error), _)     => Left(error)
+      case (Right(seq), check)  => read("check", check, Parser.check).map(c => seq :+ c)
+    }
+
+  // a missing fact or a missing rule gives nothing more to the holder of a token
+  def readFacts(facts: Seq[String]): Seq[org.biscuitsec.biscuit.token.builder.Fact] =
+    facts.flatMap(f => read("fact", f, Parser.fact).toOption)
+
+  def readRules(rules: Seq[String]): Seq[org.biscuitsec.biscuit.token.builder.Rule] =
+    rules.flatMap(r => read("rule", r, Parser.rule).toOption)
+
   def readConfigFromJson(rawConfig: JsValue): BiscuitConfig = {
     BiscuitConfig(
       publicKey = (rawConfig \ "publicKey").asOpt[String].orElse((rawConfig \ "public_key").asOpt[String]),
@@ -141,9 +186,80 @@ object BiscuitHelper {
     }
   }
 
-  def verify(verifier: Authorizer, config: BiscuitConfig, ctx: VerificationContext)(using
+  // the end of the tokens made by the client credentials plugins, that have no check on it when they were made before
+  // the plugins added one
+  private val expirationRule = org.biscuitsec.biscuit.token.builder.Utils.rule(
+    "token_exp_res",
+    Seq(org.biscuitsec.biscuit.token.builder.Utils.`var`("end")).asJava,
+    Seq(
+      org.biscuitsec.biscuit.token.builder.Utils.pred(
+        "token_exp",
+        Seq(symbol("authority"), org.biscuitsec.biscuit.token.builder.Utils.`var`("end")).asJava
+      )
+    ).asJava
+  )
+
+  private val revocationRule = org.biscuitsec.biscuit.token.builder.Utils.rule(
+    "revocation_id_res",
+    Seq(org.biscuitsec.biscuit.token.builder.Utils.`var`("id")).asJava,
+    Seq(
+      org.biscuitsec.biscuit.token.builder.Utils.pred(
+        "revocation_id",
+        Seq(org.biscuitsec.biscuit.token.builder.Utils.`var`("id")).asJava
+      )
+    ).asJava
+  )
+
+  // the ones of the library, with more than its 5 ms: a good token is refused when they are over, which a pause of the
+  // garbage collector is enough for
+  private def limits: RunLimits = new RunLimits(1000, 100, java.time.Duration.ofMillis(50))
+
+  private def isExpired(verifier: Authorizer): Boolean = {
+    val now = System.currentTimeMillis() / 1000L
+    verifier.query(expirationRule, limits).asScala.flatMap(_.terms().asScala.headOption).exists {
+      case end: org.biscuitsec.biscuit.token.builder.Term.Date => end.getValue <= now
+      case _                                                   => false
+    }
+  }
+
+  // a token is revoked by one of its identifiers, made from the signature of each of its blocks and written in
+  // hexadecimal or in base64, or by a `revocation_id` fact written by its issuer
+  private def isRevoked(biscuit: Biscuit, verifier: Authorizer, revocationIds: Seq[String]): Boolean = {
+    revocationIds.nonEmpty && {
+      val facts = verifier.query(revocationRule, limits).asScala.flatMap(_.terms().asScala.headOption).collect {
+        case id: Str => id.getValue
+      }
+      revocationIds.exists(id => facts.contains(id)) || biscuit.revocation_identifiers().asScala.exists { identifier =>
+        val hex    = identifier.toHex
+        val base64 = Base64.getUrlEncoder.withoutPadding().encodeToString(identifier.getBytes)
+        revocationIds.map(_.trim).exists { id =>
+          id.equalsIgnoreCase(hex) || id.replace('+', '-').replace('/', '_').replace("=", "") == base64
+        }
+      }
+    }
+  }
+
+  def verify(biscuit: Biscuit, verifier: Authorizer, config: BiscuitConfig, ctx: VerificationContext)(using
       env: Env
   ): Either[org.biscuitsec.biscuit.error.Error, Unit] = {
+    readChecks(config.checks) match {
+      case Left(error)   => Left(new Error.FormatError.DeserializationError(error))
+      case Right(checks) =>
+        Try(authorize(biscuit, verifier, config, checks, ctx)) match {
+          case Success(result)                                            => result
+          case Failure(err: org.biscuitsec.biscuit.error.Error)           => Left(err)
+          case Failure(_)                                                 => Left(new Error.InternalError())
+        }
+    }
+  }
+
+  private def authorize(
+      biscuit: Biscuit,
+      verifier: Authorizer,
+      config: BiscuitConfig,
+      checks: Seq[org.biscuitsec.biscuit.token.builder.Check],
+      ctx: VerificationContext
+  )(using env: Env): Either[org.biscuitsec.biscuit.error.Error, Unit] = {
     verifier.set_time()
     verifier.add_fact(s"""operation("${readOrWrite(ctx.request.method)}")""")
     verifier.add_fact(
@@ -162,7 +278,7 @@ object BiscuitHelper {
     verifier.add_fact(fact("descriptor_id", Seq(string(ctx.descriptor.id)).asJava))
     ctx.apikey.foreach { apikey =>
       apikey.tags.foreach(tag => verifier.add_fact(fact("apikey_tag", Seq(string(tag)).asJava)))
-      apikey.metadata.foreach(tuple =>
+      apikey.visibleMetadata.foreach(tuple =>
         verifier.add_fact(fact("apikey_meta", Seq(string(tuple._1), string(tuple._2)).asJava))
       )
     }
@@ -172,29 +288,84 @@ object BiscuitHelper {
       )
     }
     config.resources.foreach(r => verifier.add_fact(s"""resource("${r}")"""))
-    config.checks
-      .map(Parser.check)
-      .filter(_.isRight)
-      .map(_.get()._2)
-      .foreach(r => verifier.add_check(r))
-    config.facts.map(Parser.fact).filter(_.isRight).map(_.get()._2).foreach(r => verifier.add_fact(r))
-    config.rules
-      .map(Parser.rule)
-      .filter(_.isRight)
-      .map(_.get()._2)
-      .foreach(r => verifier.add_rule(r))
-    val revocationIds = verifier.get_revocation_ids().asScala
-    if (config.revocation_ids.nonEmpty && config.revocation_ids.exists(id => revocationIds.contains(id))) {
+    checks.foreach(r => verifier.add_check(r))
+    readFacts(config.facts).foreach(r => verifier.add_fact(r))
+    readRules(config.rules).foreach(r => verifier.add_rule(r))
+    if (isRevoked(biscuit, verifier, config.revocation_ids)) {
       Left(new Error.FormatError.DeserializationError("revoked token"))
+    } else if (isExpired(verifier)) {
+      Left(new Error.FormatError.DeserializationError("expired token"))
     } else {
       // TODO: here, add rules from config, query some stuff, etc ..
-      Try(verifier.allow().authorize()).toEither match {
+      Try(verifier.allow().authorize(limits)).toEither match {
         case Left(err: org.biscuitsec.biscuit.error.Error) => Left(err)
         case Left(err)                                     => Left(new org.biscuitsec.biscuit.error.Error.InternalError())
         case Right(_)                                      => Right(())
       }
     }
   }
+
+  // the token the client credentials plugins give for an apikey. Its checks are the ones of the plugin and of the
+  // apikey, with the one on its end: every verifier that gives the time then refuses it once it is over
+  def issue(
+      apikey: ApiKey,
+      privkey: Option[String],
+      checks: Seq[String],
+      facts: Seq[String],
+      rules: Seq[String],
+      expiration: FiniteDuration,
+      issuer: String
+  ): Either[String, String] = Try {
+    def fromApikey(name: String): Seq[String] =
+      apikey.metadata.get(name).map(value => Json.parse(value).as[Seq[String]]).getOrElse(Seq.empty)
+
+    val now = DateTime.now()
+    val end = now.plus(expiration.toMillis)
+    for {
+      key           <- signingKeyOf(apikey).orElse(privkey).toRight("there is no private key to sign the biscuits")
+      expiry         = s"check if time($$time), $$time < ${end.toDate.toInstant.truncatedTo(java.time.temporal.ChronoUnit.SECONDS)}"
+      allChecks     <- readChecks((checks ++ fromApikey("biscuit_checks")) :+ expiry)
+    } yield {
+      val block = new org.biscuitsec.biscuit.token.builder.Block()
+      block.add_fact(fact("token_id", Seq(symbol("authority"), string(IdGenerator.uuid)).asJava))
+      block.add_fact(fact("token_exp", Seq(symbol("authority"), date(end.toDate)).asJava))
+      block.add_fact(fact("token_iat", Seq(symbol("authority"), date(now.toDate)).asJava))
+      block.add_fact(fact("token_nbf", Seq(symbol("authority"), date(now.toDate)).asJava))
+      block.add_fact(fact("token_iss", Seq(symbol("authority"), string(issuer)).asJava))
+      block.add_fact(fact("token_aud", Seq(symbol("authority"), symbol("otoroshi")).asJava))
+      block.add_fact(fact("client_id", Seq(symbol("authority"), string(apikey.clientId)).asJava))
+      block.add_fact(
+        fact(
+          "client_sign",
+          Seq(symbol("authority"), string(Signatures.hmacSha256Sign(apikey.clientId, apikey.clientSecret))).asJava
+        )
+      )
+      allChecks.foreach(c => block.add_check(c))
+      readFacts(facts ++ fromApikey("biscuit_facts")).foreach(f => block.add_fact(f))
+      readRules(rules ++ fromApikey("biscuit_rules")).foreach(r => block.add_rule(r))
+      Biscuit.make(new SecureRandom(), new KeyPair(key), block.build(new SymbolTable())).serialize_b64url()
+    }
+  } match {
+    case Success(result) => result
+    case Failure(e)      =>
+      logger.error(s"no biscuit can be made for the apikey '${apikey.clientId}'", e)
+      Left("the biscuit cannot be made")
+  }
+
+  // the private key of the biscuits of an apikey, in its metadata
+  private def signingKeyOf(apikey: ApiKey): Option[String] =
+    apikey.metadata.get(ApiKey.biscuitPrivkeyMetadataKey).orElse {
+      apikey.metadata.get(ApiKey.legacyBiscuitPrivkeyMetadataKey).map { key =>
+        val name = s"${ApiKey.legacyBiscuitPrivkeyMetadataKey}-${apikey.clientId}"
+        if (unreadable.getIfPresent(name).isEmpty) {
+          unreadable.put(name, true)
+          logger.warn(
+            s"the metadata '${ApiKey.legacyBiscuitPrivkeyMetadataKey}' of the apikey '${apikey.clientId}' holds a private key: it was shown with the other metadata of the apikey, use a new key in '${ApiKey.biscuitPrivkeyMetadataKey}'"
+          )
+        }
+        key
+      }
+    }
 }
 
 // MIGRATED
@@ -278,7 +449,7 @@ class BiscuitExtractor extends PreRouting {
   override def preRoute(ctx: PreRoutingContext)(using env: Env, ec: ExecutionContext): Future[Unit] = {
     val config = BiscuitHelper.readConfig("BiscuitExtractor", ctx)
 
-    def verification(verifier: Authorizer): Future[Unit] = {
+    def verification(biscuit: Biscuit, verifier: Authorizer): Future[Unit] = {
       val client_id: Option[String]   = Try(verifier.query(client_id_rule)).toOption
         .map(_.asScala)
         .flatMap(_.headOption)
@@ -312,7 +483,7 @@ class BiscuitExtractor extends PreRouting {
                 .contains(client_sign)
               val signed       = Signatures.hmacSha256Sign(client_id, apikey.clientSecret)
               if (signed == client_sign || nextSignedOk) {
-                BiscuitHelper.verify(verifier, config, PreRoutingVerifierContext(ctx, apikey)) match {
+                BiscuitHelper.verify(biscuit, verifier, config, PreRoutingVerifierContext(ctx, apikey)) match {
                   case Left(err) if config.enforce =>
                     unauthorized(
                       Json.obj("error" -> "unauthorized", "error_description" -> s"verification error: $err")
@@ -350,7 +521,7 @@ class BiscuitExtractor extends PreRouting {
               case Left(err) if config.enforce =>
                 unauthorized(Json.obj("error" -> "unauthorized", "error_description" -> s"verifier error: $err"))
               case Left(_)                     => ().future
-              case Right(biscuit)              => verification(biscuit.authorizer())
+              case Right(biscuit)              => verification(biscuit, biscuit.authorizer())
             }
         }
       }
@@ -392,7 +563,7 @@ class BiscuitValidator extends AccessValidator {
             Try(biscuit.verify(pubkey)).toEither match {
               case Left(_)         => false.future
               case Right(verifier) => {
-                BiscuitHelper.verify(verifier.authorizer(), config, AccessValidatorContext(ctx)) match {
+                BiscuitHelper.verify(verifier, verifier.authorizer(), config, AccessValidatorContext(ctx)) match {
                   case Left(_)  => false.future
                   case Right(_) => true.future
                 }

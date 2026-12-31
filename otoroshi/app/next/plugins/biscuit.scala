@@ -128,7 +128,7 @@ class NgBiscuitExtractor extends NgPreRouting {
 
     val config = ctx.cachedConfig(internalName)(NgBiscuitConfig.format).getOrElse(NgBiscuitConfig())
 
-    def verification(verifier: Authorizer): Future[Either[NgPreRoutingError, Done]] = {
+    def verification(biscuit: Biscuit, verifier: Authorizer): Future[Either[NgPreRoutingError, Done]] = {
       val client_id: Option[String]   = Try(verifier.query(client_id_rule)).toOption
         .map(_.asScala)
         .flatMap(_.headOption)
@@ -162,7 +162,7 @@ class NgBiscuitExtractor extends NgPreRouting {
                 .contains(client_sign)
               val signed       = Signatures.hmacSha256Sign(client_id, apikey.clientSecret)
               if (signed == client_sign || nextSignedOk) {
-                BiscuitHelper.verify(verifier, config.legacy, PreRoutingVerifierContext(ctx, apikey)) match {
+                BiscuitHelper.verify(biscuit, verifier, config.legacy, PreRoutingVerifierContext(ctx, apikey)) match {
                   case Left(err) if config.legacy.enforce =>
                     unauthorized(
                       Json.obj("error" -> "unauthorized", "error_description" -> s"verification error: $err")
@@ -201,7 +201,7 @@ class NgBiscuitExtractor extends NgPreRouting {
               case Left(err) if config.legacy.enforce =>
                 unauthorized(Json.obj("error" -> "unauthorized", "error_description" -> s"verifier error: $err"))
               case Left(_)                            => Done.rightf
-              case Right(biscuit)                     => verification(biscuit.authorizer())
+              case Right(biscuit)                     => verification(biscuit, biscuit.authorizer())
             }
         }
       }
@@ -249,7 +249,7 @@ class NgBiscuitValidator extends NgAccessValidator {
             Try(biscuit.verify(pubkey)).toEither match {
               case Left(_)         => forbidden(ctx)
               case Right(verifier) => {
-                BiscuitHelper.verify(verifier.authorizer(), config.legacy, AccessValidatorContext(ctx)) match {
+                BiscuitHelper.verify(verifier, verifier.authorizer(), config.legacy, AccessValidatorContext(ctx)) match {
                   case Left(_)  => forbidden(ctx)
                   case Right(_) => NgAccess.NgAllowed.vfuture
                 }
