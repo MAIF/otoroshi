@@ -382,8 +382,10 @@ a keypair held in Otoroshi's certificate store (`RS*`, `ES*`).
 
 For the keypair case, the certificate is selected by the `kid` header of the token being verified —
 a value chosen by whoever signed it — among the certificates of the tenant of the API key and of the
-default tenant. If the API key does not declare which keypair it signs with, anyone able to get a
-certificate of their own into one of these tenants can designate it and authenticate as that key.
+default tenant. When the `kid` is missing or matches none of them, the token is verified with the default
+signing keypair of Otoroshi, `otoroshi-jwt-signing`. If the API key does not declare which keypair it
+signs with, anyone able to get a certificate of their own into one of these tenants can designate it and
+authenticate as that key.
 
 Pin the keypair on the API key itself:
 
