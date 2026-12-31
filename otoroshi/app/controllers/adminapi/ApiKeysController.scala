@@ -17,10 +17,10 @@ import otoroshi.utils.controllers.{
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.*
-import play.api.mvc.{AbstractController, ControllerComponents, RequestHeader, Results}
+import play.api.mvc.{AbstractController, ControllerComponents, RequestHeader, Result, Results}
 import otoroshi.security.IdGenerator
 import otoroshi.utils.TypedMap
-import otoroshi.utils.json.JsonPatchHelpers.patchJson
+import otoroshi.utils.json.JsonPatchHelpers.{patchJson, patchJsonSafe}
 
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Success}
@@ -517,6 +517,10 @@ class ApiKeysFromGroupController(val ApiAction: ApiAction, val cc: ControllerCom
       }
     }
 
+  // an apikey the entity validators refuse, or a patch that cannot be applied
+  private def badApikey(details: Either[JsValue, JsValue]): Future[Result] =
+    BadRequest(Json.obj("error" -> "Bad ApiKey format", "details" -> details.merge)).asFuture
+
   def createApiKeyFromGroup(groupId: String) =
     ApiAction.async(parse.json) { ctx =>
       val body: JsObject = ((ctx.request.body \ "clientId").asOpt[String] match {
@@ -543,6 +547,8 @@ class ApiKeysFromGroupController(val ApiAction: ApiAction, val cc: ControllerCom
             case JsSuccess(apiKey, _) if !ctx.canUserWrite(apiKey) => ctx.fforbidden
             case JsSuccess(apiKey, _) if ApiKey.aliasWriteError(apiKey, None).isDefined =>
               BadRequest(Json.obj("error" -> ApiKey.aliasWriteError(apiKey, None).getOrElse(""))).asFuture
+            case JsSuccess(_, _) if ctx.validateEntity(apiKeyJson, "apikey").isLeft =>
+              badApikey(ctx.validateEntity(apiKeyJson, "apikey"))
             case JsSuccess(apiKey, _)                              =>
               env.datastores.apiKeyDataStore.findById(apiKey.clientId).flatMap {
                 case Some(_) => BadRequest(Json.obj("error" -> "Apikey already exists")).asFuture
@@ -594,6 +600,8 @@ class ApiKeysFromGroupController(val ApiAction: ApiAction, val cc: ControllerCom
                 case JsSuccess(newApiKey, _) if !ctx.canUserWrite(newApiKey)   => ctx.fforbidden
                 case JsSuccess(newApiKey, _) if ApiKey.aliasWriteError(newApiKey, Some(apiKey)).isDefined =>
                   BadRequest(Json.obj("error" -> ApiKey.aliasWriteError(newApiKey, Some(apiKey)).getOrElse(""))).asFuture
+                case JsSuccess(_, _) if ctx.validateEntity(ctx.request.body, "apikey").isLeft =>
+                  badApikey(ctx.validateEntity(ctx.request.body, "apikey"))
                 case JsSuccess(newApiKey, _) if newApiKey.clientId == clientId => {
                   env.datastores.apiKeyDataStore.findById(clientId).flatMap {
                     case None                                        => BadRequest(Json.obj("error" -> "Apikey not found")).asFuture
@@ -640,14 +648,19 @@ class ApiKeysFromGroupController(val ApiAction: ApiAction, val cc: ControllerCom
               ).asFuture
             case Some(apiKey) if apiKey.authorizedOnGroup(group.id)  => {
               val currentApiKeyJson = apiKey.toJson
-              val newApiKeyJson     = patchJson(ctx.request.body, currentApiKeyJson)
+              // a body that is not a json patch, or a patch that cannot be applied, is a bad request
+              val patched           = patchJsonSafe(ctx.request.body, currentApiKeyJson)
+              val newApiKeyJson     = patched.getOrElse(JsNull)
               ApiKey.fromJsonSafe(newApiKeyJson) match {
+                case _ if patched.isLeft                                       => badApikey(patched.left.map(JsString.apply))
                 case JsError(e)                                                => BadRequest(Json.obj("error" -> "Bad ApiKey format")).asFuture
                 case JsSuccess(newApiKey, _) if newApiKey.clientId != clientId =>
                   BadRequest(Json.obj("error" -> "Bad ApiKey format")).asFuture
                 case JsSuccess(newApiKey, _) if !ctx.canUserWrite(newApiKey)   => ctx.fforbidden
                 case JsSuccess(newApiKey, _) if ApiKey.aliasWriteError(newApiKey, Some(apiKey)).isDefined =>
                   BadRequest(Json.obj("error" -> ApiKey.aliasWriteError(newApiKey, Some(apiKey)).getOrElse(""))).asFuture
+                case JsSuccess(_, _) if ctx.validateEntity(newApiKeyJson, "apikey").isLeft =>
+                  badApikey(ctx.validateEntity(newApiKeyJson, "apikey"))
                 case JsSuccess(newApiKey, _) if newApiKey.clientId == clientId => {
                   sendAuditAndAlert(
                     "UPDATE_APIKEY",
