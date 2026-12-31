@@ -97,11 +97,7 @@ GET    /bo/api/backoffice/flags                               otoroshi.controlle
 POST   /bo/api/tryit                                          otoroshi.next.controllers.TryItController.call(entity: Option[String])
 POST   /bo/api/data-exporter/kafkatryit                       otoroshi.next.controllers.TryItController.kafkaDataExporterTryIt()
 
-GET     /bo/api/graphqlproxy                                  otoroshi.controllers.BackOfficeController.graphqlProxy()
 POST    /bo/api/graphqlproxy                                  otoroshi.controllers.BackOfficeController.graphqlProxy()
-PUT     /bo/api/graphqlproxy                                  otoroshi.controllers.BackOfficeController.graphqlProxy()
-DELETE  /bo/api/graphqlproxy                                  otoroshi.controllers.BackOfficeController.graphqlProxy()
-PATCH   /bo/api/graphqlproxy                                  otoroshi.controllers.BackOfficeController.graphqlProxy()
 
 GET     /bo/api/routes/:routeId/entries                       otoroshi.controllers.BackOfficeController.routeEntries(routeId: String)
 GET     /bo/api/env/ports                                     otoroshi.controllers.BackOfficeController.ports()

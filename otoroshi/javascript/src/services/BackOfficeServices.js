@@ -2042,8 +2042,16 @@ export function routePorts() {
   return fetch(`/bo/api/env/ports `).then((r) => r.json());
 }
 
-export function graphQLTryIt(url) {
-  return fetch(`/bo/api/graphqlproxy?url=${url}`).then((r) => r.json());
+export function graphQLTryIt(url, query) {
+  return fetch(`/bo/api/graphqlproxy?url=${encodeURIComponent(url)}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ query }),
+  }).then((r) => r.json());
 }
 
 export function searchNextServices(query) {

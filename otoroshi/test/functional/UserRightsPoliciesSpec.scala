@@ -320,9 +320,9 @@ class UserRightsPoliciesSpec(name: String, configurationSpec: => Configuration) 
       )
       // the graphql composer of the routes
       val url = "/bo/api/graphqlproxy?url=http://127.0.0.1:1/schema"
-      bo("GET", url, writer("tools-backends@oto.tools", Seq("backends"))).status mustBe 403
-      bo("GET", url, writer("tools-nothing@oto.tools", Seq.empty)).status mustBe 403
-      bo("GET", url, writer("tools-routes@oto.tools", Seq("routes"))).status must not be 403
+      bo("POST", url, writer("tools-backends@oto.tools", Seq("backends"))).status mustBe 403
+      bo("POST", url, writer("tools-nothing@oto.tools", Seq.empty)).status mustBe 403
+      bo("POST", url, writer("tools-routes@oto.tools", Seq("routes"))).status must not be 403
     }
 
     "create, rotate and delete the personal admin apikey of their user" in {

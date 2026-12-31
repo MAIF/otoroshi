@@ -2071,10 +2071,11 @@ class BackOfficeController(
       .execute()
       .fast
       .map { res =>
+        // only data for the page that asked for it, whatever the url answers
         Results
           .Status(res.status)(res.body)
-          .withHeaders(res.headers.view.mapValues(_.last).toMap.toSeq.filterNot(_._1 == "Content-Type")*)
-          .as(res.contentType)
+          .withHeaders("X-Content-Type-Options" -> "nosniff", "Content-Security-Policy" -> "sandbox")
+          .as("application/json")
       }
   }
 
