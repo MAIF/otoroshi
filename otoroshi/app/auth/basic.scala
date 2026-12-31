@@ -15,7 +15,7 @@ import play.api.Logger
 import play.api.libs.json.*
 import play.api.mvc.*
 import otoroshi.security.{IdGenerator, OtoroshiClaim}
-import otoroshi.utils.{JsonPathValidator, JsonValidator}
+import otoroshi.utils.{JsonPathValidator, JsonValidator, PasswordAttempts}
 
 import java.nio.charset.StandardCharsets
 import scala.concurrent.{ExecutionContext, Future}
@@ -345,7 +345,11 @@ case class BasicAuthModule(authConfig: BasicAuthModuleConfig) extends AuthModule
             extractUsernamePassword(auth) match {
               case None                       => Results.Forbidden(otoroshi.views.html.oto.error("Forbidden access", env)).future
               case Some((username, password)) =>
-                bindUser(username, password, descriptor) flatMap {
+                PasswordAttempts.guardModule(authConfig.id, username, req)(
+                  bindUser(username, password, descriptor)
+                ) flatMap {
+                  case Left(PasswordAttempts.tooManyFailuresReason) =>
+                    Results.TooManyRequests(otoroshi.views.html.oto.error("Too many failed attempts, retry later", env)).future
                   case Left(_)     => Results.Forbidden(otoroshi.views.html.oto.error("Forbidden access", env)).future
                   case Right(user) =>
                     env.datastores.authConfigsDataStore.setUserForToken(token, user.toJson).map { _ =>
@@ -491,7 +495,11 @@ case class BasicAuthModule(authConfig: BasicAuthModuleConfig) extends AuthModule
             extractUsernamePassword(auth) match {
               case None                       => Results.Forbidden(otoroshi.views.html.oto.error("Forbidden access", env)).future
               case Some((username, password)) =>
-                bindAdminUser(username, password, env.backOfficeServiceDescriptor) flatMap {
+                PasswordAttempts.guardModule(authConfig.id, username, req)(
+                  bindAdminUser(username, password, env.backOfficeServiceDescriptor)
+                ) flatMap {
+                  case Left(PasswordAttempts.tooManyFailuresReason) =>
+                    Results.TooManyRequests(otoroshi.views.html.oto.error("Too many failed attempts, retry later", env)).future
                   case Left(_)     => Results.Forbidden(otoroshi.views.html.oto.error("Forbidden access", env)).future
                   case Right(user) =>
                     env.datastores.authConfigsDataStore.setUserForToken(token, user.toJson).map { _ =>

@@ -770,7 +770,7 @@ class SimpleBasicAuth extends NgAccessValidator {
         }
       }
       // guarded against online guessing, see PasswordAttempts
-      PasswordAttempts.guard[NgAccess](s"simple-basic-auth:${ctx.route.id}", username, ctx.request.theIpAddress)(
+      PasswordAttempts.guard[NgAccess](s"simple-basic-auth:${ctx.route.id}", username, ctx.request)(
         NgAccess.NgDenied(PasswordAttempts.tooManyFailuresResult)
       )(_.isInstanceOf[NgAccess.NgDenied])(check())
     } else {
@@ -958,11 +958,7 @@ class BasicAuthWithAuthModule extends NgAccessValidator {
                   .vfuture
               case Some(authModule: BasicAuthModuleConfig) => {
                 // guarded against online guessing, see PasswordAttempts
-                PasswordAttempts.guard[Either[ErrorReason, PrivateAppsUser]](
-                  s"auth-module:${authModule.id}",
-                  username,
-                  ctx.request.theIpAddress
-                )(Left(ErrorReason("too many failed attempts")))(_.isLeft)(
+                PasswordAttempts.guardModule(authModule.id, username, ctx.request)(
                   BasicAuthModule(authModule).bindUser(username, password, descriptor)
                 ).map {
                   case Left(_)     => NgAccess.NgDenied(unauthorized(authModuleOpt))
@@ -980,11 +976,7 @@ class BasicAuthWithAuthModule extends NgAccessValidator {
                   }
                   case None       => {
                     // guarded against online guessing, see PasswordAttempts
-                    PasswordAttempts.guard[Either[ErrorReason, PrivateAppsUser]](
-                      s"auth-module:${authModule.id}",
-                      username,
-                      ctx.request.theIpAddress
-                    )(Left(ErrorReason("too many failed attempts")))(_.isLeft)(
+                    PasswordAttempts.guardModule(authModule.id, username, ctx.request)(
                       LdapAuthModule(authModule).bindUser(username, password, descriptor)
                     ).map {
                       case Left(_)     => NgAccess.NgDenied(unauthorized(authModuleOpt))

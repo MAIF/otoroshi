@@ -66,33 +66,46 @@ class AuthController(
   }
 
   // the password checks of the basic and ldap modules (login forms, webauthn ceremonies) are guarded against online
-  // guessing, per module, username and address, see PasswordAttempts
-  private def guardPasswordCheck[A](auth: AuthModuleConfig, req: Request[AnyContent], blocked: => A)(
-      isFailure: A => Boolean
-  )(check: => Future[A]): Future[A] = {
-    val username = req.body.asFormUrlEncoded
-      .flatMap(_.get("username").flatMap(_.lastOption))
-      .orElse(
-        req.body.asJson.flatMap(json =>
-          (json \ "username").asOpt[String].orElse((json \ "otoroshi" \ "username").asOpt[String])
-        )
-      )
+  // guessing, per module, username and address, see PasswordAttempts. `username` is the one whose password is checked
+  private def guardPasswordCheck[A](
+      auth: AuthModuleConfig,
+      req: Request[AnyContent],
+      username: Option[String],
+      blocked: => A
+  )(isFailure: A => Boolean)(check: => Future[A]): Future[A] = {
     (auth.`type`, username) match {
       case ("basic" | "ldap", Some(user)) =>
-        PasswordAttempts.guard[A](s"auth-module:${auth.id}", user, req.theIpAddress)(blocked)(isFailure)(check)
+        PasswordAttempts.guard[A](s"auth-module:${auth.id}", user, req)(blocked)(isFailure)(check)
       case _                               => check
     }
   }
 
   private def guardedLogin[U](auth: AuthModuleConfig, req: Request[AnyContent])(
       check: => Future[Either[ErrorReason, U]]
-  ): Future[Either[ErrorReason, U]] =
-    guardPasswordCheck[Either[ErrorReason, U]](auth, req, Left(ErrorReason("too many failed attempts")))(_.isLeft)(check)
+  ): Future[Either[ErrorReason, U]] = {
+    val username = req.body.asFormUrlEncoded.flatMap(_.get("username")).flatMap(_.lastOption)
+    guardPasswordCheck[Either[ErrorReason, U]](auth, req, username, Left(PasswordAttempts.tooManyFailuresReason))(
+      _.isLeft
+    )(check)
+  }
 
   private def guardedWebAuthnLoginStart(auth: AuthModuleConfig, req: Request[AnyContent])(
       check: => Future[Either[String, JsValue]]
-  ): Future[Either[String, JsValue]] =
-    guardPasswordCheck[Either[String, JsValue]](auth, req, Left("too many failed attempts"))(_.isLeft)(check)
+  ): Future[Either[String, JsValue]] = {
+    val username = req.body.asJson.flatMap(json => (json \ "username").asOpt[String])
+    guardPasswordCheck[Either[String, JsValue]](auth, req, username, Left(PasswordAttempts.tooManyFailuresReason.display))(
+      _.isLeft
+    )(check)
+  }
+
+  private def guardedWebAuthnLoginFinish[U](auth: AuthModuleConfig, req: Request[AnyContent])(
+      check: => Future[Either[ErrorReason, U]]
+  ): Future[Either[ErrorReason, U]] = {
+    val username = req.body.asJson.flatMap(json => (json \ "otoroshi" \ "username").asOpt[String])
+    guardPasswordCheck[Either[ErrorReason, U]](auth, req, username, Left(PasswordAttempts.tooManyFailuresReason))(
+      _.isLeft
+    )(check)
+  }
 
   def verifyHash(descId: String, auth: AuthModuleConfig, req: RequestHeader)(
       f: AuthModuleConfig => Future[Result]
@@ -811,7 +824,7 @@ class AuthController(
                       }
                     }
                     case Some("finish") => {
-                      guardedLogin(auth, ctx.request)(authModule.webAuthnLoginFinish(ctx.request.body.asJson.get, descriptor)).flatMap {
+                      guardedWebAuthnLoginFinish(auth, ctx.request)(authModule.webAuthnLoginFinish(ctx.request.body.asJson.get, descriptor)).flatMap {
                         case Left(error) => {
                           logger.error(
                             s"login remote validation failed: ${error.display} - ${error.internal.map(_.stringify).getOrElse("")}"
@@ -871,7 +884,7 @@ class AuthController(
                       }
                     }
                     case Some("finish") => {
-                      guardedLogin(auth, ctx.request)(authModule.webAuthnLoginFinish(ctx.request.body.asJson.get, route.legacy)).flatMap {
+                      guardedWebAuthnLoginFinish(auth, ctx.request)(authModule.webAuthnLoginFinish(ctx.request.body.asJson.get, route.legacy)).flatMap {
                         case Left(error) => {
                           logger.error(
                             s"login remote validation failed: ${error.display} - ${error.internal.map(_.stringify).getOrElse("")}"
@@ -920,7 +933,7 @@ class AuthController(
                       }
                     }
                     case Some("finish") => {
-                      guardedLogin(auth, ctx.request)(authModule.webAuthnLoginFinish(ctx.request.body.asJson.get, route.legacy)).flatMap {
+                      guardedWebAuthnLoginFinish(auth, ctx.request)(authModule.webAuthnLoginFinish(ctx.request.body.asJson.get, route.legacy)).flatMap {
                         case Left(error) => {
                           logger.error(
                             s"login remote validation failed: ${error.display} - ${error.internal.map(_.stringify).getOrElse("")}"
@@ -1188,7 +1201,7 @@ class AuthController(
                               }
                             }
                             case Some("finish") => {
-                              guardedLogin(auth, ctx.request)(authModule.webAuthnAdminLoginFinish(ctx.request.body.asJson.get)).flatMap {
+                              guardedWebAuthnLoginFinish(auth, ctx.request)(authModule.webAuthnAdminLoginFinish(ctx.request.body.asJson.get)).flatMap {
                                 case Left(error) => {
                                   logger.error(
                                     s"login remote validation failed: ${error.display} - ${error.internal.map(_.stringify).getOrElse("")}"
