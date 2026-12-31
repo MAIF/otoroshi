@@ -67,6 +67,8 @@ case class SimpleOtoroshiAdmin(
     location: otoroshi.models.EntityLocation = otoroshi.models.EntityLocation(),
     adminEntityValidators: Map[String, Seq[JsonValidator]]
 ) extends OtoroshiAdmin {
+  // printed in logs: without the hash of the password
+  override def toString: String        = s"SimpleOtoroshiAdmin($username)"
   val isSimple                         = true
   val isWebAuthn                       = false
   def internalId: String               = username

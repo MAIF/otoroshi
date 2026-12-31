@@ -9,7 +9,7 @@ import otoroshi.script.*
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.{JsObject, Json}
-import otoroshi.ssl.DynamicSSLEngineProvider
+import otoroshi.ssl.{Cert, DynamicSSLEngineProvider}
 
 import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
@@ -27,14 +27,33 @@ object KubernetesCertSyncJob {
       (value.contentHash, value)
     }
 
+    def certIdOf(cert: KubernetesCertSecret): String =
+      s"kubernetes-certs-import-${cert.namespace}-${cert.name}".slugifyWithSlash
+
+    val importedCerts = certs.filterNot(_.isOtoCert)
+    val holders       = KubernetesIds.holders(
+      importedCerts.map(cert => KubernetesIdClaim(certIdOf(cert), cert.path, cert.createdAt)),
+      Map.empty
+    )
+
+    // the secret this certificate comes from, when it is another one with the same id
+    def heldByAnother(cert: KubernetesCertSecret, stored: Option[Cert]): Option[String] =
+      stored
+        .flatMap(_.entityMetadata.get(KubernetesIds.pathKey))
+        .orElse(holders.get(certIdOf(cert)))
+        .filter(_ != cert.path)
+
     Future
-      .sequence(certs.filterNot(_.isOtoCert).map { cert =>
+      .sequence(importedCerts.map { cert =>
         cert.cert match {
           case None        => ().future
           case Some(found) => {
-            val certId  = s"kubernetes-certs-import-${cert.namespace}-${cert.name}".slugifyWithSlash
+            val certId  = certIdOf(cert)
             val newCert = found.copy(id = certId).enrich()
             env.datastores.certificatesDataStore.findById(certId).flatMap {
+              case stored if heldByAnother(cert, stored).isDefined                       =>
+                logger.error(KubernetesIds.refusal(certId, cert.path, heldByAnother(cert, stored).getOrElse("--")))
+                ().future
               case Some(existingCert) if existingCert.contentHash == newCert.contentHash => ().future
               case Some(existingCert) if existingCert.contentHash != newCert.contentHash =>
                 hashs.get(newCert.contentHash) match {
@@ -82,19 +101,26 @@ object KubernetesCertSyncJob {
   }
 
   def deleteOutOfSyncCerts(
-      currentCerts: Seq[KubernetesCertSecret]
+      currentCerts: Seq[KubernetesCertSecret],
+      onlyIn: Option[Seq[String]] = None
   )(using env: Env, ec: ExecutionContext): Future[Unit] = {
     val paths = currentCerts.map(c => s"${c.namespace}/${c.name}")
     env.datastores.certificatesDataStore.findAll().flatMap { certs =>
       val ids = certs
         .filter(c => c.entityMetadata.get("otoroshi-provider") == "kubernetes-certs".some)
+        .filter(c => KubernetesIds.isIn(onlyIn, c.entityMetadata))
         .filterNot(c => paths.contains(c.entityMetadata.get("kubernetes-path").get))
         .map(_.id)
       env.datastores.certificatesDataStore.deleteByIds(ids).map(_ => ())
     }
   }
 
-  def syncKubernetesSecretsToOtoroshiCerts(client: KubernetesClient, jobRunning: => Boolean)(using
+  // onlyIn: the namespaces of a partial sync, that leaves the certificates of the other ones as they are
+  def syncKubernetesSecretsToOtoroshiCerts(
+      client: KubernetesClient,
+      jobRunning: => Boolean,
+      onlyIn: Option[Seq[String]] = None
+  )(using
       env: Env,
       ec: ExecutionContext
   ): Future[Unit] =
@@ -112,7 +138,7 @@ object KubernetesCertSyncJob {
             logger.info("importing new certs")
             importCerts(certs).flatMap { _ =>
               logger.info("deleting outdated certs")
-              deleteOutOfSyncCerts(certs)
+              deleteOutOfSyncCerts(certs, onlyIn)
             }
           }
           .flatMap { _ =>
@@ -120,7 +146,7 @@ object KubernetesCertSyncJob {
             if (shouldRunNext.get()) {
               shouldRunNext.set(false)
               logger.info("restart job right now because sync was asked during sync ")
-              syncKubernetesSecretsToOtoroshiCerts(client, jobRunning)
+              syncKubernetesSecretsToOtoroshiCerts(client, jobRunning, onlyIn)
             } else {
               ().future
             }
@@ -289,15 +315,7 @@ class KubernetesToOtoroshiCertSyncJob extends Job {
   def getNamespaces(client: KubernetesClient, conf: KubernetesConfig)(using
       env: Env,
       ec: ExecutionContext
-  ): Future[Seq[String]] = {
-    if (conf.namespacesLabels.isEmpty) {
-      conf.namespaces.future
-    } else {
-      client.fetchNamespacesAndFilterLabels().map { namespaces =>
-        namespaces.map(_.name)
-      }
-    }
-  }
+  ): Future[Seq[String]] = client.fetchSyncedNamespaces()
 
   def handleWatch(config: KubernetesConfig, ctx: JobContext)(using env: Env, ec: ExecutionContext): Unit = {
     if (config.watch && !watchCommand.get() && lastWatchStopped.get()) {

@@ -757,7 +757,7 @@ object KubernetesConfig {
       "namespacesLabels",
       "object",
       "Kube namespace labels",
-      "Kubernetes namespaces with those labels that will be query".some
+      "Only the namespaces of the list above with those labels will be query".some
     )
     ++ makeFormField("labels", "object", "Kube labels", "Kubernetes entities with those labels will be query".some)
     ++ makeFormField(

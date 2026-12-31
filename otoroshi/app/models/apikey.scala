@@ -232,6 +232,8 @@ case class ApiKey(
     location: otoroshi.models.EntityLocation = otoroshi.models.EntityLocation()
 ) extends otoroshi.models.EntityLocationSupport {
 
+  // printed in logs: without the secrets
+  override def toString: String        = s"ApiKey($clientId, $clientName)"
   def json: JsValue                    = toJson
   def internalId: String               = clientId
   def theDescription: String           = description

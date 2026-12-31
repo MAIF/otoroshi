@@ -123,15 +123,7 @@ class KubernetesGatewayApiControllerJob extends Job {
   def getNamespaces(client: KubernetesClient, conf: KubernetesConfig)(using
       env: Env,
       ec: ExecutionContext
-  ): Future[Seq[String]] = {
-    if (conf.namespacesLabels.isEmpty) {
-      conf.namespaces.future
-    } else {
-      client.fetchNamespacesAndFilterLabels().map { namespaces =>
-        namespaces.map(_.name)
-      }
-    }
-  }
+  ): Future[Seq[String]] = client.fetchSyncedNamespaces()
 
   def handleWatch(config: KubernetesConfig, ctx: JobContext)(using env: Env, ec: ExecutionContext): Unit = {
     if (config.gatewayApiWatch && !watchCommand.get() && lastWatchStopped.get()) {
@@ -214,7 +206,7 @@ object KubernetesGatewayApiJob {
         referenceGrants    <- client.fetchReferenceGrants()
         backendTLSPolicies <- client.fetchBackendTLSPolicies()
         plugins            <- client.fetchPlugins()
-        namespaces         <- client.fetchNamespacesAndFilterLabels()
+        namespaces         <- client.fetchNamespaces()
         services           <- client.fetchServices()
         endpoints          <- client.fetchEndpoints()
         endpointSlices     <- client.fetchEndpointSlices()
@@ -279,7 +271,11 @@ object KubernetesGatewayApiJob {
                                  conf
                                )
 
-        generatedRoutes = httpGeneratedRoutes ++ grpcGeneratedRoutes
+        generatedRoutes = keepOwnRoutes(
+                            httpGeneratedRoutes ++ grpcGeneratedRoutes,
+                            managedRoutes,
+                            httpRoutes ++ grpcRoutes
+                          )
 
         // ─── Phase 7: Save generated routes ─────────────────────
         _ <- saveGeneratedRoutes(generatedRoutes, managedRoutes)
@@ -976,6 +972,23 @@ object KubernetesGatewayApiJob {
   }
 
   // ─── Save and cleanup ────────────────────────────────────────────────────
+
+  // the generated routes, without the ones whose id is the one of a route of another resource
+  def keepOwnRoutes(
+      generatedRoutes: Seq[NgRoute],
+      existingManagedRoutes: Seq[NgRoute],
+      resources: Seq[KubernetesEntity]
+  ): Seq[NgRoute] = {
+    def pathOf(route: NgRoute): String = route.metadata.getOrElse(KubernetesIds.pathKey, "--")
+    val createdAt                      = resources.map(r => (r.path, r.createdAt)).toMap
+    val holders                        = KubernetesIds.holders(
+      generatedRoutes.map(r => KubernetesIdClaim(r.id, pathOf(r), createdAt.getOrElse(pathOf(r), ""))),
+      existingManagedRoutes.flatMap(r => r.metadata.get(KubernetesIds.pathKey).map(path => (r.id, path))).toMap
+    )
+    val (own, others)                  = generatedRoutes.partition(r => holders(r.id) == pathOf(r))
+    others.foreach(r => logger.error(KubernetesIds.refusal(r.id, pathOf(r), holders(r.id))))
+    own
+  }
 
   private def saveGeneratedRoutes(
       generatedRoutes: Seq[NgRoute],

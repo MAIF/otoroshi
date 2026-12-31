@@ -167,15 +167,7 @@ class KubernetesOtoroshiCRDsControllerJob extends Job {
   def getNamespaces(client: KubernetesClient, conf: KubernetesConfig)(using
       env: Env,
       ec: ExecutionContext
-  ): Future[Seq[String]] = {
-    if (conf.namespacesLabels.isEmpty) {
-      conf.namespaces.future
-    } else {
-      client.fetchNamespacesAndFilterLabels().map { namespaces =>
-        namespaces.map(_.name)
-      }
-    }
-  }
+  ): Future[Seq[String]] = client.fetchSyncedNamespaces()
 
   def handleWatch(config: KubernetesConfig, ctx: JobContext)(using
       env: Env,
@@ -1451,19 +1443,31 @@ object KubernetesCRDsJob {
   private val shouldRunNext    = new AtomicBoolean(false)
   private val lastDnsConfigRef = new AtomicReference[String]("--")
 
+  // the entities to write, by id, with what writes them. The one whose id belongs to another resource fails
   def compareAndSave[T](
       entities: Seq[OtoResHolder[T]]
-  )(all: => Seq[T], id: T => String, save: T => Future[Boolean]): Seq[(T, () => Future[Boolean])] = {
+  )(
+      all: => Seq[T],
+      id: T => String,
+      metadata: T => Map[String, String],
+      save: T => Future[Boolean]
+  ): Seq[(String, () => Future[Boolean])] = {
     val existing = all.map(v => (id(v), v)).toMap
-    val kube     = entities.map(_.typed).map(v => (id(v), v))
-    kube.filter { case (key, value) =>
+    val kube     = entities.map(e => (id(e.typed), e))
+    val holders  = KubernetesIds.holders(
+      kube.map { case (key, e) => KubernetesIdClaim(key, e.path, e.createdAt) },
+      existing.flatMap { case (key, value) => metadata(value).get(KubernetesIds.pathKey).map(path => (key, path)) }
+    )
+    kube.filter { case (key, e) =>
       existing.get(key) match {
-        case Some(existingValue) if value == existingValue => false
-        case Some(existingValue) if value != existingValue => true
-        case _                                             => true
+        case Some(existingValue) if e.typed == existingValue => false
+        case Some(existingValue) if e.typed != existingValue => true
+        case _                                               => true
       }
-    } map { case (_, value) =>
-      (value, () => save(value))
+    } map {
+      case (key, e) if holders(key) != e.path =>
+        (key, () => Future.failed(new KubernetesIdHeldByAnother(key, e.path, holders(key))))
+      case (key, e)                           => (key, () => save(e.typed))
     }
   }
 
@@ -1500,15 +1504,7 @@ object KubernetesCRDsJob {
   def getNamespaces(client: KubernetesClient, conf: KubernetesConfig)(using
       env: Env,
       ec: ExecutionContext
-  ): Future[Seq[String]] = {
-    if (conf.namespacesLabels.isEmpty) {
-      conf.namespaces.future
-    } else {
-      client.fetchNamespacesAndFilterLabels().map { namespaces =>
-        namespaces.map(_.name)
-      }
-    }
-  }
+  ): Future[Seq[String]] = client.fetchSyncedNamespaces()
 
   def context(
       conf: KubernetesConfig,
@@ -1727,71 +1723,98 @@ object KubernetesCRDsJob {
         }
       }
 
-      case class EntityBatch[T](
+      // the entities are named by their id: they hold secrets
+      case class EntityBatch(
           entityType: String,
-          entities: Seq[(T, () => Future[Boolean])]
+          entities: Seq[(String, () => Future[Boolean])]
       )
 
       val entityBatches = Seq(
         EntityBatch(
           "GlobalConfig",
-          compareAndSave(ctx.kubernetes.globalConfigs)(ctx.otoroshi.globalConfigs, _ => "global", _.save())
+          compareAndSave(ctx.kubernetes.globalConfigs)(ctx.otoroshi.globalConfigs, _ => "global", _ => Map.empty, _.save())
         ),
         EntityBatch(
           "SimpleAdmin",
           compareAndSave(withStoredPasswords(ctx.kubernetes.simpleAdmins, ctx.otoroshi.simpleAdmins))(
             ctx.otoroshi.simpleAdmins,
             v => v.username,
+            _.metadata,
             v => saveAdmin(v)
           )
         ),
         EntityBatch(
           "DataExporter",
-          compareAndSave(ctx.kubernetes.dataExporters)(ctx.otoroshi.dataExporters, _.id, _.save())
+          compareAndSave(ctx.kubernetes.dataExporters)(ctx.otoroshi.dataExporters, _.id, _.metadata, _.save())
         ),
-        EntityBatch("Tenant", compareAndSave(ctx.kubernetes.tenants)(ctx.otoroshi.tenants, _.id.value, _.save())),
-        EntityBatch("Team", compareAndSave(ctx.kubernetes.teams)(ctx.otoroshi.teams, _.id.value, _.save())),
+        EntityBatch(
+          "Tenant",
+          compareAndSave(ctx.kubernetes.tenants)(ctx.otoroshi.tenants, _.id.value, _.metadata, _.save())
+        ),
+        EntityBatch("Team", compareAndSave(ctx.kubernetes.teams)(ctx.otoroshi.teams, _.id.value, _.metadata, _.save())),
         EntityBatch(
           "UserRightsPolicy",
           compareAndSave(ctx.kubernetes.userRightsPolicies)(
             ctx.otoroshi.userRightsPolicies,
             _.email,
+            _.metadata,
             v => env.datastores.userRightsPolicyDataStore.set(v)
           )
         ),
         EntityBatch(
           "ServiceGroup",
-          compareAndSave(ctx.kubernetes.serviceGroups)(ctx.otoroshi.serviceGroups, _.id, _.save())
+          compareAndSave(ctx.kubernetes.serviceGroups)(ctx.otoroshi.serviceGroups, _.id, _.metadata, _.save())
         ),
         EntityBatch(
           "Certificate",
-          compareAndSave(ctx.kubernetes.certificates)(ctx.otoroshi.certificates, _.id, certSave)
+          compareAndSave(ctx.kubernetes.certificates)(ctx.otoroshi.certificates, _.id, _.entityMetadata, certSave)
         ),
         EntityBatch(
           "JwtVerifier",
-          compareAndSave(ctx.kubernetes.jwtVerifiers)(ctx.otoroshi.jwtVerifiers, _.asGlobal.id, _.asGlobal.save())
+          compareAndSave(ctx.kubernetes.jwtVerifiers)(
+            ctx.otoroshi.jwtVerifiers,
+            _.asGlobal.id,
+            _.asGlobal.metadata,
+            _.asGlobal.save()
+          )
         ),
-        EntityBatch("AuthModule", compareAndSave(ctx.kubernetes.authModules)(ctx.otoroshi.authModules, _.id, _.save())),
-        EntityBatch("Script", compareAndSave(ctx.kubernetes.scripts)(ctx.otoroshi.scripts, _.id, _.save())),
-        EntityBatch("WasmPlugin", compareAndSave(ctx.kubernetes.wasmPlugins)(ctx.otoroshi.wasmPlugins, _.id, _.save())),
-        EntityBatch("TcpService", compareAndSave(ctx.kubernetes.tcpServices)(ctx.otoroshi.tcpServices, _.id, _.save())),
+        EntityBatch(
+          "AuthModule",
+          compareAndSave(ctx.kubernetes.authModules)(ctx.otoroshi.authModules, _.id, _.metadata, _.save())
+        ),
+        EntityBatch("Script", compareAndSave(ctx.kubernetes.scripts)(ctx.otoroshi.scripts, _.id, _.metadata, _.save())),
+        EntityBatch(
+          "WasmPlugin",
+          compareAndSave(ctx.kubernetes.wasmPlugins)(ctx.otoroshi.wasmPlugins, _.id, _.metadata, _.save())
+        ),
+        EntityBatch(
+          "TcpService",
+          compareAndSave(ctx.kubernetes.tcpServices)(ctx.otoroshi.tcpServices, _.id, _.metadata, _.save())
+        ),
         //[REMOVE SERVICEDESC] EntityBatch(
         //[REMOVE SERVICEDESC]   "ServiceDescriptor",
         //[REMOVE SERVICEDESC]   compareAndSave(ctx.kubernetes.serviceDescriptors)(ctx.otoroshi.serviceDescriptors, _.id, _.save())
         //[REMOVE SERVICEDESC] ),
-        EntityBatch("ApiKey", compareAndSave(ctx.kubernetes.apiKeys)(ctx.otoroshi.apiKeys, _.clientId, _.save())),
-        EntityBatch("Route", compareAndSave(ctx.kubernetes.routes)(ctx.otoroshi.routes, _.id, _.save())),
+        EntityBatch(
+          "ApiKey",
+          compareAndSave(ctx.kubernetes.apiKeys)(ctx.otoroshi.apiKeys, _.clientId, _.metadata, _.save())
+        ),
+        EntityBatch("Route", compareAndSave(ctx.kubernetes.routes)(ctx.otoroshi.routes, _.id, _.metadata, _.save())),
         EntityBatch(
           "RouteComposition",
-          compareAndSave(ctx.kubernetes.routesCompositions)(ctx.otoroshi.routeCompositions, _.id, _.save())
+          compareAndSave(ctx.kubernetes.routesCompositions)(ctx.otoroshi.routeCompositions, _.id, _.metadata, _.save())
         ),
-        EntityBatch("Backend", compareAndSave(ctx.kubernetes.backends)(ctx.otoroshi.backends, _.id, _.save()))
+        EntityBatch(
+          "Backend",
+          compareAndSave(ctx.kubernetes.backends)(ctx.otoroshi.backends, _.id, _.metadata, _.save())
+        )
       ) ++ ctx.kubernetes.extRes.map { case (resource, values) =>
         EntityBatch(
           s"${resource.singularName}",
           compareAndSave(values)(
             ctx.otoroshi.extRes.apply(resource),
             v => v.select("id").asString,
+            v => v.select("metadata").asOpt[Map[String, String]].getOrElse(Map.empty),
             v =>
               resource.access
                 .create(
@@ -1832,28 +1855,28 @@ object KubernetesCRDsJob {
       Source(allEntities)
         .mapAsync(1) { case (entityType, entityName, saveFn) =>
           val futureResult: Future[Boolean] = saveFn()
-          futureResult.recover { case _ => false }.andThen {
+          futureResult.andThen {
             case Failure(e)     =>
               failureCount += 1
-              results += EntitySyncResult(entityType, entityName.toString, SyncStatus.Failed, Some(e.getMessage))
+              results += EntitySyncResult(entityType, entityName, SyncStatus.Failed, Some(e.getMessage))
               if (verboseLogging) {
                 logger.error(s"failed to sync $entityType '$entityName': ${e.getMessage}")
               } else {
-                logger.error(s"failed to save resource ${entityName}", e)
+                logger.error(s"failed to save $entityType '$entityName'", e)
               }
             case Success(true)  =>
               successCount += 1
-              results += EntitySyncResult(entityType, entityName.toString, SyncStatus.Success)
+              results += EntitySyncResult(entityType, entityName, SyncStatus.Success)
               if (verboseLogging) {
                 logger.info(s"synced $entityType '$entityName'")
               }
             case Success(false) =>
               failureCount += 1
-              results += EntitySyncResult(entityType, entityName.toString, SyncStatus.Skipped)
+              results += EntitySyncResult(entityType, entityName, SyncStatus.Skipped)
               if (verboseLogging) {
                 logger.warn(s"skipped $entityType '$entityName'")
               }
-          }
+          }.recover { case _ => false }
         }
         .runWith(Sink.ignore)
         .map { _ =>
@@ -1875,34 +1898,45 @@ object KubernetesCRDsJob {
   }
 
   // an entity created by the crds sync, of a kind the job still reads in the namespace it came from: the job does not
-  // delete what it does not read anymore
-  private def managedByCrds(conf: KubernetesConfig, kind: String, metadata: Map[String, String]): Boolean = {
+  // delete what it does not read anymore. A partial sync only deletes in its own namespaces (onlyIn)
+  private def managedByCrds(
+      conf: KubernetesConfig,
+      onlyIn: Option[Seq[String]],
+      kind: String,
+      metadata: Map[String, String]
+  ): Boolean = {
     metadata.get("otoroshi-provider").contains("kubernetes-crds") &&
+    KubernetesIds.isIn(onlyIn, metadata) &&
     conf.crdsKinds.reads(kind, metadata.get("kubernetes-namespace"))
   }
 
-  def deleteOutDatedEntities(conf: KubernetesConfig, attrs: TypedMap, ctx: CRDContext)(using
+  def deleteOutDatedEntities(
+      conf: KubernetesConfig,
+      attrs: TypedMap,
+      ctx: CRDContext,
+      onlyIn: Option[Seq[String]] = None
+  )(using
       env: Env,
       ec: ExecutionContext
   ): Future[Unit] = {
     for {
       _ <-
         ctx.otoroshi.tenants
-          .filter(sg => managedByCrds(conf, "organizations", sg.metadata))
+          .filter(sg => managedByCrds(conf, onlyIn, "organizations", sg.metadata))
           .filterNot(sg => ctx.kubernetes.tenants.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path)))
           .map(_.id.value)
           .debug(seq => logger.info(s"Will delete ${seq.size} out of date tenants entities"))
           .applyOn(env.datastores.tenantDataStore.deleteByIds)
 
       _ <- ctx.otoroshi.teams
-             .filter(sg => managedByCrds(conf, "teams", sg.metadata))
+             .filter(sg => managedByCrds(conf, onlyIn, "teams", sg.metadata))
              .filterNot(sg => ctx.kubernetes.teams.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path)))
              .map(_.id.value)
              .debug(seq => logger.info(s"Will delete ${seq.size} out of date teams entities"))
              .applyOn(env.datastores.teamDataStore.deleteByIds)
 
       _ <- ctx.otoroshi.userRightsPolicies
-             .filter(p => p.metadata.get("otoroshi-provider").contains("kubernetes-crds"))
+             .filter(p => managedByCrds(conf, onlyIn, "user-rights-policies", p.metadata))
              .filterNot(p =>
                ctx.kubernetes.userRightsPolicies.exists(kp => p.metadata.get("kubernetes-path").contains(kp.path))
              )
@@ -1911,7 +1945,7 @@ object KubernetesCRDsJob {
              .applyOn(env.datastores.userRightsPolicyDataStore.deleteByIds)
 
       _ <- ctx.otoroshi.serviceGroups
-             .filter(sg => managedByCrds(conf, "service-groups", sg.metadata))
+             .filter(sg => managedByCrds(conf, onlyIn, "service-groups", sg.metadata))
              .filterNot(sg =>
                ctx.kubernetes.serviceGroups.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path))
              )
@@ -1930,7 +1964,7 @@ object KubernetesCRDsJob {
 
       _ <-
         ctx.otoroshi.apiKeys
-          .filter(sg => managedByCrds(conf, "apikeys", sg.metadata))
+          .filter(sg => managedByCrds(conf, onlyIn, "apikeys", sg.metadata))
           .filterNot(sg =>
             ctx.kubernetes.apiKeys.exists(ssg =>
               sg.metadata.get("kubernetes-path").contains(ssg.path) &&
@@ -1943,7 +1977,7 @@ object KubernetesCRDsJob {
           .applyOn(env.datastores.apiKeyDataStore.deleteByIds)
 
       _ <- ctx.otoroshi.certificates
-             .filter(sg => managedByCrds(conf, "certificates", sg.entityMetadata))
+             .filter(sg => managedByCrds(conf, onlyIn, "certificates", sg.entityMetadata))
              .filterNot(sg =>
                ctx.kubernetes.certificates.exists(ssg => sg.entityMetadata.get("kubernetes-path").contains(ssg.path))
              )
@@ -1953,7 +1987,7 @@ object KubernetesCRDsJob {
 
       _ <- ctx.otoroshi.jwtVerifiers
              .map(_.asGlobal)
-             .filter(sg => managedByCrds(conf, "jwt-verifiers", sg.metadata))
+             .filter(sg => managedByCrds(conf, onlyIn, "jwt-verifiers", sg.metadata))
              .filterNot(sg =>
                ctx.kubernetes.jwtVerifiers.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path))
              )
@@ -1962,7 +1996,7 @@ object KubernetesCRDsJob {
              .applyOn(env.datastores.globalJwtVerifierDataStore.deleteByIds)
 
       _ <- ctx.otoroshi.authModules
-             .filter(sg => managedByCrds(conf, "auth-modules", sg.metadata))
+             .filter(sg => managedByCrds(conf, onlyIn, "auth-modules", sg.metadata))
              .filterNot(sg =>
                ctx.kubernetes.authModules.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path))
              )
@@ -1972,7 +2006,7 @@ object KubernetesCRDsJob {
 
       _ <-
         ctx.otoroshi.scripts
-          .filter(sg => managedByCrds(conf, "scripts", sg.metadata))
+          .filter(sg => managedByCrds(conf, onlyIn, "scripts", sg.metadata))
           .filterNot(sg => ctx.kubernetes.scripts.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path)))
           .map(_.id)
           .debug(seq => logger.info(s"Will delete ${seq.size} out of date script entities"))
@@ -1980,7 +2014,7 @@ object KubernetesCRDsJob {
 
       _ <-
         ctx.otoroshi.wasmPlugins
-          .filter(sg => managedByCrds(conf, "wasm-plugins", sg.metadata))
+          .filter(sg => managedByCrds(conf, onlyIn, "wasm-plugins", sg.metadata))
           .filterNot(sg =>
             ctx.kubernetes.wasmPlugins.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path))
           )
@@ -1989,7 +2023,7 @@ object KubernetesCRDsJob {
           .applyOn(env.datastores.wasmPluginsDataStore.deleteByIds)
 
       _ <- ctx.otoroshi.tcpServices
-             .filter(sg => managedByCrds(conf, "tcp-services", sg.metadata))
+             .filter(sg => managedByCrds(conf, onlyIn, "tcp-services", sg.metadata))
              .filterNot(sg =>
                ctx.kubernetes.tcpServices.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path))
              )
@@ -1998,7 +2032,7 @@ object KubernetesCRDsJob {
              .applyOn(env.datastores.tcpServiceDataStore.deleteByIds)
 
       _ <- ctx.otoroshi.simpleAdmins
-             .filter(sg => managedByCrds(conf, "admins", sg.metadata))
+             .filter(sg => managedByCrds(conf, onlyIn, "admins", sg.metadata))
              .filterNot(sg =>
                ctx.kubernetes.simpleAdmins.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path))
              )
@@ -2007,7 +2041,7 @@ object KubernetesCRDsJob {
              .applyOn(env.datastores.simpleAdminDataStore.deleteUsers)
 
       _ <- ctx.otoroshi.dataExporters
-             .filter(sg => managedByCrds(conf, "data-exporters", sg.metadata))
+             .filter(sg => managedByCrds(conf, onlyIn, "data-exporters", sg.metadata))
              .filterNot(sg =>
                ctx.kubernetes.dataExporters.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path))
              )
@@ -2017,7 +2051,7 @@ object KubernetesCRDsJob {
 
       _ <-
         ctx.otoroshi.routes
-          .filter(sg => managedByCrds(conf, "routes", sg.metadata))
+          .filter(sg => managedByCrds(conf, onlyIn, "routes", sg.metadata))
           .filterNot(sg => ctx.kubernetes.routes.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path)))
           .map(_.id)
           .debug(seq => logger.info(s"Will delete ${seq.size} out of date ng-routes entities"))
@@ -2025,7 +2059,7 @@ object KubernetesCRDsJob {
 
       _ <-
         ctx.otoroshi.routeCompositions
-          .filter(sg => managedByCrds(conf, "route-compositions", sg.metadata))
+          .filter(sg => managedByCrds(conf, onlyIn, "route-compositions", sg.metadata))
           .filterNot(sg =>
             ctx.kubernetes.routesCompositions.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path))
           )
@@ -2035,7 +2069,7 @@ object KubernetesCRDsJob {
 
       _ <-
         ctx.otoroshi.backends
-          .filter(sg => managedByCrds(conf, "backends", sg.metadata))
+          .filter(sg => managedByCrds(conf, onlyIn, "backends", sg.metadata))
           .filterNot(sg => ctx.kubernetes.backends.exists(ssg => sg.metadata.get("kubernetes-path").contains(ssg.path)))
           .map(_.id)
           .debug(seq => logger.info(s"Will delete ${seq.size} out of date ng-backends entities"))
@@ -2046,7 +2080,7 @@ object KubernetesCRDsJob {
           case (resource, values) => { () =>
             values
               .filter(sg =>
-                managedByCrds(conf, resource.pluralName, sg.select("metadata").as[Map[String, String]])
+                managedByCrds(conf, onlyIn, resource.pluralName, sg.select("metadata").as[Map[String, String]])
               )
               .filterNot(sg =>
                 ctx.kubernetes.extRes
@@ -2307,6 +2341,7 @@ object KubernetesCRDsJob {
     }
   }
 
+  // namespaces: the ones of a partial sync, that neither reads nor deletes the entities of the others
   def syncCRDs(
       _conf: KubernetesConfig,
       attrs: TypedMap,
@@ -2319,6 +2354,7 @@ object KubernetesCRDsJob {
   ): Future[Option[SyncReport]] =
     env.metrics.withTimerAsync("otoroshi.plugins.kubernetes.crds.sync") {
       val _client = new KubernetesClient(_conf, env)
+      val onlyIn  = namespaces
       if (!jobRunning) {
         shouldRunNext.set(false)
         running.set(false)
@@ -2333,7 +2369,7 @@ object KubernetesCRDsJob {
             logger.info(s"otoroshi will sync CRDs for the following namespaces: [ ${namespaces.mkString(", ")} ]")
             val conf   = _conf.copy(namespaces = namespaces)
             val client = new KubernetesClient(conf, env)
-            KubernetesCertSyncJob.syncKubernetesSecretsToOtoroshiCerts(client, jobRunning).flatMap { _ =>
+            KubernetesCertSyncJob.syncKubernetesSecretsToOtoroshiCerts(client, jobRunning, onlyIn).flatMap { _ =>
               val clientSupport   = new ClientSupport(client, logger)
               val apiKeysToExport = new AtomicReference[Seq[(String, String, ApiKey)]](Seq.empty)
               val certsToExport   = new AtomicReference[Seq[(String, String, Cert)]](Seq.empty)
@@ -2352,7 +2388,7 @@ object KubernetesCRDsJob {
                 _           = logger.info("importing CRDs entities")
                 syncReport <- importCRDEntities(conf, attrs, clientSupport, ctx, verboseLogging)
                 _           = logger.info("deleting outdated entities")
-                _          <- deleteOutDatedEntities(conf, attrs, ctx)
+                _          <- deleteOutDatedEntities(conf, attrs, ctx, onlyIn)
                 _           = logger.info("exporting apikeys as secrets")
                 _          <- exportApiKeys(conf, attrs, clientSupport, ctx, apiKeysToExport.get(), updatedSecrets)
                 _           = logger.info("exporting certs as secrets")
