@@ -1,6 +1,8 @@
 package otoroshi.plugins.mirror
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicReference}
+import org.apache.pekko.NotUsed
 import play.api.libs.ws.WSBodyWritables.given
 import org.apache.pekko.http.scaladsl.model.Uri
 import org.apache.pekko.stream.Materializer
@@ -24,8 +26,112 @@ import otoroshi.utils.http.ResponseImplicits.*
 import otoroshi.utils.http.Implicits.*
 
 import scala.collection.concurrent.TrieMap
+import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future, Promise}
-import scala.util.Success
+import scala.util.{Failure, Success}
+
+/**
+ * What the mirrored requests of a route can hold in memory. A mirror can be slower than the backend, and the copies of
+ * the bodies are kept until it has answered: a request is only mirrored with one of the calls its route can make at the
+ * same time, and with a body that is not too large. The real traffic never waits for them.
+ */
+object MirrorCalls {
+
+  private val running = new ConcurrentHashMap[String, Integer]()
+
+  final class Call private[MirrorCalls] (routeId: String) {
+    private val held          = new AtomicBoolean(true)
+    def isHeld: Boolean       = held.get()
+    def release(): Unit       = if (held.compareAndSet(true, false)) {
+      running.computeIfPresent(routeId, (_, count) => if (count <= 1) null else count - 1)
+    }
+  }
+
+  def runningFor(routeId: String): Int = running.getOrDefault(routeId, 0)
+
+  private def start(routeId: String, config: MirroringPluginConfig): Option[Call] = {
+    var started = false
+    running.compute(
+      routeId,
+      (_, count) => {
+        val current = if (count == null) 0 else count.intValue()
+        started = config.maxConcurrentCalls <= 0 || current < config.maxConcurrentCalls
+        if (started) current + 1 else count
+      }
+    )
+    if (started) Some(new Call(routeId)) else None
+  }
+
+  private def skip()(using env: Env): Unit = env.metrics.counterInc("otoroshi.plugins.mirroring.skipped")
+
+  private def run(call: Call)(mirror: => Future[Unit])(using ec: ExecutionContext): Unit =
+    Future.unit.flatMap(_ => mirror).onComplete(_ => call.release())
+
+  def mirrorWithoutBody(routeId: String, config: MirroringPluginConfig)(
+      mirror: => Future[Unit]
+  )(skipped: => Unit)(using env: Env, ec: ExecutionContext): Unit = start(routeId, config) match {
+    case Some(call) => run(call)(mirror)
+    case None       =>
+      skip()
+      skipped
+  }
+
+  // keeps a copy of the body that goes to the backend, and mirrors the request once it is fully read
+  def mirrorWithBody(routeId: String, config: MirroringPluginConfig)(
+      mirror: ByteString => Future[Unit]
+  )(skipped: => Unit)(using env: Env, ec: ExecutionContext): Sink[ByteString, NotUsed] = {
+    // a call is only taken when the body starts to be read: another plugin can still answer the request before that
+    Sink
+      .fromMaterializer { (_, _) =>
+        start(routeId, config) match {
+          case None       =>
+            skip()
+            skipped
+            Sink.ignore.mapMaterializedValue(_ => NotUsed)
+          case Some(call) =>
+            Sink
+              .fold[ByteString, ByteString](ByteString.empty) { (kept, bytes) =>
+                if (!call.isHeld) {
+                  ByteString.empty
+                } else if (kept.size.toLong + bytes.size > config.maxBodySizeOrInfinite) {
+                  call.release()
+                  ByteString.empty
+                } else {
+                  kept ++ bytes
+                }
+              }
+              .mapMaterializedValue { read =>
+                read.onComplete {
+                  case Success(bytes) if call.isHeld => run(call)(mirror(bytes))
+                  case Success(_)                    =>
+                    skip()
+                    skipped
+                  case Failure(_)                    => // the request body did not come, nothing to mirror
+                    call.release()
+                }
+                NotUsed
+              }
+        }
+      }
+      .mapMaterializedValue(_ => NotUsed)
+  }
+
+  // the beginning of a captured body, up to the maximum size
+  def append(kept: ByteString, bytes: ByteString, config: MirroringPluginConfig): ByteString = {
+    val remaining = config.maxBodySizeOrInfinite - kept.size
+    if (remaining <= 0) kept
+    else if (bytes.size <= remaining) kept ++ bytes
+    else kept ++ bytes.take(remaining.toInt)
+  }
+
+  // reads the answer of the mirror to its end, and only keeps it when it is captured
+  def readResponse(resp: WSResponse, config: MirroringPluginConfig, timeout: FiniteDuration)(using
+      mat: Materializer
+  ): Future[ByteString] =
+    resp.bodyAsSource
+      .completionTimeout(timeout)
+      .runFold(ByteString.empty)((kept, bytes) => if (config.shouldCaptureResponse) append(kept, bytes, config) else kept)
+}
 
 case class RequestContext(
     id: String,
@@ -51,8 +157,9 @@ case class RequestContext(
     }
   }
 
-  def runMirrorRequest(env: Env): Unit = {
-    started.compareAndSet(false, true)
+  def runMirrorRequest(env: Env): Future[Unit] = {
+    // mirror a call once
+    if (!started.compareAndSet(false, true)) return Future.unit
     implicit val ec: scala.concurrent.ExecutionContext = env.otoroshiExecutionContext
     implicit val ev: otoroshi.env.Env = env
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
@@ -97,10 +204,11 @@ case class RequestContext(
     val body                =
       if (currentReqHasBody) InMemoryBody(input.get())
       else EmptyBody
+    val timeout             = config.timeoutOr(
+      descriptor.clientConfig.extractTimeout(req.relativeUri, _.callAndStreamTimeout, _.callAndStreamTimeout)
+    )
     val builder: WSRequest  = clientReq
-      .withRequestTimeout(
-        descriptor.clientConfig.extractTimeout(req.relativeUri, _.callAndStreamTimeout, _.callAndStreamTimeout)
-      )
+      .withRequestTimeout(timeout)
       .withMethod(httpRequest.method)
       .withHttpHeaders(
         (HeadersHelper
@@ -118,17 +226,11 @@ case class RequestContext(
     } else {
       builder
     }
-    builderWithBody.stream().map { resp =>
-      if (config.shouldCaptureResponse) {
-        resp.bodyAsSource.runFold(ByteString.empty)(_ ++ _).map { mb =>
-          mirroredBody.set(mb)
-          mirroredResp.set(resp)
-          mirrorDone.trySuccess(())
-        }
-      } else {
-        resp.ignore()
-        mirroredBody.set(ByteString.empty)
-        mirroredResp.set(resp)
+    builderWithBody.stream().flatMap { resp =>
+      mirroredResp.set(resp)
+      if (!config.shouldCaptureResponse) mirrorDone.trySuccess(())
+      MirrorCalls.readResponse(resp, config, timeout).map { mb =>
+        mirroredBody.set(mb)
         mirrorDone.trySuccess(())
       }
     }
@@ -235,6 +337,15 @@ class MirroringPluginConfig(val conf: JsValue) {
   lazy val shouldCaptureResponse: Boolean = (conf \ "capture_response").asOpt[Boolean].getOrElse(false)
   lazy val generateEvents: Boolean        = (conf \ "generate_events").asOpt[Boolean].getOrElse(false)
   lazy val headers: Map[String, String]   = (conf \ "headers").asOpt[Map[String, String]].getOrElse(Map.empty)
+  // the calls to the mirror a route can make at the same time, on one instance. 0 for no limit
+  lazy val maxConcurrentCalls: Int        = (conf \ "max_concurrent_calls").asOpt[Int].getOrElse(100)
+  // the size of the copy of a body, in bytes. 0 for no limit
+  lazy val maxBodySize: Long              = (conf \ "max_body_size").asOpt[Long].getOrElse(1024L * 1024L)
+  // the time the mirror has to answer, in milliseconds. 0 for the timeout of the backend of the route
+  lazy val timeout: Long                  = (conf \ "timeout").asOpt[Long].getOrElse(30000L)
+
+  def maxBodySizeOrInfinite: Long                           = if (maxBodySize <= 0L) Long.MaxValue else maxBodySize
+  def timeoutOr(backendTimeout: FiniteDuration): FiniteDuration = if (timeout <= 0L) backendTimeout else timeout.millis
 }
 
 object MirroringPluginConfig {
@@ -253,7 +364,10 @@ class MirroringPlugin extends RequestTransformer {
           "enabled"         -> true,
           "to"              -> "https://foo.bar.dev",
           "captureResponse" -> false,
-          "generateEvents"  -> false
+          "generateEvents"  -> false,
+          "max_concurrent_calls" -> 100,
+          "max_body_size"        -> 1048576,
+          "timeout"              -> 30000
         )
       )
     )
@@ -268,6 +382,9 @@ class MirroringPlugin extends RequestTransformer {
            |  "MirroringPlugin": {
            |    "enabled": true, // enabled mirroring
            |    "to": "https://foo.bar.dev", // the url of the service to mirror
+           |    "max_concurrent_calls": 100, // the calls to the mirror at the same time, the other requests are not mirrored
+           |    "max_body_size": 1048576, // the maximum size of a mirrored body, in bytes
+           |    "timeout": 30000 // the time the mirror has to answer, in milliseconds
            |  }
            |}
            |```
@@ -360,11 +477,16 @@ class MirroringPlugin extends RequestTransformer {
   override def transformRequestBodyWithCtx(
       ctx: TransformerRequestBodyContext
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Source[ByteString, ?] = {
-    ctx.body
-      .alsoTo(Sink.foreach(bs => inFlightRequests.get(ctx.snowflake).foreach(_.input.getAndUpdate(v => v.concat(bs)))))
-      .alsoTo(
-        Sink.onComplete(t => ec.execute(() => inFlightRequests.get(ctx.snowflake).foreach(_.runMirrorRequest(env))))
-      )
+    inFlightRequests.get(ctx.snowflake) match {
+      case None          => ctx.body
+      case Some(context) =>
+        ctx.body.alsoTo(
+          MirrorCalls.mirrorWithBody(context.descriptor.id, context.config) { bytes =>
+            context.input.set(bytes)
+            context.runMirrorRequest(env)
+          }(inFlightRequests.remove(ctx.snowflake))
+        )
+    }
   }
 
   override def transformResponseBodyWithCtx(
@@ -372,8 +494,10 @@ class MirroringPlugin extends RequestTransformer {
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Source[ByteString, ?] = {
     val cfg = MirroringPluginConfig(ctx.configFor("MirroringPlugin"))
     inFlightRequests.get(ctx.snowflake).foreach { c =>
-      if (!c.started.get()) {
-        ec.execute(() => c.runMirrorRequest(env))
+      if (!c.started.get() && !c.request.theHasBody) {
+        MirrorCalls.mirrorWithoutBody(c.descriptor.id, c.config)(c.runMirrorRequest(env))(
+          inFlightRequests.remove(ctx.snowflake)
+        )
       }
     }
     if (cfg.shouldCaptureResponse) {
@@ -381,7 +505,7 @@ class MirroringPlugin extends RequestTransformer {
         case None          => ctx.body
         case Some(context) =>
           ctx.body
-            .alsoTo(Sink.foreach(bs => context.output.getAndUpdate(v => v.concat(bs))))
+            .alsoTo(Sink.foreach(bs => context.output.getAndUpdate(v => MirrorCalls.append(v, bs, cfg))))
             .alsoTo(Sink.onComplete { t =>
               context.otoResponse.set(ctx.otoroshiResponse)
               context.done.trySuccess(())
