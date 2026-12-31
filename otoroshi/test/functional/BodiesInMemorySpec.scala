@@ -3,12 +3,15 @@ package functional
 import com.sun.net.httpserver.HttpServer
 import com.typesafe.config.ConfigFactory
 import org.apache.pekko.http.scaladsl.model.ws.{BinaryMessage, TextMessage}
+import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
+import otoroshi.env.Env
 import otoroshi.next.models.{NgPluginInstance, NgPluginInstanceConfig, NgRoute, NgTarget}
 import otoroshi.next.plugins.*
-import otoroshi.next.plugins.api.{NgPluginHelper, NgPluginHttpRequest, WebsocketMessage}
+import otoroshi.next.plugins.api.*
 import otoroshi.next.tunnel.TunnelActor
+import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.http.{Bodies, BodyTooLargeException}
 import otoroshi.utils.syntax.implicits.*
 import play.api.Configuration
@@ -17,9 +20,11 @@ import play.api.libs.ws.DefaultBodyReadables.readableAsString
 import play.api.libs.ws.DefaultBodyWritables.writeableOf_String
 import play.api.libs.ws.WSBodyWritables.writeableOf_WsBody
 import play.api.libs.ws.{SourceBody, WSResponse}
+import play.api.mvc.{Result, Results}
 import play.api.test.FakeRequest
 
 import java.net.InetSocketAddress
+import scala.concurrent.{ExecutionContext, Future}
 import scala.reflect.ClassTag
 
 // the size of the bodies the plugins read whole in memory: sbt "testOnly functional.BodiesInMemorySpec"
@@ -186,15 +191,15 @@ class BodiesInMemorySpec extends PluginsTestSpecBase {
         val plugins = config.plugins.config.asOpt[JsObject].getOrElse(Json.obj()) ++ Json.obj("ng" -> JsArray(ng))
         updateOtoroshiConfig(config.copy(plugins = config.plugins.copy(config = plugins))).futureValue
       }
-      def register(body: String): WSResponse = ws
-        .url(s"http://127.0.0.1:$port/discovery/_register")
+      def send(body: String): WSResponse     = ws
+        .url(s"http://127.0.0.1:$port/read")
         .withHttpHeaders("Host" -> host, "Content-Type" -> "application/json")
         .post(body)
         .futureValue
-      setPlugins(Seq(plugin[NgDiscoverySelfRegistrationSink](Json.obj("hosts" -> Json.arr(host))).json))
+      setPlugins(Seq(plugin[BodyReaderSink](Json.obj("host" -> host)).json))
       try {
-        refused(register(json(maxRequest)), 413, requestCause)
-        register(json(100)).status must not be 413
+        refused(send(json(maxRequest)), 413, requestCause)
+        send(json(100)).status mustBe 200
       } finally setPlugins(Seq.empty)
     }
 
@@ -262,5 +267,21 @@ class BodiesInMemoryWithoutLimitSpec extends PluginsTestSpecBase {
       Bodies.readRequest(body).futureValue.length mustBe 11 * 1024 * 1024
       Bodies.readResponse(body).failed.futureValue mustBe BodyTooLargeException.Response
     }
+  }
+}
+
+// a sink that reads the whole body of its requests
+class BodyReaderSink extends NgRequestSink {
+  override def steps: Seq[NgStep]                          = Seq(NgStep.Sink)
+  override def categories: Seq[NgPluginCategory]           = Seq(NgPluginCategory.Other)
+  override def visibility: NgPluginVisibility              = NgPluginVisibility.NgInternal
+  override def defaultConfigObject: Option[NgPluginConfig] = None
+
+  override def matches(ctx: NgRequestSinkContext)(using env: Env, ec: ExecutionContext): Boolean =
+    (ctx.config \ "host").asOpt[String].contains(ctx.request.theDomain)
+
+  override def handle(ctx: NgRequestSinkContext)(using env: Env, ec: ExecutionContext): Future[Result] = {
+    given Materializer = env.otoroshiMaterializer
+    Bodies.readRequest(ctx.body).map(body => Results.Ok(Json.obj("size" -> body.size)))
   }
 }
