@@ -2,6 +2,7 @@ package otoroshi.security
 
 import java.nio.charset.StandardCharsets
 import java.util.{Base64, Date}
+import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import otoroshi.env.Env
 import otoroshi.models.AlgoSettings
@@ -11,6 +12,8 @@ import otoroshi.utils.syntax.implicits.{BetterJsValue, BetterSyntax}
 import play.api.Logger
 import play.api.libs.json.*
 
+import scala.util.Try
+
 case class OtoroshiClaim(
     iss: String,                          // issuer
     sub: String,                          // subject
@@ -18,7 +21,8 @@ case class OtoroshiClaim(
     exp: Long,                            // date d'expiration
     iat: Long = DateTime.now().getMillis, // issued at
     jti: String,                          // unique id forever
-    metadata: JsObject = Json.obj()       // private claim
+    metadata: JsObject = Json.obj(),      // private claim
+    caller: Option[String] = None         // the apikey that calls the admin api, see AdminApiCaller
 ) {
   def toJson: JsValue                                                 = OtoroshiClaim.format.writes(this)
   def serialize(jwtSettings: AlgoSettings)(using env: Env): String = OtoroshiClaim.serialize(this, jwtSettings)(using env)
@@ -56,7 +60,32 @@ case class OtoroshiClaim(
     "iat" -> new Date(iat).getTime / 1000,
     "nbr" -> new Date(iat).getTime / 1000,
     "jti" -> jti
-  ) ++ metadata
+  ) ++ metadata ++ JsObject(caller.map(c => AdminApiCaller.claimName -> JsString(c)).toSeq)
+}
+
+/**
+ * Tells the admin api which apikey calls it, in a claim signed by the instance: the other claims of an info token can be
+ * customized (added fields, projection, metadata).
+ */
+object AdminApiCaller {
+
+  val claimName = "otoroshi_caller"
+
+  def sign(clientId: String, exp: Long)(using env: Env): String =
+    JWT
+      .create()
+      .withIssuer("otoroshi")
+      .withAudience("admin-api")
+      .withSubject(clientId)
+      .withExpiresAt(new Date(exp))
+      .sign(env.sha512Alg)
+
+  def read(infoToken: JsValue)(using env: Env): Option[String] =
+    (infoToken \ claimName).asOpt[String].flatMap { token =>
+      Try(
+        JWT.require(env.sha512Alg).withIssuer("otoroshi").withAudience("admin-api").build().verify(token).getSubject
+      ).toOption
+    }
 }
 
 object OtoroshiClaim {

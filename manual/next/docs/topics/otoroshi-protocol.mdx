@@ -87,6 +87,10 @@ if you decode it, the payload will look something like
 }
 ```
 
+In the legacy version, the metadata of the apikey (or the data of the user) are also added at the root of the token. They cannot replace `iss`, `sub`, `aud`, `exp`, `iat`, `nbr`, `jti`, `email`, `name` and `user_id`, which are always the ones of otoroshi: read them in the `metadata` claim instead.
+
+The admin api of otoroshi only knows its caller from an info token made by the same otoroshi instance or cluster. A token signed by something else with the shared key is refused.
+
 If you want to validate the `Otoroshi-Claim` on the target app side to ensure that the input requests only comes from `Otoroshi`, you will have to write an HTTP filter to do the job. For instance, if you want to write a filter to make sure that requests only comes from Otoroshi, you can write something like the following (using playframework 3.0).
 
 <Tabs>
