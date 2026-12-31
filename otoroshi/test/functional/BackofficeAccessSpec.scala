@@ -148,13 +148,57 @@ class BackofficeAccessSpec extends PluginsTestSpecBase {
       superAdmins(module("backoffice-access") - "superAdmins") mustBe false
     }
 
-    "be told at startup when the backoffice uses it without saying so" in {
-      def warned(json: JsObject): Boolean = withBackofficeModule("backoffice-access-rights", json) {
-        GenericOauth2ModuleConfig.warnBackofficeWithoutSuperAdmins().futureValue
+    "keep its super admins when it was stored before it could say so" in {
+      val legacy  = module("backoffice-access-legacy") - "superAdmins"
+      val seeds   = Map(
+        "legacy"        -> legacy,
+        "legacy-global" -> (legacy ++ Json.obj("type" -> "oauth2-global")),
+        "legacy-null"   -> (legacy ++ Json.obj("superAdmins" -> JsNull)),
+        "no"            -> (legacy ++ Json.obj("superAdmins" -> false)),
+        "yes"           -> (legacy ++ Json.obj("superAdmins" -> true)),
+        "basic"         -> Json.obj("type" -> "basic", "name" -> "basic")
+      ).map { case (name, json) =>
+        val id = s"backoffice-access-$name"
+        (id, json ++ Json.obj("id" -> id))
       }
-      warned(module("backoffice-access-rights") - "superAdmins") mustBe true
-      warned(module("backoffice-access-rights")) mustBe false
-      GenericOauth2ModuleConfig.warnBackofficeWithoutSuperAdmins().futureValue mustBe false
+      val changed = Set("backoffice-access-legacy", "backoffice-access-legacy-global", "backoffice-access-legacy-null")
+      def key(id: String): String     = env.datastores.authConfigsDataStore.key(id)
+      def stored(id: String): JsValue =
+        Json.parse(env.datastores.rawDataStore.get(key(id)).futureValue.get.utf8String)
+      try {
+        seeds.foreach { case (id, json) =>
+          env.datastores.rawDataStore.set(key(id), ByteString(Json.stringify(json)), None).futureValue
+        }
+        GenericOauth2ModuleConfig.migrateSuperAdmins().futureValue.toSet mustBe changed.map(key)
+        seeds.foreach { case (id, json) =>
+          withClue(s"'$id' ") {
+            stored(id) mustBe (if (changed.contains(id)) json ++ Json.obj("superAdmins" -> true) else json)
+          }
+        }
+        // nothing is left to do at the next start
+        GenericOauth2ModuleConfig.migrateSuperAdmins().futureValue mustBe Seq.empty
+      } finally {
+        env.datastores.rawDataStore.del(seeds.keys.toSeq.map(key)).futureValue
+      }
+    }
+
+    "store what the admin api says" in {
+      val id                          = "backoffice-access-api"
+      val body                        = module(id) - "superAdmins"
+      def superAdmins(json: JsValue)  = (json \ "superAdmins").as[Boolean]
+      try {
+        val (created, createdStatus) = otoroshiApiCall("POST", "/api/auths", Some(body)).futureValue
+        createdStatus mustBe 201
+        superAdmins(created) mustBe false
+        val (updated, updatedStatus) =
+          otoroshiApiCall("PUT", s"/api/auths/$id", Some(body ++ Json.obj("superAdmins" -> true))).futureValue
+        updatedStatus mustBe 200
+        superAdmins(updated) mustBe true
+        // a whole module written again without the field gets its default value
+        superAdmins(otoroshiApiCall("PUT", s"/api/auths/$id", Some(body)).futureValue._1) mustBe false
+      } finally {
+        otoroshiApiCall("DELETE", s"/api/auths/$id").futureValue
+      }
     }
   }
 

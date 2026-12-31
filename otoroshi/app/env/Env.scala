@@ -2058,7 +2058,7 @@ class Env(
       datastores.apiSubscriptionDataStore.migrate()
       otoroshi.next.plugins.ApikeyFromPlan.migrateConsumerKeys()
       otoroshi.next.models.Api.warnApisWithoutServedPlan()
-      otoroshi.auth.GenericOauth2ModuleConfig.warnBackofficeWithoutSuperAdmins()
+      otoroshi.auth.GenericOauth2ModuleConfig.migrateSuperAdmins()
     }
   }(using otoroshiExecutionContext)
 

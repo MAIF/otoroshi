@@ -42,28 +42,37 @@ object GenericOauth2ModuleConfig extends FromJson[AuthModuleConfig] {
     override def writes(o: GenericOauth2ModuleConfig) = o.asJson
   }
 
-  // a module stored without `superAdmins` gave super admin rights to all its users, and does not anymore. Told at startup
-  // for the one of the backoffice
-  def warnBackofficeWithoutSuperAdmins()(using env: Env, ec: ExecutionContext): Future[Boolean] = {
-    env.datastores.globalConfigDataStore.latestSafe.flatMap(_.backOfficeAuthRef) match {
-      case None     => false.vfuture
-      case Some(id) =>
-        env.datastores.rawDataStore
-          .get(env.datastores.authConfigsDataStore.key(id))
-          .map { stored =>
-            val module  = stored.flatMap(raw => Try(Json.parse(raw.utf8String)).toOption).getOrElse(Json.obj())
-            val without = (module \ "type").asOpt[String].exists(_.startsWith("oauth2")) && (module \ "superAdmins").toOption.isEmpty
-            if (without) {
-              logger.warn(
-                s"the auth. module of the backoffice '$id' does not say if its users are super admins: they are not anymore, and only have the rights the module gives them. Set its `superAdmins` field to choose"
-              )
-            }
-            without
-          }
-          .recover { case e: Throwable =>
-            logger.error("error while looking for the auth. module of the backoffice", e)
-            false
-          }
+  // the modules stored before the `superAdmins` field existed (1.5) give super admin rights to all their users. The field
+  // is false when missing, so they get an explicit true to keep doing so. Returns the keys of the modules it changed
+  def migrateSuperAdmins()(using env: Env, ec: ExecutionContext): Future[Seq[String]] = {
+    env.datastores.rawDataStore
+      .keys(env.datastores.authConfigsDataStore.key("*"))
+      .flatMap(_.toSeq.mapAsync(key => migrateSuperAdminsOf(key).map(changed => (key, changed))))
+      .map { results =>
+        val changed = results.collect { case (key, true) => key }
+        if (changed.nonEmpty) {
+          logger.warn(
+            s"some OAuth2 auth. modules were stored without the `superAdmins` field, and give super admin rights to all their users. The field is now true in: ${changed.mkString(", ")}"
+          )
+        }
+        changed
+      }
+      .recover { case e: Throwable =>
+        logger.error("error while migrating the super admins of the OAuth2 auth. modules, will retry at the next start", e)
+        Seq.empty
+      }
+  }
+
+  private def migrateSuperAdminsOf(key: String)(using env: Env, ec: ExecutionContext): Future[Boolean] = {
+    env.datastores.rawDataStore.get(key).flatMap { stored =>
+      stored.flatMap(raw => Try(Json.parse(raw.utf8String)).toOption) match {
+        case Some(module: JsObject)
+            if (module \ "type").asOpt[String].exists(typ => typ == "oauth2" || typ == "oauth2-global") &&
+              (module \ "superAdmins").asOpt[Boolean].isEmpty =>
+          env.datastores.rawDataStore
+            .set(key, (module ++ Json.obj("superAdmins" -> true)).stringify.byteString, None)
+        case _ => false.vfuture
+      }
     }
   }
 
