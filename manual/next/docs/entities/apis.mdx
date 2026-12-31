@@ -578,7 +578,7 @@ the audience of the API.
 | `clientIdPattern` | string | Regex pattern for generated client IDs |
 | `clientNamePattern` | string | Regex pattern for generated client names |
 | `description` | string | Description for generated API keys |
-| `authorizedEntities` | array | Entities the API key is authorized on |
+| `authorizedEntities` | array | Entities the API key is authorized on. The ones of another organization and the admin API are ignored |
 | `enabled` | boolean | Whether generated keys are enabled |
 | `readOnly` | boolean | Whether generated keys are read-only |
 | `allowClientIdOnly` | boolean | Allow authentication with client ID only (no secret) |

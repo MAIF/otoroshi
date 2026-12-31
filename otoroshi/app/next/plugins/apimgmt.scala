@@ -3,11 +3,12 @@ package otoroshi.next.plugins
 import com.auth0.jwt.interfaces.DecodedJWT
 import otoroshi.env.Env
 import otoroshi.auth.OAuth2ModuleConfig
-import otoroshi.models.{ApiIdentifier, ApiKey, InHeader, InQueryParam, JwtTokenLocation, LocalJwtVerifier, RouteIdentifier, TenantId}
+import otoroshi.models.{ApiIdentifier, ApiKey, ApiKeyHelper, EntityIdentifier, EntityLocation, InHeader, InQueryParam, JwtTokenLocation, LocalJwtVerifier, PersonalAdminApikey, RouteIdentifier, ServiceGroupIdentifier, TenantId}
 import otoroshi.next.models.{ApiRef, ApiSubscriptionEnabled, ApikeyAccessModeConfiguration, MtlsAccessModeConfiguration, NgRoute, OAuth2RemoteAccessModeConfiguration}
 import otoroshi.next.plugins.api.*
 import otoroshi.security.{IdGenerator, OtoroshiClaim}
 import otoroshi.utils.Base64Codec
+import otoroshi.utils.cache.Caches
 import org.joda.time.DateTime
 import otoroshi.cluster.ClusterAgent
 import otoroshi.events.{Alerts, RevokedApiKeyUsageAlert}
@@ -119,6 +120,50 @@ object ApikeyFromPlan {
     .flatMap(v => ApikeyAccessModeConfiguration.fmt.reads(v).asOpt)
     .getOrElse(ApikeyAccessModeConfiguration())
 
+  private val warnedEntities = Caches.bounded[String, Boolean](1000)
+
+  private def sameOrganization(route: NgRoute, location: Option[EntityLocation]): Boolean =
+    location.exists(l => l.tenant == route.location.tenant || l.tenant == TenantId.all)
+
+  // the api of the plan, located where the route it made is. A route written by hand can name any api
+  private def apiIdOf(config: ApikeyFromPlanConfig, route: NgRoute)(using env: Env): Option[String] =
+    config.apiId.filter(id => sameOrganization(route, env.proxyState.api(id).map(_.location)))
+
+  // what an apikey made for a caller is authorized on: the entities of the template located in the organization of the
+  // route (or shared with all of them), and never the admin api. Without any of them, the api or the route
+  private def authorizedEntitiesOf(config: ApikeyFromPlanConfig, route: NgRoute)(using env: Env): Seq[EntityIdentifier] = {
+    val default                                        =
+      apiIdOf(config, route).map(ApiIdentifier.apply).getOrElse(RouteIdentifier(route.id))
+    def allowed(entity: EntityIdentifier): Boolean     = entity == default || (!ApiKeyHelper.isAdminApi(entity) && {
+      val locations = entity match {
+        // a route can name any group as its own
+        case ServiceGroupIdentifier(id) => env.proxyState.serviceGroup(id).map(_.location).toSeq
+        // an apikey opens the route, the api or the composition that has this id, whatever the kind it is given
+        case other                      =>
+          Seq(
+            env.proxyState.rawRoute(other.id).orElse(env.proxyState.route(other.id)).map(_.location),
+            env.proxyState.api(other.id).map(_.location),
+            env.proxyState.routeComposition(other.id).map(_.location)
+          ).flatten
+      }
+      locations.nonEmpty && locations.forall(location => sameOrganization(route, location.some))
+    })
+    val (kept, dropped)                                = config.apikey.authorizedEntities.partition(allowed)
+    dropped.foreach { entity =>
+      val key = s"${route.id}-${entity.str}"
+      if (warnedEntities.getIfPresent(key).isEmpty) {
+        warnedEntities.put(key, true)
+        logger.warn(
+          s"the apikeys made by the route '${route.id}' are not authorized on '${entity.str}': it is not in the organization of the route"
+        )
+      }
+    }
+    if (kept.nonEmpty) kept else Seq(default)
+  }
+
+  // the metadata that give rights on the admin api are not for the apikeys made for the callers
+  private val adminMetadata: Set[String] = (ApiKey.accessRightsMetadataKey +: PersonalAdminApikey.metadataKeys).toSet
+
   // mirrors Api.generateNewApikeyFromPlan: the same plan must enforce the same quotas, restrictions
   // and rotation whether the consumer got its key through a subscription or through this plugin.
   private def apikeyFor(
@@ -137,11 +182,8 @@ object ApikeyFromPlan {
         .get(otoroshi.plugins.Keys.ElCtxKey)
         .getOrElse(Map.empty) ++ Map("client_id" -> clientId))
     )
-    val authorizedEntities = if (template.authorizedEntities.nonEmpty) {
-      template.authorizedEntities
-    } else {
-      config.apiId.map(id => Seq(ApiIdentifier(id))).getOrElse(Seq(RouteIdentifier(ctx.route.id)))
-    }
+    val authorizedEntities = authorizedEntitiesOf(config, ctx.route)
+    val configApiId        = apiIdOf(config, ctx.route)
     val apk = ApiKey(
       // located where the route that mints it is: the route of an api is located where the api is
       location = ctx.route.location,
@@ -159,14 +201,16 @@ object ApikeyFromPlan {
       authorizedEntities = authorizedEntities,
       throttlingStrategy = config.throttlingStrategy,
       apiRef = for {
-        apiId  <- config.apiId
+        apiId  <- configApiId
         planId <- config.planId
       } yield ApiRef(apiId, planId, ""),
       tags = template.tags,
       // the metadata of a consumer come last, so that neither the template nor the user profile overrides them
-      metadata = template.metadata ++ Map("created_by" -> "apikey-extractor") ++ extraMetadata ++ (for {
+      metadata = (template.metadata ++ Map("created_by" -> "apikey-extractor") ++ extraMetadata).filterNot { case (key, _) =>
+        adminMetadata.contains(key)
+      } ++ (for {
         mode   <- config.accessMode
-        apiId  <- config.apiId
+        apiId  <- configApiId
         planId <- config.planId
       } yield consumerMetadata(apiId, planId, mode)).getOrElse(Map.empty)
     )
