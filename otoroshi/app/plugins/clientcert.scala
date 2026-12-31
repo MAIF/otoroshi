@@ -438,22 +438,22 @@ class ClientCertChainHeader extends RequestTransformer {
   override def transformRequestWithCtx(
       ctx: TransformerRequestContext
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, HttpRequest]] = {
+    val config          = ctx.configFor("ClientCertChain")
+    val pemHeaderName   =
+      (config \ "pem" \ "header").asOpt[String].getOrElse(env.Headers.OtoroshiClientCertChain + "-pem")
+    val dnsHeaderName   =
+      (config \ "dns" \ "header").asOpt[String].getOrElse(env.Headers.OtoroshiClientCertChain + "-dns")
+    val chainHeaderName = (config \ "chain" \ "header").asOpt[String].getOrElse(env.Headers.OtoroshiClientCertChain)
+    // these headers are only written here: the ones of the caller never go to the backend, sent by this plugin or not
+    val names           = Seq(pemHeaderName, dnsHeaderName, chainHeaderName)
+    val headers         = ctx.otoroshiRequest.headers.filterNot(h => names.exists(_.equalsIgnoreCase(h._1)))
     ctx.request.clientCertificateChain match {
-      case None        => Right(ctx.otoroshiRequest).future
+      case None        => Right(ctx.otoroshiRequest.copy(headers = headers)).future
       case Some(chain) => {
 
-        val config = ctx.configFor("ClientCertChain")
-
-        val sendAsPem     = (config \ "pem" \ "send").asOpt[Boolean].getOrElse(false)
-        val pemHeaderName =
-          (config \ "pem" \ "header").asOpt[String].getOrElse(env.Headers.OtoroshiClientCertChain + "-pem")
-
-        val sendDns       = (config \ "dns" \ "send").asOpt[Boolean].getOrElse(false)
-        val dnsHeaderName =
-          (config \ "dns" \ "header").asOpt[String].getOrElse(env.Headers.OtoroshiClientCertChain + "-dns")
-
-        val sendChain       = (config \ "chain" \ "send").asOpt[Boolean].getOrElse(true)
-        val chainHeaderName = (config \ "chain" \ "header").asOpt[String].getOrElse(env.Headers.OtoroshiClientCertChain)
+        val sendAsPem = (config \ "pem" \ "send").asOpt[Boolean].getOrElse(false)
+        val sendDns   = (config \ "dns" \ "send").asOpt[Boolean].getOrElse(false)
+        val sendChain = (config \ "chain" \ "send").asOpt[Boolean].getOrElse(true)
 
         val sendClaims       = (config \ "claims" \ "send").asOpt[Boolean].getOrElse(false)
         val claimsHeaderName = (config \ "claims" \ "name").asOpt[String].getOrElse("clientCertChain")
@@ -469,7 +469,7 @@ class ClientCertChainHeader extends RequestTransformer {
 
         Right(
           ctx.otoroshiRequest.copy(
-            headers = ctx.otoroshiRequest.headers ++ pemMap ++ dnsMap ++ chainMap,
+            headers = headers ++ pemMap ++ dnsMap ++ chainMap,
             claims =
               if (sendClaims) ctx.otoroshiRequest.claims.withJsArrayClaim(claimsHeaderName, Some(jsonChain(chain)))
               else ctx.otoroshiRequest.claims

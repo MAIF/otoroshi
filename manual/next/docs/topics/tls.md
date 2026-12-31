@@ -310,6 +310,8 @@ For every incoming request, the plugin:
 
 When the request was not mutually authenticated, no header is added (but the strip step still happens).
 
+The older **Client certificate header** plugin (`cp:otoroshi.next.plugins.NgClientCertChainHeader`), with its own header names and formats, strips its three headers in the same way, the ones it is not configured to send included.
+
 #### Configuration
 
 | Key | Type | Default | Description |

@@ -7,6 +7,7 @@ import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import org.apache.pekko.util.ByteString
 import otoroshi.env.Env
+import otoroshi.next.plugins.ResponseCacheRules
 import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
 import otoroshi.script.{HttpRequest, RequestTransformer, TransformerRequestContext, TransformerResponseBodyContext}
 import otoroshi.utils.{RegexPool, SchedulerHelper}
@@ -43,6 +44,8 @@ case class ResponseCacheConfig(json: JsValue) {
   lazy val hasFilter: Boolean                        = filter.isDefined
   lazy val maxSize: Long                             = (json \ "maxSize").asOpt[Long].getOrElse(50L * 1024L * 1024L)
   lazy val autoClean: Boolean                        = (json \ "autoClean").asOpt[Boolean].getOrElse(true)
+  lazy val sharedBetweenCallers: Boolean             = (json \ "sharedBetweenCallers").asOpt[Boolean].getOrElse(false)
+  lazy val ignoreCacheControl: Boolean               = (json \ "ignoreCacheControl").asOpt[Boolean].getOrElse(false)
 }
 
 object ResponseCache {
@@ -73,7 +76,9 @@ class ResponseCache extends RequestTransformer {
               "methods"  -> Json.arr(),
               "paths"    -> Json.arr()
             )
-          )
+          ),
+          "sharedBetweenCallers" -> false,
+          "ignoreCacheControl"   -> false
         )
       )
     )
@@ -100,7 +105,9 @@ class ResponseCache extends RequestTransformer {
       |        "methods": [],
       |        "paths": []
       |      }
-      |    }
+      |    },
+      |    "sharedBetweenCallers": false, // also use the cache for the callers with an apikey, a session, a token, ...
+      |    "ignoreCacheControl": false // do not follow the Cache-Control and Vary headers of the responses
       |  }
       |}
       |```
@@ -242,7 +249,7 @@ class ResponseCache extends RequestTransformer {
 
   private def filter(req: RequestHeader, config: ResponseCacheConfig, statusOpt: Option[Int] = None): Boolean = {
     config.filter match {
-      case None         => true
+      case None         => ResponseCacheRules.matchesWithoutFilter(req, statusOpt)
       case Some(filter) => {
         val matchPath      =
           if (filter.paths.isEmpty) true else filter.paths.exists(p => RegexPool.regex(p).matches(req.relativeUri))
@@ -274,7 +281,11 @@ class ResponseCache extends RequestTransformer {
   }
 
   private def couldCacheResponse(ctx: TransformerResponseBodyContext, config: ResponseCacheConfig): Boolean = {
-    if (filter(ctx.request, config, Some(ctx.rawResponse.status))) {
+    if (
+      (config.sharedBetweenCallers || !ResponseCacheRules.isIdentified(ctx.request, ctx.apikey, ctx.user, ctx.attrs)) &&
+      (config.ignoreCacheControl || ResponseCacheRules.canStore(ctx.rawResponse.headers)) &&
+      filter(ctx.request, config, Some(ctx.rawResponse.status))
+    ) {
       ctx.rawResponse.headers
         .getIgnoreCase("Content-Length")
         .map(_.toInt) match {
@@ -291,12 +302,16 @@ class ResponseCache extends RequestTransformer {
       ctx: TransformerRequestContext,
       config: ResponseCacheConfig
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Unit, Option[JsValue]]] = {
-    if (filter(ctx.request, config)) {
-      get(
-        s"${env.storageRoot}:noclustersync:cache:${ctx.descriptor.id}:${ctx.request.method.toLowerCase()}-${ctx.request.relativeUri}"
-      ).map {
+    if (
+      (config.sharedBetweenCallers || !ResponseCacheRules.isIdentified(ctx.request, ctx.apikey, ctx.user, ctx.attrs)) &&
+      filter(ctx.request, config)
+    ) {
+      get(ResponseCacheRules.key(ctx.descriptor.id, ctx.request)).map {
         case None       => Right(None)
-        case Some(json) => Right(Some(Json.parse(json.utf8String)))
+        case Some(json) =>
+          val cached = Json.parse(json.utf8String)
+          if (config.ignoreCacheControl || ResponseCacheRules.matchesVary(ctx.request, cached)) Right(Some(cached))
+          else Right(None)
       }
     } else {
       FastFuture.successful(Left(()))
@@ -359,12 +374,14 @@ class ResponseCache extends RequestTransformer {
                 .getOrElse("text/plain")
               val headers: Map[String, String] = ctx.rawResponse.headers.filterNot { tuple =>
                 val name = tuple._1.toLowerCase()
-                name == "content-type" || name == "transfer-encoding" || name == "content-length"
+                // a cookie set for one caller is never replayed to the others
+                name == "content-type" || name == "transfer-encoding" || name == "content-length" || name == "set-cookie"
               }
               val event                        = Json.obj(
                 "status"  -> ctx.rawResponse.status,
                 "headers" -> headers,
                 "ctype"   -> ctype,
+                "vary"    -> ResponseCacheRules.vary(ctx.request, ctx.rawResponse.headers),
                 "body"    -> ResponseCache.base64Encoder.encodeToString(ref.get().toArray)
               )
               if (ResponseCache.logger.isDebugEnabled)
@@ -372,7 +389,7 @@ class ResponseCache extends RequestTransformer {
                   s"Storing '${ctx.request.method.toLowerCase()} - ${ctx.request.relativeUri}' in cache for the next ${config.ttl} ms."
                 )
               set(
-                s"${env.storageRoot}:noclustersync:cache:${ctx.descriptor.id}:${ctx.request.method.toLowerCase()}-${ctx.request.relativeUri}",
+                ResponseCacheRules.key(ctx.descriptor.id, ctx.request),
                 ByteString(Json.stringify(event)),
                 Some(config.ttl)
               )

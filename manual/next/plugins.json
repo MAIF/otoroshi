@@ -4783,7 +4783,7 @@
     {
         "id": "cp:otoroshi.next.plugins.NgClientCertChainHeader",
         "name": "Client certificate header",
-        "description": "This plugin pass client certificate informations to the target in headers",
+        "description": "This plugin pass client certificate informations to the target in headers. The same headers sent by the caller are always removed",
         "default_config": {
             "send_pem": false,
             "pem_header_name": "X-Client-Cert-Pem",
@@ -5135,7 +5135,7 @@
     {
         "id": "cp:otoroshi.next.plugins.NgDiscoverySelfRegistrationSink",
         "name": "Global self registration endpoints (service discovery)",
-        "description": "This plugin add support for self registration endpoint on specific hostnames",
+        "description": "This plugin add support for self registration endpoint on specific hostnames.\nThe endpoints ask for the `secret` of the plugin in an `Authorization: Bearer` header. Without a secret, these hostnames must not be reachable from outside.\nThey register targets for the routes that use the `Service discovery target selector` plugin, or only for the ones of `routes` if there are some.",
         "default_config": {},
         "config_schema": {
             "raw": {
@@ -6931,12 +6931,14 @@
     {
         "id": "cp:otoroshi.next.plugins.NgResponseCache",
         "name": "Response Cache",
-        "description": "This plugin can cache responses from target services in the otoroshi datasstore\nIt also provides a debug UI at `/.well-known/otoroshi/bodylogger`.",
+        "description": "This plugin can cache responses from target services in the otoroshi datasstore\nIt also provides a debug UI at `/.well-known/otoroshi/bodylogger`.\n\nThe cache of a route is shared by all its callers. The ones identified by an apikey, a user session, a verified token, a client certificate, an `Authorization` or a `Cookie` header do not use it, unless `sharedBetweenCallers` is enabled: only do it if the responses do not depend on the caller.\nIf the responses depend on anything else, like the ip address of the caller, the backend has to say so with `Cache-Control`.\n\nWithout a filter, only the `GET` and `HEAD` requests answered with a 200 are cached. The `Cache-Control` (`private`, `no-store`, `no-cache`) and `Vary` headers of the responses are followed, unless `ignoreCacheControl` is enabled.",
         "default_config": {
             "ttl": 3600000,
             "maxSize": 52428800,
             "autoClean": true,
-            "filter": null
+            "filter": null,
+            "sharedBetweenCallers": false,
+            "ignoreCacheControl": false
         },
         "config_schema": {
             "ttl": {
@@ -6988,13 +6990,23 @@
                     "not_methods",
                     "not_paths"
                 ]
+            },
+            "shared_between_callers": {
+                "label": "shared_between_callers",
+                "type": "bool"
+            },
+            "ignore_cache_control": {
+                "label": "ignore_cache_control",
+                "type": "bool"
             }
         },
         "config_flow": [
             "auto_clean",
             "max_size",
             "ttl",
-            "filter"
+            "filter",
+            "shared_between_callers",
+            "ignore_cache_control"
         ],
         "no_js_form": false,
         "plugin_type": "ng",

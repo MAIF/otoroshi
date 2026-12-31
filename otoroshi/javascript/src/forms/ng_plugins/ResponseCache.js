@@ -57,6 +57,16 @@ export default {
       },
       flow: ['statuses', 'methods', 'paths', 'notStatuses', 'notMethods', 'notPaths'],
     },
+    sharedBetweenCallers: {
+      type: 'bool',
+      label: 'Shared between callers',
+      help: 'Also use the cache for the callers with an apikey, a session, a token or a client certificate. Only if the responses do not depend on the caller',
+    },
+    ignoreCacheControl: {
+      type: 'bool',
+      label: 'Ignore Cache-Control',
+      help: 'Do not follow the Cache-Control and Vary headers of the responses',
+    },
   },
-  config_flow: ['ttl', 'maxSize', 'autoClean', 'filter'],
+  config_flow: ['ttl', 'maxSize', 'autoClean', 'filter', 'sharedBetweenCallers', 'ignoreCacheControl'],
 };

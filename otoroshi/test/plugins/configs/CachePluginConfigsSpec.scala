@@ -223,7 +223,9 @@ class CachePluginConfigsSpec extends PluginConfigFormatSpec {
       ttl = 30000L,
       maxSize = 1024L,
       autoClean = false,
-      filter = Some(NgResponseCacheFilterConfig(statuses = Seq(200, 404), notPaths = Seq("/private/.*")))
+      filter = Some(NgResponseCacheFilterConfig(statuses = Seq(200, 404), notPaths = Seq("/private/.*"))),
+      sharedBetweenCallers = true,
+      ignoreCacheControl = true
     )
 
     "cache for an hour up to 50 megabytes without filter by default" in {
@@ -232,14 +234,18 @@ class CachePluginConfigsSpec extends PluginConfigFormatSpec {
       config.maxSize mustBe 52428800L
       config.autoClean mustBe true
       config.filter mustBe None
+      config.sharedBetweenCallers mustBe false
+      config.ignoreCacheControl mustBe false
     }
 
     "write the default config with all its keys" in {
       format.writes(NgResponseCacheConfig()) mustBe Json.obj(
-        "ttl"       -> 3600000L,
-        "maxSize"   -> 52428800L,
-        "autoClean" -> true,
-        "filter"    -> JsNull
+        "ttl"                  -> 3600000L,
+        "maxSize"              -> 52428800L,
+        "autoClean"            -> true,
+        "filter"               -> JsNull,
+        "sharedBetweenCallers" -> false,
+        "ignoreCacheControl"   -> false
       )
     }
 
@@ -257,7 +263,7 @@ class CachePluginConfigsSpec extends PluginConfigFormatSpec {
       )
     }
 
-    "read a null filter as no filter, which caches every response" in {
+    "read a null filter as no filter" in {
       readOk(format, Json.obj("filter" -> JsNull)).filter mustBe None
     }
 
