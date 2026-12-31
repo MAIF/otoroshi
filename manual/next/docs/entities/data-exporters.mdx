@@ -472,6 +472,23 @@ Writes events to local files.
 | `maxFileSize` | number | Maximum file size in bytes. When reached, a new timestamped file is created |
 | `maxNumberOfFile` | number | Maximum number of files to retain, the current one included. Only the files the exporter made from the same file name are removed (`events.log` and `events.<timestamp>.log`): when the path holds a date, the files of the other dates are kept |
 
+The path can hold `{date}`, `{year}`, `{month}`, `{day}`, `{hour}` and `{time}`.
+
+#### Who can write the exporters that write files
+
+The exporters of type `File` and `GoReplay file` write on the host of Otoroshi. Only the super admins can create or change them, unless their file is in one of the directories listed in `app.events.exportersAllowedDirectories` (or `OTOROSHI_EVENTS_EXPORTERS_ALLOWED_DIRECTORIES`, comma separated). There is none by default:
+
+```conf
+app.events.exportersAllowedDirectories = ["/var/log/otoroshi"]
+```
+
+* the subdirectories are allowed too, and the links are followed
+* a path with `..` or with a reference to a vault is never in one of them
+* the directories are shared by all the organizations: anyone who can write a data exporter can write in the files of the others there
+* `["/"]` allows every file
+
+The exporters that already write somewhere else still work, with a warning in the logs. The admins of their organization can delete them, not change them.
+
 ### S3
 
 Writes events to an S3-compatible object store.
@@ -491,7 +508,7 @@ This exporter only catches `TrafficCaptureEvent`. These events are generated whe
 :::
 | Property | Type | Description |
 |----------|------|-------------|
-| `path` | string | File path |
+| `path` | string | File path, in the [allowed directories](#who-can-write-the-exporters-that-write-files) unless a super admin writes the exporter |
 | `maxFileSize` | number | Maximum file size |
 | `captureRequests` | boolean | Capture HTTP requests |
 | `captureResponses` | boolean | Capture HTTP responses |

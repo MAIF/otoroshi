@@ -891,6 +891,10 @@ class Env(
       .map(_.takeWhile(_ != ':').toLowerCase)
       .toSet -- Set("http", "https")
 
+  // the directories where the admins that are not super admins can write data exporters that write files
+  lazy val exportersAllowedDirectories: Seq[String] =
+    domainsFromConfig("app.events.exportersAllowedDirectories", "app.events.exportersAllowedDirectoriesStr")
+
   lazy val procNbr = Runtime.getRuntime.availableProcessors()
 
   lazy val adminEntityValidators: Map[String, Seq[JsonValidator]] = configurationJson

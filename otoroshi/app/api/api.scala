@@ -11,7 +11,7 @@ import otoroshi.api.DeleteAction.{DeleteAll, DeleteOne}
 import otoroshi.auth.AuthModuleConfig
 import otoroshi.controllers.HealthController
 import otoroshi.env.Env
-import otoroshi.events.{AdminApiEvent, Alerts, Audit}
+import otoroshi.events.{AdminApiEvent, Alerts, Audit, ExportedFiles}
 import otoroshi.jobs.updates.SoftwareUpdatesJobs
 import otoroshi.models.*
 import otoroshi.next.analytics.models.{UserAlert, UserDashboard}
@@ -770,6 +770,30 @@ class DraftsResourceAccess(env: Env)
     }
 }
 
+// the access of the data exporters: some of them write files on the host
+class DataExportersResourceAccess(env: Env)
+    extends GenericResourceAccessApiWithState[DataExporterConfig](
+      DataExporterConfig.format,
+      classOf[DataExporterConfig],
+      env.datastores.dataExporterConfigDataStore.key,
+      env.datastores.dataExporterConfigDataStore.extractId,
+      json => json.select("id").asString,
+      () => "id",
+      (_v, p, ctx) => env.datastores.dataExporterConfigDataStore.template(p.get("type"), ctx).json,
+      stateAll = () => env.proxyState.allDataExporters(),
+      stateOne = id => env.proxyState.dataExporter(id),
+      stateUpdate = seq => env.proxyState.updateDataExporters(seq)
+    ) {
+  override def refusesAuthor(json: JsValue, stored: Option[JsValue], user: BackOfficeUser)(using
+      ec: ExecutionContext,
+      env: Env
+  ): Future[Option[String]] =
+    DataExporterConfig.format.reads(json) match {
+      case JsSuccess(exporter, _) => ExportedFiles.refusal(exporter, user).vfuture
+      case _                      => None.vfuture
+    }
+}
+
 // the access of the apis: an api deleted without any validation by deleteMany loses what was minted for it too
 class ApisResourceAccess(env: Env)
     extends GenericResourceAccessApiWithStateAndWriteValidation[Api](
@@ -1250,18 +1274,7 @@ class OtoroshiResources(env: Env) {
       "data-exporter",
       "events.otoroshi.io",
       ResourceVersion("v1", true, false, true),
-      GenericResourceAccessApiWithState[DataExporterConfig](
-        DataExporterConfig.format,
-        classOf[DataExporterConfig],
-        env.datastores.dataExporterConfigDataStore.key,
-        env.datastores.dataExporterConfigDataStore.extractId,
-        json => json.select("id").asString,
-        () => "id",
-        (v, p, ctx) => env.datastores.dataExporterConfigDataStore.template(p.get("type"), ctx).json,
-        stateAll = () => env.proxyState.allDataExporters(),
-        stateOne = id => env.proxyState.dataExporter(id),
-        stateUpdate = seq => env.proxyState.updateDataExporters(seq)
-      )
+      new DataExportersResourceAccess(env)
     ),
     //////
     Resource(

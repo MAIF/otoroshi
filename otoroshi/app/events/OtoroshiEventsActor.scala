@@ -1671,15 +1671,7 @@ object Exporters {
 
     override def sendWithSource(__events: Seq[JsValue], rawEvents: Seq[OtoroshiEvent]): Future[ExportResult] = {
       exporter[GoReplayFileSettings].map { exporterConfig =>
-        val path = Paths.get(
-          exporterConfig.path
-            .replace("{date}", DateTime.now().toString("yyyy-MM-dd"))
-            .replace("{year}", DateTime.now().toString("yyyy"))
-            .replace("{month}", DateTime.now().toString("MM"))
-            .replace("{day}", DateTime.now().toString("dd"))
-            .replace("{hour}", DateTime.now().toString("HH"))
-            .replace("{time}", DateTime.now().toString("hh:mm:ss.SSS"))
-        )
+        val path = ExportedFiles.fileOf(configUnsafe, exporterConfig.path)
         val file = path.toFile
         if (!file.exists()) {
           file.getParentFile.mkdirs()
@@ -1719,15 +1711,7 @@ object Exporters {
       extends DefaultDataExporter(config)(using ec, env) {
     override def send(events: Seq[JsValue]): Future[ExportResult] = {
       exporter[FileSettings].map { exporterConfig =>
-        val path = Paths.get(
-          exporterConfig.path
-            .replace("{date}", DateTime.now().toString("yyyy-MM-dd"))
-            .replace("{year}", DateTime.now().toString("yyyy"))
-            .replace("{month}", DateTime.now().toString("MM"))
-            .replace("{day}", DateTime.now().toString("dd"))
-            .replace("{hour}", DateTime.now().toString("HH"))
-            .replace("{time}", DateTime.now().toString("hh:mm:ss.SSS"))
-        )
+        val path = ExportedFiles.fileOf(configUnsafe, exporterConfig.path)
         val file = path.toFile
         if (!file.exists()) {
           file.getParentFile.mkdirs()
