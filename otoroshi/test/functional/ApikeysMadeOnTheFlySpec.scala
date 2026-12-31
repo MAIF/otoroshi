@@ -60,6 +60,10 @@ class ApikeysMadeOnTheFlySpec extends PluginsTestSpecBase {
     }
     "be authorized on the entities of the organization of the route" in {
       val near = fakeRoute("a-route-here", here)
+      // the id of an api here, and of a route there
+      val api  = Api.format
+        .reads(env.datastores.apiDataStore.template(env).json.asObject ++ here.jsonWithKey ++ Json.obj("id" -> "a-route-there"))
+        .get
       val far  = fakeRoute("a-route-there", other)
       val groups = Seq(
         ServiceGroup("a-group-here", "a-group-here", location = here),
@@ -67,6 +71,7 @@ class ApikeysMadeOnTheFlySpec extends PluginsTestSpecBase {
         ServiceGroup("a-group-everywhere", "a-group-everywhere", location = here.copy(tenant = TenantId.all))
       )
       Seq(near, far).foreach(r => createOtoroshiRoute(r).futureValue._2 mustBe 201)
+      env.datastores.apiDataStore.set(api)(using env.otoroshiExecutionContext, env).futureValue
       groups.foreach(g => env.datastores.serviceGroupDataStore.set(g)(using env.otoroshiExecutionContext, env).futureValue)
       await(scala.concurrent.duration.DurationInt(2).seconds)
       made(
@@ -75,6 +80,7 @@ class ApikeysMadeOnTheFlySpec extends PluginsTestSpecBase {
           RouteIdentifier(near.id),
           RouteIdentifier(far.id),
           ServiceDescriptorIdentifier(far.id),
+          ApiIdentifier(far.id),
           ServiceGroupIdentifier("a-group-here"),
           ServiceGroupIdentifier("a-group-there"),
           ServiceGroupIdentifier("a-group-everywhere"),
@@ -87,6 +93,7 @@ class ApikeysMadeOnTheFlySpec extends PluginsTestSpecBase {
         ServiceGroupIdentifier("a-group-here"),
         ServiceGroupIdentifier("a-group-everywhere")
       )
+      env.datastores.apiDataStore.delete(api.id)(using env.otoroshiExecutionContext, env).futureValue
       groups.foreach(g => env.datastores.serviceGroupDataStore.delete(g.id)(using env.otoroshiExecutionContext, env).futureValue)
       Seq(near, far).foreach(r => deleteOtoroshiRoute(r).futureValue)
     }

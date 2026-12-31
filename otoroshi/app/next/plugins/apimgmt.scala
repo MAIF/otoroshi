@@ -3,7 +3,7 @@ package otoroshi.next.plugins
 import com.auth0.jwt.interfaces.DecodedJWT
 import otoroshi.env.Env
 import otoroshi.auth.OAuth2ModuleConfig
-import otoroshi.models.{ApiIdentifier, ApiKey, ApiKeyHelper, EntityIdentifier, EntityLocation, InHeader, InQueryParam, JwtTokenLocation, LocalJwtVerifier, PersonalAdminApikey, RouteCompositionIdentifier, RouteIdentifier, ServiceDescriptorIdentifier, ServiceGroupIdentifier, TenantId}
+import otoroshi.models.{ApiIdentifier, ApiKey, ApiKeyHelper, EntityIdentifier, EntityLocation, InHeader, InQueryParam, JwtTokenLocation, LocalJwtVerifier, PersonalAdminApikey, RouteIdentifier, ServiceGroupIdentifier, TenantId}
 import otoroshi.next.models.{ApiRef, ApiSubscriptionEnabled, ApikeyAccessModeConfiguration, MtlsAccessModeConfiguration, NgRoute, OAuth2RemoteAccessModeConfiguration}
 import otoroshi.next.plugins.api.*
 import otoroshi.security.{IdGenerator, OtoroshiClaim}
@@ -134,15 +134,20 @@ object ApikeyFromPlan {
   private def authorizedEntitiesOf(config: ApikeyFromPlanConfig, route: NgRoute)(using env: Env): Seq[EntityIdentifier] = {
     val default                                        =
       apiIdOf(config, route).map(ApiIdentifier.apply).getOrElse(RouteIdentifier(route.id))
-    def here(location: Option[EntityLocation]): Boolean = sameOrganization(route, location)
-    def allowed(entity: EntityIdentifier): Boolean     = entity == default || (!ApiKeyHelper.isAdminApi(entity) && (entity match {
-      // a route can name any group as its own
-      case ServiceGroupIdentifier(id)      => here(env.proxyState.serviceGroup(id).map(_.location))
-      case ApiIdentifier(id)               => here(env.proxyState.api(id).map(_.location))
-      case RouteCompositionIdentifier(id)  => here(env.proxyState.routeComposition(id).map(_.location))
-      case RouteIdentifier(id)             => id == route.id || here(env.proxyState.rawRoute(id).orElse(env.proxyState.route(id)).map(_.location))
-      case ServiceDescriptorIdentifier(id) => id == route.id || here(env.proxyState.rawRoute(id).orElse(env.proxyState.route(id)).map(_.location))
-    }))
+    def allowed(entity: EntityIdentifier): Boolean     = entity == default || (!ApiKeyHelper.isAdminApi(entity) && {
+      val locations = entity match {
+        // a route can name any group as its own
+        case ServiceGroupIdentifier(id) => env.proxyState.serviceGroup(id).map(_.location).toSeq
+        // an apikey opens the route, the api or the composition that has this id, whatever the kind it is given
+        case other                      =>
+          Seq(
+            env.proxyState.rawRoute(other.id).orElse(env.proxyState.route(other.id)).map(_.location),
+            env.proxyState.api(other.id).map(_.location),
+            env.proxyState.routeComposition(other.id).map(_.location)
+          ).flatten
+      }
+      locations.nonEmpty && locations.forall(location => sameOrganization(route, location.some))
+    })
     val (kept, dropped)                                = config.apikey.authorizedEntities.partition(allowed)
     dropped.foreach { entity =>
       val key = s"${route.id}-${entity.str}"
