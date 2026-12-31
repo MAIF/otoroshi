@@ -4,11 +4,11 @@ import java.security.interfaces.{ECPrivateKey, ECPublicKey, RSAPrivateKey, RSAPu
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import otoroshi.env.Env
+import otoroshi.models.ApiKeyHelper
 import otoroshi.models.ApiKeyHelper.decodeBase64
 import otoroshi.next.plugins.api.{NgPluginCategory, NgPluginVisibility, NgStep}
 import otoroshi.script.{PreRouting, PreRoutingContext}
 import otoroshi.utils.syntax.implicits.*
-import otoroshi.ssl.DynamicSSLEngineProvider
 import otoroshi.utils.http.RequestImplicits.*
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -75,12 +75,9 @@ class JwtApikeyExtractor extends PreRouting {
                   .findAuthorizeKeyFor(clientId, descriptor.id)
                   .flatMap {
                     case Some(apiKey) => {
-                      val possibleKeyPairId               = apiKey.metadata.get("jwt-sign-keypair")
-                      val kid                             = Option(jwt.getKeyId)
-                        .orElse(possibleKeyPairId)
-                        .filter(_ => descriptor.apiKeyConstraints.jwtAuth.keyPairSigned)
-                        .filter(id => if (possibleKeyPairId.isDefined) possibleKeyPairId.get == id else true)
-                        .flatMap(id => DynamicSSLEngineProvider.certificates.get(id))
+                      val kid                             =
+                        if (descriptor.apiKeyConstraints.jwtAuth.keyPairSigned) ApiKeyHelper.jwtKeyPairOf(apiKey, jwt)
+                        else None
                       val kp                              = kid.map(_.cryptoKeyPair)
                       val algorithmOpt: Option[Algorithm] = Option(jwt.getAlgorithm).collect {
                         case "HS256" if descriptor.apiKeyConstraints.jwtAuth.secretSigned =>

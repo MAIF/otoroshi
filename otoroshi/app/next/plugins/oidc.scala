@@ -1,7 +1,6 @@
 package otoroshi.next.plugins
 
 import org.apache.pekko.Done
-import org.apache.pekko.http.scaladsl.model.Uri
 import org.apache.pekko.http.scaladsl.util.FastFuture
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.{Sink, Source}
@@ -14,6 +13,7 @@ import otoroshi.utils.Base64Codec
 import otoroshi.next.plugins.api.*
 import otoroshi.plugins.oidc.{OIDCThirdPartyApiKeyConfig, ThirdPartyApiKeyConfig}
 import otoroshi.security.IdGenerator
+import otoroshi.utils.http.Audiences
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.*
@@ -629,14 +629,7 @@ object OIDCAuthToken {
             .getOrElse(Seq.empty)
             .map(_.trim)
             .filter(_.nonEmpty)
-          val currentUrl             =
-            s"${ctx.request.theProtocol}://${ctx.request.theDomain}${ctx.request.thePath}"
-          val matches                = audiences.exists { aud =>
-            Try(Uri.apply(aud)) match {
-              case Success(uri) => currentUrl.startsWith(uri.toString())
-              case Failure(_)   => false
-            }
-          }
+          val matches                = audiences.exists(aud => Audiences.matches(aud, ctx.request))
           if (matches) r.vfuture else unauthorized()
         } else {
           r.vfuture

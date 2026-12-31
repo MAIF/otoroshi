@@ -386,9 +386,11 @@ An API key can authenticate by presenting a JWT signed either with its `clientSe
 a keypair held in Otoroshi's certificate store (`RS*`, `ES*`).
 
 For the keypair case, the certificate is selected by the `kid` header of the token being verified —
-a value chosen by whoever signed it — and the lookup spans the whole certificate store, without
-tenant scoping. If the API key does not declare which keypair it signs with, anyone able to get a
-certificate of their own into that store can designate it and authenticate as that key.
+a value chosen by whoever signed it — among the certificates of the tenant of the API key and of the
+default tenant. When the `kid` is missing or matches none of them, the token is verified with the default
+signing keypair of Otoroshi, `otoroshi-jwt-signing`. If the API key does not declare which keypair it
+signs with, anyone able to get a certificate of their own into one of these tenants can designate it and
+authenticate as that key.
 
 Pin the keypair on the API key itself:
 
@@ -400,7 +402,10 @@ Pin the keypair on the API key itself:
 }
 ```
 
-When the metadata is present, the `kid` of the token must match it — the pin already wins. To enforce
+When the metadata is present, the `kid` of the token must match it — the pin already wins, and the
+certificate can be in any tenant. The API keys of the admin API always need it: without this metadata,
+they are not accepted with a keypair-signed JWT. This includes the tokens given for them by the
+`client_credentials` flow, signed with `otoroshi-jwt-signing` unless configured otherwise. To enforce
 the pin everywhere and ignore the `kid` header entirely, set:
 
 ```sh
