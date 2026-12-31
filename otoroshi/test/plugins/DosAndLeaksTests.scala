@@ -81,7 +81,7 @@ class DosAndLeaksTests(parent: PluginsTestSpecBase) {
     val status   = ws
       .url(s"http://127.0.0.1:$port/bo/api/graphqlproxy?url=http://127.0.0.1:${target.port}/schema")
       .withHttpHeaders("Host" -> env.backOfficeHost, "Cookie" -> s"${cookie.name}=${cookie.value}")
-      .get()
+      .post("{}")
       .futureValue
       .status
     status mustBe 200

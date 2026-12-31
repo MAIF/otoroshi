@@ -194,8 +194,8 @@ class AuthHardeningTests(parent: PluginsTestSpecBase) {
       UserRights(Seq(UserRight(TenantAccess("default"), Seq(TeamAccess("default")))))
     )
     val url      = s"/bo/api/graphqlproxy?url=http://127.0.0.1:${backend.port}/schema"
-    withClue("a read only user ") { backoffice(readOnly, "GET", url).status mustBe Status.FORBIDDEN }
-    withClue("a writer ") { backoffice(writer, "GET", url).status mustBe Status.OK }
+    withClue("a read only user ") { backoffice(readOnly, "POST", url).status mustBe Status.FORBIDDEN }
+    withClue("a writer ") { backoffice(writer, "POST", url).status mustBe Status.OK }
   }
 
   // the ref of a multi auth login used to select any auth module, not only one of the route
