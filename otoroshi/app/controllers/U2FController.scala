@@ -47,7 +47,7 @@ class U2FController(
   private def guardPasswordCheck(req: RequestHeader, username: String, failure: Int)(
       check: => Future[Result]
   ): Future[Result] = {
-    PasswordAttempts.guard[Result]("backoffice-admins", username, req.theIpAddress)(
+    PasswordAttempts.guard[Result]("backoffice-admins", username, req)(
       PasswordAttempts.tooManyFailuresResult
     )(_.header.status == failure)(check)
   }

@@ -3,15 +3,16 @@ package otoroshi.controllers
 import otoroshi.actions.{ApiAction, PrivateAppsAction}
 import org.apache.pekko.http.scaladsl.util.FastFuture
 import org.apache.pekko.util.ByteString
-import otoroshi.auth.{BasicAuthModule, BasicAuthUser}
+import otoroshi.auth.{BasicAuthModule, BasicAuthUser, ErrorReason}
 import otoroshi.env.Env
 
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import org.mindrot.jbcrypt.BCrypt
+import otoroshi.utils.PasswordAttempts
 import otoroshi.utils.crypto.BCryptHelper
 import otoroshi.utils.mailer.EmailLocation
-import play.api.libs.json.Json
+import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.*
 import otoroshi.security.IdGenerator
 import otoroshi.utils.future.Implicits.*
@@ -185,12 +186,29 @@ class PrivateAppsController(ApiAction: ApiAction, PrivateAppsAction: PrivateApps
       }
     }
 
+  // whether the password of the body is the one of the user, counted like the ones of the login, see PasswordAttempts
+  private def withPasswordCheck(req: Request[JsValue], bam: BasicAuthModule, user: BasicAuthUser)(
+      f: Boolean => Future[Result]
+  ): Future[Result] = {
+    PasswordAttempts
+      .guardModule(bam.authConfig.id, user.email, req) {
+        (req.body \ "password").asOpt[String] match {
+          case Some(pass) if BCryptHelper.checkpw(pass, user.password) => Right(()).future
+          case _                                                       => Left(ErrorReason("bad password")).future
+        }
+      }
+      .flatMap {
+        case Left(PasswordAttempts.tooManyFailuresReason) => PasswordAttempts.tooManyFailuresResult.future
+        case checked                                      => f(checked.isRight)
+      }
+  }
+
   def selfUpdateProfile() =
     Action.async(parse.json) { req =>
-      withShortSession(req) { case (bam, user, _) =>
+      withShortSession(req) { case (bam, user, _) => withPasswordCheck(req, bam, user) { goodPassword =>
         var newUser = user
-        (req.body \ "password").asOpt[String] match {
-          case Some(pass) if BCryptHelper.checkpw(pass, user.password) => {
+        goodPassword match {
+          case true  => {
             val name          = (req.body \ "name").asOpt[String].getOrElse(user.name)
             val newPassword   = (req.body \ "newPassword").asOpt[String]
             val reNewPassword = (req.body \ "reNewPassword").asOpt[String]
@@ -228,9 +246,9 @@ class PrivateAppsController(ApiAction: ApiAction, PrivateAppsAction: PrivateApps
               case _                                => FastFuture.successful(BadRequest(Json.obj("error" -> "bad password 1")))
             }
           }
-          case _                                                       => FastFuture.successful(BadRequest(Json.obj("error" -> "bad password 2")))
+          case false => FastFuture.successful(BadRequest(Json.obj("error" -> "bad password 2")))
         }
-      }
+      }}
     }
 
   def sendSelfUpdateLink(authModuleId: String, username: String) =

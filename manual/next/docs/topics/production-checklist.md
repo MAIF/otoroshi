@@ -201,6 +201,9 @@ That default assumes Otoroshi runs behind a load balancer that **overwrites** th
 client can reach Otoroshi directly, it chooses its own identity, which means it can:
 
 - pick an arbitrary source IP, bypassing per-IP throttling and IP allow/block lists
+- try more passwords for the same user: the failures are counted per address (`app.passwordAttempts`, 10 failures
+  in 5 minutes by default). The ones of the connection are also counted, but with a limit five times higher, as
+  many users can come from the same proxy
 - claim `X-Forwarded-Proto: https` and satisfy the "force HTTPS" plugin over plain HTTP
 - set `X-Forwarded-Host` and influence domain-based routing
 
