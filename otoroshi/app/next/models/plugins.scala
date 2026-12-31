@@ -4,7 +4,7 @@ import otoroshi.env.Env
 import otoroshi.netty.NettyRequestKeys
 import otoroshi.next.catalogs.RemoteCatalogJob
 import otoroshi.next.extensions.HttpListenerNames
-import otoroshi.next.plugins.{OverrideHost, WasmJob}
+import otoroshi.next.plugins.{OverrideHost, RequestBodyLengthLimiter, ResponseBodyLengthLimiter, WasmJob}
 import otoroshi.next.plugins.api.*
 import otoroshi.next.proxy.{NgExecutionReport, NgReportPluginSequence, NgReportPluginSequenceItem}
 import otoroshi.next.workflow.WorkflowJob
@@ -431,8 +431,21 @@ case class NgContextualPlugins(
       .sortWith((a, b) =>
         a.instance.pluginIndex.get.transformResponse.get.compareTo(b.instance.pluginIndex.get.transformResponse.get) < 0
       )
-    (plsReq ++ plsResp ++ plsErr).distinct ++ plsWithoutIndex
+    val ordered                            = (plsReq ++ plsResp ++ plsErr).distinct ++ plsWithoutIndex
+    val (limiters, others)                 = ordered.partition(isGlobalBodyLimiter)
+    if (limiters.isEmpty) ordered else limiters ++ others
   }
+
+  // the body size limits of the danger zone: they run before the plugins of the route, that can read a whole body in
+  // memory. The ones with an index stay where it puts them
+  private def isGlobalBodyLimiter(wrapper: NgPluginWrapper.NgSimplePluginWrapper[NgRequestTransformer]): Boolean =
+    wrapper.plugin match {
+      case _: RequestBodyLengthLimiter | _: ResponseBodyLengthLimiter =>
+        val instance = wrapper.instance
+        !instance.pluginIndex.exists(i => i.transformRequest.isDefined || i.transformResponse.isDefined) &&
+        global_plugins.slots.exists(slot => slot.copy(instanceId = instance.instanceId) == instance)
+      case _                                                          => false
+    }
 
   lazy val (transformerPluginsWithCallbacks, tpwoCallbacks)    = transformerPlugins.partition(_.plugin.usesCallbacks)
   lazy val (transformerPluginsThatTransformsRequest, tpwoRequest) = {
