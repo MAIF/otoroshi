@@ -289,10 +289,29 @@ Events → Queue → JSON enrichment → Filtering → Projection → Batching �
 
 1. **Queue**: every event produced by Otoroshi is published to all active exporters. Each exporter holds an in-memory bounded queue (`bufferSize`, default 5000). When the queue is full, the **oldest events are dropped** to keep the system responsive.
 2. **JSON enrichment**: events are converted to JSON and enriched with geolocation, user-agent parsing, and instance metadata. The `jsonWorkers` parameter controls the parallelism of this step.
-3. **Filtering**: include/exclude rules are applied (see [Matching and projections](#matching-and-projections)). Events that do not match are discarded.
+3. **Filtering**: the events of the other organizations are discarded (see [The events of an organization](#the-events-of-an-organization)), then include/exclude rules are applied (see [Matching and projections](#matching-and-projections)). Events that do not match are discarded.
 4. **Projection**: if a projection is defined, only the selected fields are kept in the JSON payload.
 5. **Batching**: events are grouped into batches by count (`groupSize`, default 100) or by time (`groupDuration`, default 30 seconds), whichever comes first. This reduces the number of network calls to the destination.
 6. **Send**: batches are sent to the configured destination. The `sendWorkers` parameter controls how many batches can be sent concurrently. If a send fails, the events are re-queued for retry.
+
+### The events of an organization
+
+A data exporter only gets the events of its organization, except the ones of these organizations, that get the events of the whole instance:
+
+* the organization `*`
+* the organizations of the `app.events.allEventsOrganizations` setting (`OTOROSHI_EVENTS_ALL_EVENTS_ORGANIZATIONS`), a comma separated list of organizations or patterns. It is `default` when it is not set. `*` is for all of them, and an empty value for none
+
+```conf
+app.events.allEventsOrganizations = "default,ops-*"
+```
+
+The organization of an event is the one of the entity it is about: the route, the TCP service or the API that is called, the entity that an admin creates or updates, the apikey or the certificate of an alert. Some events have no organization, and only go to the exporters that get everything:
+
+* the ones about the instance: jobs, connections of the admins, danger zone, snow monkey, ...
+* the ones that only hold the id of an entity, like the audit events of the reads and the deletions
+* the ones about an entity shared by all the organizations (the organization `*`)
+
+The teams of the exporter are not compared: it gets the events of all the teams of its organization. When it starts, an exporter that does not get everything says it in the logs, with a warning.
 
 ### Tuning tips
 
