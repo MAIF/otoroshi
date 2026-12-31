@@ -66,7 +66,7 @@ consumer gets the same treatment whether it subscribed or not:
 | `clientSecret` | a random token, never handed to the caller |
 | `throttlingStrategy` | the `rateLimiting.strategy` of the plan |
 | `apiRef` | `{ "api": <api id>, "plan": <plan id>, "sub": "" }` |
-| `authorizedEntities` | the API itself, or whatever the plan template declares |
+| `authorizedEntities` | the API itself, or what the plan template declares in the organization of the API. The admin API is never one of them |
 | `restrictions` | the `restrictions` of the access mode of the plan, whatever its kind |
 | `rotation`, `validUntil`, `readOnly`, ... | the apikey template of the plan (an `apikey` plan carries a full template, the other kinds only carry the tags, the metadata and the restrictions of the plan) |
 | `metadata` | the plan metadata, plus `created_by: apikey-extractor`. The keys of a `jwt`, `mtls` or `oauth2-remote` plan also carry `api_id`, `plan_id`, `access_mode` and `plan_consumer: "true"`, written last so that neither the template nor the user profile overrides them |
