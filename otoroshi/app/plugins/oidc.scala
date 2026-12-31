@@ -641,27 +641,33 @@ case class OIDCThirdPartyApiKeyConfig(
                                     case JsArray(v)    => v.flatMap(_.asOpt[String].filterNot(_.trim.isEmpty))
                                   }
                                   .flatten
+                                // the apikey is shared by the users of the auth. module when it is the only one
+                                def storedFor(apikey: ApiKey): Option[ApiKey]                =
+                                  OIDCThirdPartyApiKeyConfig
+                                    .storedFor(apikey, descriptor, oidcAuth.id, if (uniqueApiKey) None else Some(subject))
+                                def persisted(apikey: ApiKey): Future[ApiKey]                = {
+                                  if (env.clusterConfig.mode.isWorker) {
+                                    ClusterAgent.clusterSaveApikey(env, apikey)(using ec, env.otoroshiMaterializer)
+                                  }
+                                  apikey.save().map(_ => apikey)
+                                }
                                 if (tokenScopes.intersect(scopes) == scopes && tokenRoles.intersect(roles) == roles) {
                                   (mode match {
                                     case OIDCThirdPartyApiKeyConfigMode.Tmp        => FastFuture.successful(_apiKey)
                                     case OIDCThirdPartyApiKeyConfigMode.Hybrid     =>
-                                      env.datastores.apiKeyDataStore.findById(_apiKey.clientId).map {
-                                        case Some(apk) if OIDCThirdPartyApiKeyConfig.usableOn(apk, descriptor) => apk
-                                        case _                                                                 => _apiKey
-                                      }
+                                      env.datastores.apiKeyDataStore
+                                        .findById(_apiKey.clientId)
+                                        .map(_.flatMap(storedFor).getOrElse(_apiKey))
                                     case OIDCThirdPartyApiKeyConfigMode.Persistent =>
                                       env.datastores.apiKeyDataStore.findById(_apiKey.clientId).flatMap {
-                                        case Some(apk) if OIDCThirdPartyApiKeyConfig.usableOn(apk, descriptor) =>
-                                          FastFuture.successful(apk)
-                                        // the id is taken by an apikey of another organization: it is left as it is
-                                        case Some(_)                                                            =>
-                                          FastFuture.successful(_apiKey)
-                                        case None                                                               =>
-                                          if (env.clusterConfig.mode.isWorker) {
-                                            ClusterAgent.clusterSaveApikey(env, _apiKey)(using ec, env.otoroshiMaterializer)
-                                          }
-                                          _apiKey.save().map { _ =>
-                                            _apiKey
+                                        case None      => persisted(_apiKey)
+                                        case Some(apk) =>
+                                          storedFor(apk) match {
+                                            // the id is taken by an apikey of another organization: it is left as it is
+                                            case None                                       => FastFuture.successful(_apiKey)
+                                            case Some(usable) if usable.location == apk.location =>
+                                              FastFuture.successful(usable)
+                                            case Some(moved)                                => persisted(moved)
                                           }
                                       }
                                   }) flatMap { apiKey =>
@@ -795,16 +801,46 @@ object OIDCThirdPartyApiKeyConfig {
   def verdictKey(authModuleId: String, token: String): String = s"$authModuleId-${token.sha256}"
 
   // the id of the apikey of a token can be the one of an apikey that has nothing to do with the route
-  def usableOn(apikey: ApiKey, descriptor: ServiceDescriptor): Boolean = {
-    val usable = apikey.location.tenant == descriptor.location.tenant &&
+  def usableOn(apikey: ApiKey, descriptor: ServiceDescriptor): Boolean =
+    apikey.location.tenant == descriptor.location.tenant &&
       apikey.authorizedOnServiceOrGroups(descriptor.id, descriptor.groups)
-    if (!usable && logger.isDebugEnabled) {
-      logger.debug(
-        s"the apikey '${apikey.clientId}' is not in the organization of the route '${descriptor.id}' or not authorized on it, a temporary one is used"
-      )
+
+  // the apikeys of the tokens used to be written in the default organization, whatever the one of the route: one that was
+  // made for this route, this auth. module and this user is still the one of the token
+  private def madeInDefaultOrganization(
+      apikey: ApiKey,
+      descriptor: ServiceDescriptor,
+      authModuleId: String,
+      subject: Option[String]
+  ): Boolean =
+    apikey.location.tenant == TenantId.default &&
+      apikey.metadata.get("desc").contains(descriptor.id) &&
+      apikey.metadata.get("auth").contains(authModuleId) &&
+      subject.forall(apikey.metadata.get("sub").contains) &&
+      apikey.authorizedOnServiceOrGroups(descriptor.id, descriptor.groups)
+
+  // the apikeys that are not used are told once
+  private val notUsed = Caches.bounded[String, Boolean](10000)
+
+  // the stored apikey when it is the one of the token, in the organization of the route
+  def storedFor(
+      apikey: ApiKey,
+      descriptor: ServiceDescriptor,
+      authModuleId: String,
+      subject: Option[String]
+  ): Option[ApiKey] =
+    if (usableOn(apikey, descriptor)) Some(apikey)
+    else if (madeInDefaultOrganization(apikey, descriptor, authModuleId, subject))
+      Some(apikey.copy(location = descriptor.location))
+    else {
+      if (notUsed.getIfPresent(apikey.clientId).isEmpty) {
+        notUsed.put(apikey.clientId, true)
+        logger.warn(
+          s"the apikey '${apikey.clientId}' is not in the organization of the route '${descriptor.id}' or not authorized on it, a temporary one is used"
+        )
+      }
+      None
     }
-    usable
-  }
 
   implicit val format: play.api.libs.json.Format[OIDCThirdPartyApiKeyConfig] = new Format[OIDCThirdPartyApiKeyConfig] {
 
