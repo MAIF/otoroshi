@@ -94,7 +94,8 @@ A few things to know:
 * the section manages the first instance of each limiter in the global plugins. Other instances, added in the list of the global plugins, for instance with `include` or `exclude` paths, are left as they are
 * a route can lower the limits with its own limiter, not raise them: the global limiter and the route limiter both apply, the smallest wins. To leave some routes out, add `exclude` paths to the global limiter in the list of the global plugins
 * the admin api route is never limited by these plugins, so the admin api, and the workers of a cluster that sync their state with the leader through it, keep working whatever the limits
-* the limiters run when the request is transformed, after the access validation plugins: a plugin that reads the body in memory before that is not bounded by them
+* the limiters run before the plugins of the route that transform the request and the response, so the ones that read a whole body in memory never get more than the limit. A limiter with a `plugin_index` of its own runs where this index puts it
+* the messages of a websocket, and the plugins that answer when no route matches (sinks), are not bounded by them
 
 ### Analytics: Elastic dashboard datasource (read)
 
