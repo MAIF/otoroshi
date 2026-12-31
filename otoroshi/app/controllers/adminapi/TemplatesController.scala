@@ -16,6 +16,7 @@ import otoroshi.script.Script
 import otoroshi.security.IdGenerator
 import otoroshi.ssl.{Cert, ClientCertificateValidator}
 import otoroshi.tcp.*
+import otoroshi.utils.controllers.AdminApiHelper
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.utils.yaml.Yaml
 import play.api.Logger
@@ -25,7 +26,8 @@ import play.api.mvc.*
 import scala.concurrent.Future
 
 class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using env: Env)
-    extends AbstractController(cc) {
+    extends AbstractController(cc)
+    with AdminApiHelper {
 
   implicit lazy val ec: scala.concurrent.ExecutionContext = env.otoroshiExecutionContext
   implicit lazy val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
@@ -257,47 +259,92 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
       }
     }
 
-  private def saveFromTemplate[T](
-      entity: => JsValue,
-      patch: JsValue,
-      format: Format[T],
-      save: T => Future[Boolean],
-      authorized: T => Boolean
-  ): Future[Result] = {
-    val merged = entity.as[JsObject].deepMerge(patch.as[JsObject])
-    format.reads(merged) match {
-      case JsError(e)                                  =>
-        FastFuture.successful(BadRequest(Json.obj("error" -> s"bad entity $e")))
-      case JsSuccess(entity, _) if !authorized(entity) =>
-        FastFuture.successful(
-          Forbidden(Json.obj("error" -> "forbidden", "error_description" -> "You're not allowed to do this !"))
-        )
-      case JsSuccess(entity, _)                        =>
-        save(entity).map(_ => Created(format.writes(entity)))
-    }
-  }
+  // the validators and the events of an entity written here are the ones of the ordinary routes of its kind
+  private case class Kind(singularName: String, action: String, label: String, alert: String)
+
+  private def forbidden: Result =
+    Forbidden(Json.obj("error" -> "forbidden", "error_description" -> "You're not allowed to do this !"))
 
   // the caller controls the whole body here, location included, so the merged entity is the only thing
   // worth checking: exactly what the standard crud create path does before writing anything
   // the patch may also carry the id of an existing entity: the stored one has to be writable too, otherwise the
   // template replaces an entity the caller has no rights on
   private def patchTemplate[T <: EntityLocationSupport](
-      entity: => JsValue,
+      kind: Kind,
+      entity: JsValue,
       patch: JsValue,
       format: Format[T],
       save: T => Future[Boolean],
-      find: String => Future[Option[T]]
+      find: String => Future[Option[T]],
+      prepare: (T, Option[T]) => Either[String, T] = (entity: T, _: Option[T]) => Right(entity)
   )(using ctx: ApiActionContext[JsValue]): Future[Result] = {
-    format.reads(entity.as[JsObject].deepMerge(patch.as[JsObject])) match {
+    val json = entity.as[JsObject].deepMerge(patch.as[JsObject])
+    format.reads(json) match {
+      case JsError(e)           => BadRequest(Json.obj("error" -> s"bad entity $e")).future
       case JsSuccess(merged, _) =>
         find(merged.internalId).flatMap {
-          case Some(stored) if !ctx.canUserWrite(stored) =>
-            FastFuture.successful(
-              Forbidden(Json.obj("error" -> "forbidden", "error_description" -> "You're not allowed to do this !"))
-            )
-          case _                                         => saveFromTemplate[T](entity, patch, format, save, ctx.canUserWrite)
+          case Some(stored) if !ctx.canUserWrite(stored) => forbidden.future
+          case _ if !ctx.canUserWrite(merged)            => forbidden.future
+          case stored                                    =>
+            ctx.validateEntity(json, kind.singularName).flatMap(_ => prepare(merged, stored).left.map(JsString.apply)) match {
+              case Left(errs)     => BadRequest(Json.obj("error" -> "bad entity", "details" -> errs)).future
+              case Right(written) =>
+                save(written).map {
+                  case false => InternalServerError(Json.obj("error" -> "entity not stored ..."))
+                  case true  =>
+                    val answer                 = format.writes(written)
+                    val (action, verb, change) =
+                      if (stored.isDefined) ("UPDATE", "updated", "Updated") else ("CREATE", "created", "Created")
+                    sendAuditAndAlert(
+                      s"${action}_${kind.action}",
+                      s"User $verb ${kind.label}",
+                      s"${kind.alert}${change}Alert",
+                      answer.as[JsObject],
+                      ctx
+                    )
+                    Created(answer)
+                }
+            }
         }
-      case _                    => saveFromTemplate[T](entity, patch, format, save, ctx.canUserWrite)
+    }
+  }
+
+  private def globalConfigFromTemplate(patch: JsValue)(using ctx: ApiActionContext[JsValue]): Future[Result] = {
+    val json = env.datastores.globalConfigDataStore.template.toJson.as[JsObject].deepMerge(patch.as[JsObject])
+    GlobalConfig._fmt.reads(json) match {
+      case JsError(e)           => BadRequest(Json.obj("error" -> s"bad entity $e")).future
+      case JsSuccess(config, _) =>
+        ctx.validateEntity(json, "global-config") match {
+          case Left(errs) => BadRequest(Json.obj("error" -> "bad entity", "details" -> errs)).future
+          case Right(_)   =>
+            env.datastores.globalConfigDataStore.findById("global").flatMap { stored =>
+              val event = AdminApiEvent(
+                env.snowflakeGenerator.nextIdStr(),
+                env.env,
+                Some(ctx.apiKey),
+                ctx.user,
+                "UPDATE_GLOBAL_CONFIG",
+                s"User updated global Otoroshi config",
+                ctx.from,
+                ctx.ua,
+                patch
+              )
+              Audit.send(event)
+              Alerts.send(
+                GlobalConfigModification(
+                  env.snowflakeGenerator.nextIdStr(),
+                  env.env,
+                  ctx.user.getOrElse(ctx.apiKey.toJson),
+                  stored.map(_.toJson).getOrElse(JsNull),
+                  config.toJson,
+                  event,
+                  ctx.from,
+                  ctx.ua
+                )
+              )
+              config.save().map(_ => Created(GlobalConfig._fmt.writes(config)))
+            }
+        }
     }
   }
 
@@ -325,6 +372,7 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
           //[REMOVE SERVICEDESC]   )
           case "groups"       =>
             patchTemplate[ServiceGroup](
+              Kind("service-group", "SERVICE_GROUP", "a service group", "ServiceGroup"),
               env.datastores.serviceGroupDataStore
                 .initiateNewGroup(env)
                 .applyOn(v =>
@@ -338,6 +386,7 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
             )
           case "apikeys"      =>
             patchTemplate[ApiKey](
+              Kind("apikey", "APIKEY", "a apikey", "ApiKey"),
               env.datastores.apiKeyDataStore
                 .initiateNewApiKey("default", env)
                 .applyOn(v =>
@@ -345,12 +394,16 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
                 )
                 .toJson,
               patch,
-              ApiKey._fmt,
+              // the secret is only in the answer when the caller can read it
+              Format(ApiKey._fmt, Writes((apikey: ApiKey) => ctx.apikeyJson(apikey))),
               _.save(),
-              id => env.datastores.apiKeyDataStore.findById(id)
+              id => env.datastores.apiKeyDataStore.findById(id),
+              (apikey, stored) =>
+                ApiKey.aliasWriteError(apikey, stored).toLeft(ApiKey.keepingStoredSecrets(apikey, stored))
             )
           case "tenants"      =>
             patchTemplate[Tenant](
+              Kind("organization", "TENANT", "a tenant", "Tenant"),
               env.datastores.tenantDataStore.template(env).json,
               patch,
               Tenant.format,
@@ -359,6 +412,7 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
             )
           case "teams"        =>
             patchTemplate[Team](
+              Kind("team", "TEAM", "a team", "Team"),
               env.datastores.teamDataStore.template(ctx.currentTenant).json,
               patch,
               Team.format,
@@ -370,6 +424,7 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
               .nakedTemplate(env)
               .flatMap(cert =>
                 patchTemplate[Cert](
+                  Kind("certificate", "CERTIFICATE", "a certificate", "Cert"),
                   cert
                     .applyOn(v =>
                       v.copy(location = v.location.copy(tenant = ctx.currentTenant, teams = Seq(ctx.oneAuthorizedTeam)))
@@ -383,16 +438,11 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
               )
           case "globalconfig" =>
             ctx.checkRights(RightsChecker.SuperAdminOnly) {
-              saveFromTemplate[GlobalConfig](
-                env.datastores.globalConfigDataStore.template.toJson,
-                patch,
-                GlobalConfig._fmt,
-                _.save(),
-                _ => true
-              )
+              globalConfigFromTemplate(patch)
             }
           case "verifiers"    =>
             patchTemplate[GlobalJwtVerifier](
+              Kind("jwt-verifier", "GLOBAL_JWT_VERIFIER", "a global jwt verifier", "GlobalJwtVerifier"),
               env.datastores.globalJwtVerifierDataStore
                 .template(env)
                 .applyOn(v =>
@@ -406,6 +456,7 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
             )
           case "auths"        =>
             patchTemplate[AuthModuleConfig](
+              Kind("auth-module", "AUTH_MODULE", "an Auth. module", "AuthModuleConfig"),
               env.datastores.authConfigsDataStore
                 .template(ctx.request.getQueryString("mod-type"), env)
                 .applyOn(c =>
@@ -419,6 +470,7 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
             )
           case "scripts"      =>
             patchTemplate[Script](
+              Kind("script", "SCRIPT", "a script", "Script"),
               env.datastores.scriptDataStore
                 .template(env)
                 .applyOn(v =>
@@ -432,6 +484,7 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
             )
           case "tcp/services" =>
             patchTemplate[TcpService](
+              Kind("tcp-service", "TCP_SERVICE", "a tcp service", "TcpService"),
               env.datastores.tcpServiceDataStore
                 .template(env)
                 .applyOn(v =>

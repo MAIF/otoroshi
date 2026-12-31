@@ -221,7 +221,7 @@ class ApiKeysFromRouteController(val ApiAction: ApiAction, val cc: ControllerCom
             env.datastores.apiKeyDataStore.findById(apiKey.clientId).flatMap {
               case Some(_) => BadRequest(Json.obj("error" -> "resource already exists")).asFuture
               case None    => {
-                ctx.validateEntity(body, "apikey") match {
+                ctx.validateEntity(apiKeyJson, "apikey") match {
                   case Left(errs) =>
                     BadRequest(Json.obj("error" -> "Bad ApiKey format", "details" -> errs)).asFuture
                   case Right(_)   => {

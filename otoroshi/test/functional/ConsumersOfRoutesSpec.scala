@@ -279,5 +279,53 @@ class ConsumersOfRoutesSpec extends PluginsTestSpecBase {
         }
       }
     }
+
+    "still be the one written in the default organization before, with what was changed in it" in {
+      withModule("consumers-moved") { module =>
+        Seq(OIDCThirdPartyApiKeyConfigMode.Persistent, OIDCThirdPartyApiKeyConfigMode.Hybrid).foreach { mode =>
+          val id       = s"consumers-moved-${mode.name.toLowerCase}"
+          val clientId = s"$id-${module.id}-jane"
+          withRoute(id, there, Seq(validator(module, local = true, mode))) { route =>
+            def call(): Int             = get(id, headers = Seq("Authorization" -> token("one")))
+            def write(key: ApiKey): Unit =
+              env.datastores.apiKeyDataStore.set(key)(using env.otoroshiExecutionContext, env).futureValue
+            val before                  = ApiKey(
+              clientId = clientId,
+              clientSecret = "secret",
+              clientName = "changed",
+              authorizedEntities = Seq(RouteIdentifier(route.id)),
+              enabled = false,
+              allowClientIdOnly = true,
+              dailyQuota = 0L,
+              location = here,
+              metadata = Map("desc" -> route.id, "auth" -> module.id, "sub" -> "jane")
+            )
+            withClue(s"$mode ") {
+              // nobody can call with this one: the quota that was written for jane applies (a refused token is a 400)
+              write(before)
+              call() mustBe 400
+              stored(clientId).map(_.clientName) mustBe Some("changed")
+              stored(clientId).map(_.dailyQuota) mustBe Some(0L)
+              // it is in the organization of the route from now on when the plugin writes the apikeys
+              val tenant = if (mode == OIDCThirdPartyApiKeyConfigMode.Persistent) there.tenant else here.tenant
+              stored(clientId).map(_.location.tenant) mustBe Some(tenant)
+              // the ones of something else are not used, and stay as they are
+              Seq(
+                before.copy(metadata = before.metadata + ("sub" -> "paul")),
+                before.copy(metadata = before.metadata + ("auth" -> "another")),
+                before.copy(metadata = before.metadata + ("desc" -> "another")),
+                before.copy(metadata = Map.empty),
+                before.copy(authorizedEntities = Seq(RouteIdentifier("another"))),
+                before.copy(location = EntityLocation(TenantId("another"), Seq(TeamId("default"))))
+              ).foreach { other =>
+                write(other)
+                call() mustBe 200
+                stored(clientId).map(_.location) mustBe Some(other.location)
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }
