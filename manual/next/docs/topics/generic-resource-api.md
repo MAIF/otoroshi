@@ -208,6 +208,8 @@ GET /apis/proxy.otoroshi.io/v1/routes
 
 `in_mem=true` reads entities from the local in-memory state instead of the datastore. This is significantly faster when the dataset is large but only sees the local node's view; for cluster-wide reads, leave it off.
 
+The entities of this state are the ones the proxy uses, with the values of the vaults in place of their references: only a super admin can list or read them this way, the other callers get a `403`. `_count` is open to everybody, and only counts the entities the caller can read.
+
 ```
 GET /apis/proxy.otoroshi.io/v1/routes/_count?in_mem=true
 ```

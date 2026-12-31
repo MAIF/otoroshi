@@ -206,6 +206,8 @@ If you want to restrict the scope of an Otoroshi Admin. API apikey, you can add 
 }
 ```
 
+A call can also be made on behalf of an admin of the backoffice, with a signed `Otoroshi-BackOffice-User` header, like the backoffice does. It never does more than the apikey that carries it: with an apikey that has `otoroshi-access-rights`, only what both the admin and the apikey can do is allowed.
+
 ### Who reads the secret of an apikey
 
 The secret of an apikey that gives access to the admin api is a credential with the rights of that apikey: reading it is getting those rights. So a caller sees it only if it could have granted that apikey, the same rule as writing one:

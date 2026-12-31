@@ -183,16 +183,31 @@ trait ApiActionContextCapable {
   private def callerOwner(user: BackOfficeUser)(using env: Env): Option[PersonalAdminApikeyOwner] =
     if (isPersonalAdminApikeyCall) PersonalAdminApikey.ownerOf(apiKey.metadata) else PersonalAdminApikey.ownerFor(user)
 
+  // the rights an apikey carries in its metadata. an apikey without them has access to everything
+  private def apikeyRights: Option[UserRights] =
+    apiKey.metadata
+      .get(ApiKey.accessRightsMetadataKey)
+      .map(Json.parse)
+      .flatMap(_.asOpt[JsArray])
+      .map(UserRights.readFromArray)
+
+  // the user a call is made for keeps its rights with the apikey of the backoffice. another apikey never gives more than
+  // its own rights, and a personal one is already the one of a user
+  private def onBehalfOf(user: BackOfficeUser)(using env: Env): Either[String, BackOfficeUser] = {
+    if (apiKey.clientId == env.backOfficeApiKeyClientId) Right(user)
+    else if (PersonalAdminApikey.isPersonal(apiKey)) Left("You're not authorized here !")
+    else
+      apikeyRights match {
+        case None         => Right(user)
+        case Some(rights) => Right(user.copy(rights = user.rights.intersect(rights)))
+      }
+  }
+
   def userIsSuperAdmin(using env: Env): Boolean = {
     backOfficeUser match {
       case Left(_)           => false
       case Right(None)       => {
-        val tenantAccess = apiKey.metadata
-          .get(ApiKey.accessRightsMetadataKey)
-          .map(Json.parse)
-          .flatMap(_.asOpt[JsArray])
-          .map(UserRights.readFromArray)
-        tenantAccess match {
+        apikeyRights match {
           case None             => true
           case Some(userRights) => userRights.superAdmin
         }
@@ -219,12 +234,7 @@ trait ApiActionContextCapable {
             case None if PersonalAdminApikey.isPersonal(apiKey) =>
               PersonalAdminApikey.user(apiKey, currentTenant).map(_.some)
             case None          =>
-              val tenantAccess = apiKey.metadata
-                .get(ApiKey.accessRightsMetadataKey)
-                .map(Json.parse)
-                .flatMap(_.asOpt[JsArray])
-                .map(UserRights.readFromArray)
-              tenantAccess match {
+              apikeyRights match {
                 case None             => Right(None)
                 case Some(userRights) =>
                   val user = BackOfficeUser(
@@ -262,7 +272,7 @@ trait ApiActionContextCapable {
                     .flatMap(u => Try(Json.parse(u)).toOption)
                     .flatMap(u => BackOfficeUser.fmt.reads(u).asOpt) match {
                     case None       => Left("You're not authorized here !")
-                    case Some(user) => Right(user.some)
+                    case Some(user) => onBehalfOf(user).map(_.some)
                   }
                 }
               }
