@@ -7,6 +7,7 @@ import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import java.nio.charset.StandardCharsets
 import otoroshi.next.models.Api
+import otoroshi.api.plan.ReferencesRights
 import otoroshi.env.Env
 import otoroshi.gateway.Errors
 import otoroshi.models.{ApiKey, BackOfficeUser, EntityLocationSupport, *}
@@ -374,7 +375,13 @@ trait ApiActionContextCapable {
     (!kinds.contains(ApiActionContext.apikeysKind) || canUserAccessPersonalApikey(
       PersonalAdminApikey.metadataOfJson(item),
       write = true
-    ))
+    )) && canUserNameReferences(user => ReferencesRights.canWriteJson(item, kinds, user))
+  }
+
+  // the entities of the other organizations an entity uses by naming them, see ReferencesRights
+  private def canUserNameReferences(f: BackOfficeUser => Boolean)(using env: Env): Boolean = backOfficeUser match {
+    case Right(Some(user)) => rootOrTenantAdmin(user)(f(user))
+    case _                 => true
   }
 
   private def canUserGrantApikeyRights(apikey: ApiKey, user: BackOfficeUser)(using env: Env): Boolean =
@@ -401,7 +408,7 @@ trait ApiActionContextCapable {
             case apikey: ApiKey       => canUserGrantApikeyRights(apikey, user)
             case admin: OtoroshiAdmin => user.rights.covers(admin.rights)
             case _                    => true
-          })
+          }) && ReferencesRights.canWrite(item, user)
         }
     }
   }

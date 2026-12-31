@@ -81,6 +81,17 @@ The list of possible tenant and teams are your created tenants and teams, and th
 
 The user rights is defined by the [authentication modules](../entities/auth-modules.md), and can be defined for every auth module at once with a [user rights policy](#user-rights-policies).
 
+## Entities of the other organizations
+
+Some entities work for the ones that name them by their id: the key pair of a certificate, an authentication module, a JWT verifier, a backend, a workflow... And an API key opens the routes, the APIs and the groups it is authorized on. Naming an entity of another organization takes the right to read it there:
+
+* the entities of the same organization, whatever their team, and the ones shared with all the organizations (located in `*`) can be named freely
+* what an entity already names stays when it is written again. Only what a write adds is checked. The exception is a certificate signed by the authority of another organization: it cannot be replaced by a certificate with other names
+* the certificates that are only trusted, the groups of a route and its listeners are not checked
+* the super admins name what they want. To let the admins of an organization use a certificate or an authentication module of another one, a super admin can move it to `*`
+
+When a write is refused for this reason, the logs tell which entity is named.
+
 ## Rights limited to some kinds of entities
 
 A right can be limited to some kinds of entities with `authorized_entities_read` and `authorized_entities_write`. For instance, a user that can read everything in the `ops` team of `orga-1`, but can only write the backends and the certificates there:

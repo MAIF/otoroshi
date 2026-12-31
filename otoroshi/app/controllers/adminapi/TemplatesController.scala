@@ -3,6 +3,7 @@ package otoroshi.controllers.adminapi
 import org.apache.pekko.http.scaladsl.util.FastFuture
 import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import org.mindrot.jbcrypt.BCrypt
+import otoroshi.api.plan.ReferencesRights
 import otoroshi.actions.{ApiAction, ApiActionContext}
 import otoroshi.auth.*
 import otoroshi.env.Env
@@ -52,6 +53,11 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
       Ok(env.datastores.teamDataStore.template(ctx.currentTenant).json).future
     }
 
+  private def onlyAuthorizedByUser(apikey: ApiKey, ctx: ApiActionContext[?]): ApiKey = ctx.backOfficeUser match {
+    case Right(Some(user)) => ReferencesRights.ofTemplate(apikey, user)
+    case _                 => apikey
+  }
+
   def initiateApiKey(groupId: Option[String]) =
     ApiAction.async { ctx =>
       ctx.checkRights(RightsChecker.Anyone) {
@@ -68,7 +74,8 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
             }
           }
           case None      => {
-            val finalKey = env.datastores.apiKeyDataStore.initiateNewApiKey("default", env, ctx.some)
+            val finalKey =
+              onlyAuthorizedByUser(env.datastores.apiKeyDataStore.initiateNewApiKey("default", env, ctx.some), ctx)
 //            val finalKey = apiKey.copy(location =
 //              apiKey.location.copy(tenant = ctx.currentTenant, teams = Seq(ctx.oneAuthorizedTeam))
 //            )
@@ -392,6 +399,7 @@ class TemplatesController(ApiAction: ApiAction, cc: ControllerComponents)(using 
                 .applyOn(v =>
                   v.copy(location = v.location.copy(tenant = ctx.currentTenant, teams = Seq(ctx.oneAuthorizedTeam)))
                 )
+                .applyOn(v => onlyAuthorizedByUser(v, ctx))
                 .toJson,
               patch,
               // the secret is only in the answer when the caller can read it
