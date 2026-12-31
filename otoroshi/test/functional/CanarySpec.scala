@@ -84,24 +84,30 @@ class CanarySpec(name: String, configurationSpec: => Configuration) extends Otor
 
       createOtoroshiService(service).futureValue
 
-      def callServer() = {
+      def callServer(id: String) = {
         val r = ws
           .url(s"http://127.0.0.1:$port/api")
           .withHttpHeaders(
-            "Host" -> serviceHost
+            "Host"               -> serviceHost,
+            "Otoroshi-Canary-Id" -> id
           )
           .get()
           .futureValue
         (r.status, r.body[String], r.cookie("otoroshi-canary").map(_.value).getOrElse("--"))
       }
 
-      (0 until 100).foreach { _ =>
-        val (status, body, id) = callServer()
+      // the target only depends on the hash of the canary id. with random ids, a correct split of 100 calls is out of
+      // the bounds below about once in 120 runs. with these fixed ids, the split is the same at each run: 79 - 21
+      (0 until 100).foreach { idx =>
+        val canaryId           = s"canary-visitor-$idx"
+        val signedId           = s"${otoroshiComponents.env.sign(canaryId)}::$canaryId"
+        val (status, body, id) = callServer(signedId)
         if (status != 200) {
           println(body)
         }
         status mustBe 200
-        id == "--" mustBe false
+        // an id that otoroshi does not accept is replaced by a random one
+        id mustBe signedId
       }
 
       println(s"${callCounter1.get()} - ${callCounter2.get()}")
