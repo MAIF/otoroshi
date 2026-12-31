@@ -388,6 +388,12 @@ class NgClientCertChainHeaderTests(parent: PluginsTestSpec) {
 
     val promise = Promise[ResponseData]()
     pureNettyClient
+      // written by the caller, with other cases: only the ones of the plugin go to the backend
+      .headers { h =>
+        h.add("x-client-cert-pem", "from the caller")
+        h.add("X-CLIENT-CERT-DNS", "from the caller")
+        h.add("X-Client-Cert-Chain", "from the caller")
+      }
       .get()
       .uri("/").asInstanceOf[reactor.netty.http.client.HttpClient.ResponseReceiver[?]]
       .response()
@@ -413,8 +419,8 @@ class NgClientCertChainHeaderTests(parent: PluginsTestSpec) {
   def onlySendPEM() = {
     def test(req: HttpRequest, headerName: String) = {
       req.headers.exists(_.name == headerName) mustBe true
-      req.headers.exists(_.name == "X-Client-Cert-DNs") mustBe false
-      req.headers.exists(_.name == "X-Client-Cert-Chain") mustBe false
+      req.headers.exists(_.name.equalsIgnoreCase("X-Client-Cert-DNs")) mustBe false
+      req.headers.exists(_.name.equalsIgnoreCase("X-Client-Cert-Chain")) mustBe false
 
       req.headers
         .find(_.name === headerName)
@@ -453,9 +459,9 @@ class NgClientCertChainHeaderTests(parent: PluginsTestSpec) {
 
   def onlySendDNs() = {
     def test(req: HttpRequest, headerName: String) = {
-      req.headers.exists(_.name == "X-Client-Cert-Pem") mustBe false
+      req.headers.exists(_.name.equalsIgnoreCase("X-Client-Cert-Pem")) mustBe false
       req.headers.exists(_.name == headerName) mustBe true
-      req.headers.exists(_.name == "X-Client-Cert-Chain") mustBe false
+      req.headers.exists(_.name.equalsIgnoreCase("X-Client-Cert-Chain")) mustBe false
 
       req.headers
         .find(_.name === headerName)
@@ -492,8 +498,8 @@ class NgClientCertChainHeaderTests(parent: PluginsTestSpec) {
 
   def onlySendChain() = {
     def test(req: HttpRequest, headerName: String) = {
-      req.headers.exists(_.name == "X-Client-Cert-Pem") mustBe false
-      req.headers.exists(_.name == "X-Client-Cert-DNs") mustBe false
+      req.headers.exists(_.name.equalsIgnoreCase("X-Client-Cert-Pem")) mustBe false
+      req.headers.exists(_.name.equalsIgnoreCase("X-Client-Cert-DNs")) mustBe false
       req.headers.exists(_.name == headerName) mustBe true
 
       val chain = Json

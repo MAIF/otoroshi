@@ -7,9 +7,10 @@ import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import org.apache.pekko.util.ByteString
 import org.joda.time.{DateTime, DateTimeZone}
 import otoroshi.env.Env
+import otoroshi.models.{ApiKey, PrivateAppsUser}
 import otoroshi.next.plugins.api.*
 import otoroshi.script.*
-import otoroshi.utils.RegexPool
+import otoroshi.utils.{RegexPool, TypedMap}
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
@@ -193,7 +194,9 @@ case class NgResponseCacheConfig(
     ttl: Long = 60.minutes.toMillis,
     maxSize: Long = 50L * 1024L * 1024L,
     autoClean: Boolean = true,
-    filter: Option[NgResponseCacheFilterConfig] = None
+    filter: Option[NgResponseCacheFilterConfig] = None,
+    sharedBetweenCallers: Boolean = false,
+    ignoreCacheControl: Boolean = false
 ) extends NgPluginConfig {
   override def json: JsValue = NgResponseCacheConfig.format.writes(this)
 }
@@ -206,7 +209,9 @@ object NgResponseCacheConfig {
         maxSize = json.select("maxSize").asOpt[Long].getOrElse(50L * 1024L * 1024L),
         autoClean = json.select("autoClean").asOpt[Boolean].getOrElse(true),
         // a missing filter is written as null, which must not read back as a default filter
-        filter = json.select("filter").asOpt[JsObject].flatMap(NgResponseCacheFilterConfig.format.reads(_).asOpt)
+        filter = json.select("filter").asOpt[JsObject].flatMap(NgResponseCacheFilterConfig.format.reads(_).asOpt),
+        sharedBetweenCallers = json.select("sharedBetweenCallers").asOpt[Boolean].getOrElse(false),
+        ignoreCacheControl = json.select("ignoreCacheControl").asOpt[Boolean].getOrElse(false)
       )
     } match {
       case Failure(exception) => JsError(exception.getMessage)
@@ -214,10 +219,12 @@ object NgResponseCacheConfig {
     }
 
     override def writes(o: NgResponseCacheConfig): JsValue = Json.obj(
-      "ttl"       -> o.ttl,
-      "maxSize"   -> o.maxSize,
-      "autoClean" -> o.autoClean,
-      "filter"    -> o.filter.map(NgResponseCacheFilterConfig.format.writes)
+      "ttl"                  -> o.ttl,
+      "maxSize"              -> o.maxSize,
+      "autoClean"            -> o.autoClean,
+      "filter"               -> o.filter.map(NgResponseCacheFilterConfig.format.writes),
+      "sharedBetweenCallers" -> o.sharedBetweenCallers,
+      "ignoreCacheControl"   -> o.ignoreCacheControl
     )
   }
 }
@@ -228,6 +235,74 @@ object NgResponseCache {
   val logger        = Logger("otoroshi-plugins-response-cache")
 }
 
+/**
+ * What the response cache plugins keep, and who they serve it to. The cache of a route is shared by all its callers.
+ */
+object ResponseCacheRules {
+
+  private val encodings = Seq("br", "deflate", "gzip", "zstd")
+
+  /** the caller can get a response made for it only: it is neither served from nor stored in the cache */
+  def isIdentified(
+      request: RequestHeader,
+      apikey: Option[ApiKey],
+      user: Option[PrivateAppsUser],
+      attrs: TypedMap
+  ): Boolean = {
+    request.headers.get("Authorization").isDefined ||
+    request.headers.get("Cookie").isDefined ||
+    apikey.isDefined ||
+    user.isDefined ||
+    attrs.contains(otoroshi.plugins.Keys.MatchedInputTokenKey) ||
+    request.clientCertificateChain.exists(_.nonEmpty)
+  }
+
+  /** without a filter, only the successful reads */
+  def matchesWithoutFilter(request: RequestHeader, status: Option[Int]): Boolean = {
+    (request.method.equalsIgnoreCase("GET") || request.method.equalsIgnoreCase("HEAD")) && status.forall(_ == 200)
+  }
+
+  /** what the backend says of its response */
+  def canStore(headers: Map[String, String]): Boolean = {
+    val directives = tokens(headers.getIgnoreCase("Cache-Control")).map(_.takeWhile(_ != '=').trim)
+    !directives.exists(d => d == "private" || d == "no-store" || d == "no-cache") &&
+    !tokens(headers.getIgnoreCase("Vary")).contains("*")
+  }
+
+  // hashed, as the uri can be of any length and hold any character
+  def key(routeId: String, request: RequestHeader)(using env: Env): String = {
+    val parts = Seq(
+      request.method.toLowerCase(),
+      request.theDomain.toLowerCase(),
+      acceptedEncodings(request).mkString(","),
+      request.relativeUri
+    )
+    s"${env.storageRoot}:noclustersync:cache:$routeId:${parts.mkString("\n").sha256}"
+  }
+
+  /** the headers of the request the response depends on, kept with it to be served to the same ones only */
+  def vary(request: RequestHeader, headers: Map[String, String]): JsObject = {
+    val names = tokens(headers.getIgnoreCase("Vary")).filterNot(_ == "accept-encoding").distinct
+    Json.obj("names" -> names, "values" -> valuesOf(request, names))
+  }
+
+  def matchesVary(request: RequestHeader, cached: JsValue): Boolean = {
+    val names = (cached \ "vary" \ "names").asOpt[Seq[String]].getOrElse(Seq.empty)
+    names.isEmpty || (cached \ "vary" \ "values").asOpt[String].contains(valuesOf(request, names))
+  }
+
+  private def valuesOf(request: RequestHeader, names: Seq[String]): String =
+    names.map(name => request.headers.getAll(name).mkString(",")).mkString("\n").sha256
+
+  private def acceptedEncodings(request: RequestHeader): Seq[String] = {
+    val accepted = tokens(request.headers.get("Accept-Encoding")).filterNot(_.replace(" ", "").matches(".*;q=0(\\.0*)?"))
+    encodings.filter(encoding => accepted.exists(_.takeWhile(_ != ';').trim == encoding))
+  }
+
+  private def tokens(header: Option[String]): Seq[String] =
+    header.toSeq.flatMap(_.split(",")).map(_.trim.toLowerCase()).filter(_.nonEmpty)
+}
+
 class NgResponseCache extends NgRequestTransformer {
 
   override def name: String                                = "Response Cache"
@@ -236,6 +311,11 @@ class NgResponseCache extends NgRequestTransformer {
   override def description: Option[String] =
     Some("""This plugin can cache responses from target services in the otoroshi datasstore
            |It also provides a debug UI at `/.well-known/otoroshi/bodylogger`.
+           |
+           |The cache of a route is shared by all its callers. The ones identified by an apikey, a user session, a verified token, a client certificate, an `Authorization` or a `Cookie` header do not use it, unless `sharedBetweenCallers` is enabled: only do it if the responses do not depend on the caller.
+           |If the responses depend on anything else, like the ip address of the caller, the backend has to say so with `Cache-Control`.
+           |
+           |Without a filter, only the `GET` and `HEAD` requests answered with a 200 are cached. The `Cache-Control` (`private`, `no-store`, `no-cache`) and `Vary` headers of the responses are followed, unless `ignoreCacheControl` is enabled.
     """.stripMargin)
 
   override def visibility: NgPluginVisibility    = NgPluginVisibility.NgUserLand
@@ -309,12 +389,9 @@ class NgResponseCache extends NgRequestTransformer {
     }
   }
 
-  // a request carrying credentials gets a response for its caller only: it is neither served from nor stored in the
-  // cache, which is shared by every caller of the route
   private def filter(req: RequestHeader, config: NgResponseCacheConfig, statusOpt: Option[Int] = None): Boolean = {
-    if (req.headers.get("Authorization").isDefined || req.headers.get("Cookie").isDefined) false
-    else config.filter match {
-      case None         => true
+    config.filter match {
+      case None         => ResponseCacheRules.matchesWithoutFilter(req, statusOpt)
       case Some(filter) => {
         val matchPath      =
           if (filter.paths.isEmpty) true else filter.paths.exists(p => RegexPool.regex(p).matches(req.relativeUri))
@@ -346,7 +423,11 @@ class NgResponseCache extends NgRequestTransformer {
   }
 
   private def couldCacheResponse(ctx: NgTransformerResponseContext, config: NgResponseCacheConfig): Boolean = {
-    if (filter(ctx.request, config, Some(ctx.rawResponse.status))) {
+    if (
+      (config.sharedBetweenCallers || !ResponseCacheRules.isIdentified(ctx.request, ctx.apikey, ctx.user, ctx.attrs)) &&
+      (config.ignoreCacheControl || ResponseCacheRules.canStore(ctx.rawResponse.headers)) &&
+      filter(ctx.request, config, Some(ctx.rawResponse.status))
+    ) {
       ctx.rawResponse.headers
         .getIgnoreCase("Content-Length")
         .map(_.toInt) match {
@@ -363,12 +444,16 @@ class NgResponseCache extends NgRequestTransformer {
       ctx: NgTransformerRequestContext,
       config: NgResponseCacheConfig
   )(using env: Env, ec: ExecutionContext): Future[Either[Unit, Option[JsValue]]] = {
-    if (filter(ctx.request, config)) {
-      get(
-        s"${env.storageRoot}:noclustersync:cache:${ctx.route.id}:${ctx.request.method.toLowerCase()}-${ctx.request.relativeUri}"
-      ).map {
+    if (
+      (config.sharedBetweenCallers || !ResponseCacheRules.isIdentified(ctx.request, ctx.apikey, ctx.user, ctx.attrs)) &&
+      filter(ctx.request, config)
+    ) {
+      get(ResponseCacheRules.key(ctx.route.id, ctx.request)).map {
         case None       => Right(None)
-        case Some(json) => Right(Some(Json.parse(json.utf8String)))
+        case Some(json) =>
+          val cached = Json.parse(json.utf8String)
+          if (config.ignoreCacheControl || ResponseCacheRules.matchesVary(ctx.request, cached)) Right(Some(cached))
+          else Right(None)
       }
     } else {
       FastFuture.successful(Left(()))
@@ -437,6 +522,7 @@ class NgResponseCache extends NgRequestTransformer {
                   "status"  -> ctx.rawResponse.status,
                   "headers" -> headers,
                   "ctype"   -> ctype,
+                  "vary"    -> ResponseCacheRules.vary(ctx.request, ctx.rawResponse.headers),
                   "body"    -> NgResponseCache.base64Encoder.encodeToString(ref.get().toArray)
                 )
                 if (NgResponseCache.logger.isDebugEnabled)
@@ -444,7 +530,7 @@ class NgResponseCache extends NgRequestTransformer {
                     s"Storing '${ctx.request.method.toLowerCase()} - ${ctx.request.relativeUri}' in cache for the next ${config.ttl} ms."
                   )
                 set(
-                  s"${env.storageRoot}:noclustersync:cache:${ctx.route.id}:${ctx.request.method.toLowerCase()}-${ctx.request.relativeUri}",
+                  ResponseCacheRules.key(ctx.route.id, ctx.request),
                   ByteString(Json.stringify(event)),
                   Some(config.ttl)
                 )

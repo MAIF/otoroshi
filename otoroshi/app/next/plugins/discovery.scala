@@ -59,11 +59,9 @@ object NgDiscoverySelfRegistrationConfig {
 
 class NgDiscoverySelfRegistrationSink extends NgRequestSink {
 
-  import otoroshi.utils.KaleidoscopeShim.*
-
   override def name: String                                = "Global self registration endpoints (service discovery)"
   override def description: Option[String]                 =
-    "This plugin add support for self registration endpoint on specific hostnames".some
+    "This plugin add support for self registration endpoint on specific hostnames.\nThe endpoints ask for the `secret` of the plugin in an `Authorization: Bearer` header. Without a secret, these hostnames must not be reachable from outside.\nThey register targets for the routes that use the `Service discovery target selector` plugin, or only for the ones of `routes` if there are some.".some
   override def defaultConfigObject: Option[NgPluginConfig] = NgDiscoverySelfRegistrationConfig().some
   override def multiInstance: Boolean                      = true
   override def core: Boolean                               = true
@@ -78,15 +76,7 @@ class NgDiscoverySelfRegistrationSink extends NgRequestSink {
   }
 
   override def handle(ctx: NgRequestSinkContext)(using env: Env, ec: ExecutionContext): Future[Result] = {
-    val config = NgDiscoverySelfRegistrationConfig(ctx.config)
-    (ctx.request.method.toLowerCase(), ctx.request.thePath) match {
-      case ("post", "/discovery/_register")                             => DiscoveryHelper.register(None, ctx.body, config.legacy)
-      case ("delete", r"/discovery/${registrationId}@(.*)/_unregister") =>
-        DiscoveryHelper.unregister(registrationId, None, ctx.request, config.legacy)
-      case ("post", r"/discovery/${registrationId}@(.*)/_heartbeat")    =>
-        DiscoveryHelper.heartbeat(registrationId, None, ctx.request, config.legacy)
-      case _                                                            => Results.NotFound(Json.obj("error" -> "resource not found !")).future
-    }
+    DiscoveryHelper.handleGlobal(ctx.request, ctx.body, NgDiscoverySelfRegistrationConfig(ctx.config).legacy)
   }
 }
 

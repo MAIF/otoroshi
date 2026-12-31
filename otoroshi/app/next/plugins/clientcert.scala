@@ -344,7 +344,7 @@ class NgClientCertChainHeader extends NgRequestTransformer {
 
   override def name: String                = "Client certificate header"
   override def description: Option[String] =
-    "This plugin pass client certificate informations to the target in headers".some
+    "This plugin pass client certificate informations to the target in headers. The same headers sent by the caller are always removed".some
 
   override def defaultConfigObject: Option[NgPluginConfig] = NgClientCertChainHeaderConfig().some
   override def multiInstance: Boolean                      = true
@@ -390,12 +390,15 @@ class NgClientCertChainHeader extends NgRequestTransformer {
   override def transformRequest(
       ctx: NgTransformerRequestContext
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpRequest]] = {
+    val config  = ctx
+      .cachedConfig(internalName)(NgClientCertChainHeaderConfig.format)
+      .getOrElse(NgClientCertChainHeaderConfig())
+    // these headers are only written here: the ones of the caller never go to the backend, sent by this plugin or not
+    val names   = Seq(config.pemHeaderName, config.dnsHeaderName, config.chainHeaderName)
+    val headers = ctx.otoroshiRequest.headers.filterNot(h => names.exists(_.equalsIgnoreCase(h._1)))
     ctx.request.clientCertificateChain match {
-      case None        => Right(ctx.otoroshiRequest).future
+      case None        => Right(ctx.otoroshiRequest.copy(headers = headers)).future
       case Some(chain) => {
-        val config   = ctx
-          .cachedConfig(internalName)(NgClientCertChainHeaderConfig.format)
-          .getOrElse(NgClientCertChainHeaderConfig())
         val pemMap   =
           if (config.sendPem)
             Map(config.pemHeaderName -> ctx.request.inlinePem)
@@ -413,7 +416,7 @@ class NgClientCertChainHeader extends NgRequestTransformer {
 
         Right(
           ctx.otoroshiRequest.copy(
-            headers = ctx.otoroshiRequest.headers ++ pemMap ++ dnsMap ++ chainMap
+            headers = headers ++ pemMap ++ dnsMap ++ chainMap
           )
         ).future
       }
