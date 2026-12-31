@@ -1305,11 +1305,24 @@ class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: Exec
     )
   }
   def crdsFetchGlobalConfig(config: GlobalConfig): Future[Seq[OtoResHolder[GlobalConfig]]]                      =
-    client.fetchOtoroshiResources[GlobalConfig](
-      "global-configs",
-      GlobalConfig._fmt,
-      (a, b) => customizeGlobalConfig(a, b, config)
-    )
+    client
+      .fetchOtoroshiResources[GlobalConfig](
+        "global-configs",
+        GlobalConfig._fmt,
+        (a, b) => customizeGlobalConfig(a, b, config)
+      )
+      .map { globalConfigs =>
+        // the one of the namespace of otoroshi when there are several
+        val (used, ignored) = globalConfigs.partition(_.namespace == client.config.otoroshiNamespace)
+        if (used.size == 1 && ignored.nonEmpty) {
+          logger.warn(
+            s"there can only be one GlobalConfig: ${used.head.path} is used, and not ${ignored.map(_.path).sorted.mkString(", ")}"
+          )
+          used
+        } else {
+          globalConfigs
+        }
+      }
   def crdsFetchJwtVerifiers(verifiers: Seq[GlobalJwtVerifier]): Future[Seq[OtoResHolder[GlobalJwtVerifier]]]    =
     client.fetchOtoroshiResources[GlobalJwtVerifier](
       "jwt-verifiers",

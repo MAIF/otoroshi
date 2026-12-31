@@ -38,12 +38,27 @@ class KubernetesCrdsKindsSpec extends AnyWordSpec with Matchers {
 
   "KubernetesCrdsKinds" should {
 
-    "read every kind, in every namespace, without crdsKinds" in {
+    "read every kind without crdsKinds, the ones of the whole instance in the namespace of otoroshi only" in {
       val kinds = KubernetesCrdsKinds.read(Json.obj())
-      kinds mustBe KubernetesCrdsKinds.everything
+      kinds mustBe KubernetesCrdsKinds.default("otoroshi")
       kinds.readsKind("admins") mustBe true
-      kinds.reads("admins", Some("team-a")) mustBe true
-      KubernetesCrdsKinds.read(Json.obj("crdsKinds" -> JsNull)) mustBe KubernetesCrdsKinds.everything
+      KubernetesCrdsKinds.instanceKinds.foreach { kind =>
+        kinds.reads(kind, Some("otoroshi")) mustBe true
+        kinds.reads(kind, Some("team-a")) mustBe false
+        kinds.leavesOut(kind, "team-a") mustBe true
+      }
+      kinds.reads("routes", Some("team-a")) mustBe true
+      kinds.leavesOut("routes", "team-a") mustBe false
+      KubernetesCrdsKinds.read(Json.obj("crdsKinds" -> JsNull, "otoroshiNamespace" -> "gateway")) mustBe
+        KubernetesCrdsKinds.default("gateway")
+    }
+
+    "read every kind, in every namespace, when they are all included" in {
+      Seq(Json.obj(), Json.obj("include" -> Json.arr("*"))).foreach { all =>
+        read(all) mustBe KubernetesCrdsKinds.everything
+        read(all).reads("admins", Some("team-a")) mustBe true
+        read(all).leavesOut("admins", "team-a") mustBe false
+      }
     }
 
     "read every kind but the excluded ones" in {

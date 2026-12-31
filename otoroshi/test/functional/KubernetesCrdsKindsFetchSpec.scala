@@ -83,8 +83,8 @@ class KubernetesCrdsKindsFetchSpec(name: String, configurationSpec: => Configura
       )
     )
 
-    "read every kind in every namespace without crdsKinds" in {
-      fetch(client(Json.obj()), "admins") mustBe Seq("other/admins-of-other", "team-a/admins-of-team-a", "team-sandbox/admins-of-team-sandbox")
+    "read every kind in every namespace when they are all included" in {
+      fetch(client(Json.obj("crdsKinds" -> Json.obj("include" -> Json.arr("*")))), "admins") mustBe Seq("other/admins-of-other", "team-a/admins-of-team-a", "team-sandbox/admins-of-team-sandbox")
     }
 
     "not even fetch a kind the global rule excludes" in {

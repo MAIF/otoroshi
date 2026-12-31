@@ -35,8 +35,28 @@ object KubernetesClientNotifications {
   private val started                         = new AtomicBoolean(false)
   private val forbiddenEntities               = new TrieMap[String, Unit]()
   private val missingCustomResourceDefinition = new TrieMap[String, Unit]()
+  // the resources the default rule on the kinds leaves out, and whether it has been said: once is enough
+  private val leftOutResources                = new TrieMap[String, Boolean]()
+
+  private def printLeftOutResources(): Unit = {
+    val leftOut = leftOutResources.collect { case (name, false) => name }.toSeq.sorted
+    if (leftOut.nonEmpty) {
+      leftOut.foreach(name => leftOutResources.put(name, true))
+      logger.warn(s"""
+           |the following resources are ignored, because their kind rules the whole instance and they are not in the namespace of otoroshi:
+           |
+           |${leftOut.map(e => s"  - ${e}").mkString("\n")}
+           |
+           |Their entities stay in otoroshi as they are. Move these resources to the namespace of otoroshi (`otoroshiNamespace`),
+           |or set `crdsKinds` in the kubernetes configuration to choose the kinds to read in each namespace.
+           |You can find the documentation on how to do it here: https://www.otoroshi.io/docs/deploy/kubernetes#choose-the-kinds-of-entities-the-job-reads
+           |
+           |""".stripMargin)
+    }
+  }
 
   private def printErrors(): Unit = {
+    printLeftOutResources()
     if (forbiddenEntities.nonEmpty) {
       val forbiddenEntities1 = forbiddenEntities.keySet.toSeq
       forbiddenEntities.clear()
@@ -79,6 +99,8 @@ object KubernetesClientNotifications {
       )
     }
   }
+
+  def registerLeftOutResource(kind: String, path: String): Unit = leftOutResources.putIfAbsent(s"$kind $path", false)
 
   def registerForbiddenEntities(name: String): Unit = {
     forbiddenEntities.putIfAbsent(
@@ -706,8 +728,11 @@ class KubernetesClient(val config: KubernetesConfig, env: Env) {
       reader: Reads[T],
       customize: (JsValue, KubernetesOtoroshiResource) => JsValue = (a, b) => a
   ): Future[Seq[OtoResHolder[T]]] = {
-    // a kind the job does not read is not even fetched, nor in a namespace whose rules exclude it
-    val namespaces = config.namespaces.filter(ns => ns == "*" || config.crdsKinds.reads(pluralName, Some(ns)))
+    // a kind the job does not read is not even fetched, nor in a namespace whose rules exclude it. What the default rule
+    // leaves out is fetched, only to say it
+    val namespaces = config.namespaces.filter(ns =>
+      ns == "*" || config.crdsKinds.reads(pluralName, Some(ns)) || config.crdsKinds.leavesOut(pluralName, ns)
+    )
     if (!config.crdsKinds.readsKind(pluralName) || namespaces.isEmpty) {
       Seq.empty[OtoResHolder[T]].vfuture
     } else {
@@ -739,7 +764,12 @@ class KubernetesClient(val config: KubernetesConfig, env: Env) {
             if (resp.status == 200) {
               filterLabels((resp.json \ "items").as[JsArray].value.toSeq.map(v => KubernetesOtoroshiResource(v)))
                 // the namespace of a resource fetched from all of them is only known now
-                .filter(item => config.crdsKinds.reads(pluralName, Some(item.namespace)))
+                .filter { item =>
+                  if (config.crdsKinds.leavesOut(pluralName, item.namespace)) {
+                    KubernetesClientNotifications.registerLeftOutResource(pluralName, item.path)
+                  }
+                  config.crdsKinds.reads(pluralName, Some(item.namespace))
+                }
                 .map { item =>
                   val spec                      = (item.raw \ "spec").as[JsValue]
                   val (failed, err, customSpec) = Try(customize(spec, item)) match {
