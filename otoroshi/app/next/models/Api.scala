@@ -8,6 +8,7 @@ import otoroshi.api.{DeleteAction, WriteAction}
 import otoroshi.el.GlobalExpressionLanguage
 import otoroshi.env.Env
 import otoroshi.events.{AdminApiEvent, Alerts, ApiDeploymentEvent, Audit}
+import otoroshi.actions.ApiActionContext
 import otoroshi.models.*
 import otoroshi.next.models.*
 import otoroshi.next.plugins.{ApikeyQuotas, *}
@@ -1445,14 +1446,55 @@ object ApiSubscription {
       }
   }
 
-  // applies f to the api keys of the token_refs of a subscription that are its own (ownsKey), the others are left alone
-  private def onOwnKeys(subscription: ApiSubscription, verb: String, participle: String)(
+  // the rights on a subscription say nothing of its api: the ones who read the api subscribe to it, and the ones who
+  // write it decide who calls it. Without the right to write the api, a subscription is written with another status than
+  // enabled, pending for instance, and stays enabled once the ones who can write the api enabled it (confirm)
+  def refusesAuthor(
+      subscription: ApiSubscription,
+      stored: Option[ApiSubscription],
+      user: otoroshi.models.BackOfficeUser,
+      isDraft: Boolean
+  )(using env: Env, ec: ExecutionContext): Future[Option[String]] = {
+    // the api keys of a draft are real ones, authorized on the live api when there is one
+    val api = env.datastores.apiDataStore.findById(subscription.apiRef).flatMap {
+      case None if isDraft => env.datastores.draftsDataStore.findById(subscription.apiRef).map(_.map(_.location))
+      case found           => found.map(_.location).vfuture
+    }
+    api.map {
+      // refused by the validation
+      case None           => None
+      case Some(location) =>
+        val kinds    = Seq(ApiActionContext.apisKind)
+        val previous = stored.filter(s => s.apiRef == subscription.apiRef && s.planRef == subscription.planRef)
+        val enables  =
+          subscription.status == ApiSubscriptionEnabled && !previous.exists(_.status == ApiSubscriptionEnabled)
+        if (ApiActionContext.canUserWriteAt(location, kinds, user)) None
+        else if (previous.isEmpty && !ApiActionContext.canUserReadAt(location, kinds, user))
+          Some("you cannot subscribe to an api you cannot read")
+        else if (enables)
+          Some("only the users who can write the api enable a subscription to it: write it with the status 'pending'")
+        else None
+    }
+  }
+
+  // the api keys of the token_refs of a subscription, and the ones that name it (apiRef) and are not listed there any
+  // more, read from the proxy state: a subscription written without its token_refs lost them
+  private def keysOf(subscription: ApiSubscription, unlisted: Boolean)(using env: Env): Seq[String] = {
+    val listed = subscription.tokenRefs.filterNot(isSharedRef).flatMap(ref => ref.select("apikey").asOpt[String])
+    if (!unlisted) listed
+    else
+      (listed ++ env.proxyState
+        .allApikeys()
+        .filter(_.apiRef.exists(_.subscription == subscription.id))
+        .map(_.clientId)).distinct
+  }
+
+  // applies f to the api keys of a subscription that are its own (ownsKey), the others are left alone
+  private def onOwnKeys(subscription: ApiSubscription, verb: String, participle: String, unlisted: Boolean = true)(
       f: ApiKey => Future[Any]
   )(using env: Env): Future[Either[String, Unit]] = {
     implicit val ec: ExecutionContext = env.otoroshiExecutionContext
-    subscription.tokenRefs
-      .filterNot(isSharedRef)
-      .flatMap(ref => ref.select("apikey").asOpt[String])
+    keysOf(subscription, unlisted)
       .mapAsync { clientId =>
         env.datastores.apiKeyDataStore.findById(clientId).flatMap {
           case None                                            => ().vfuture
@@ -1470,13 +1512,16 @@ object ApiSubscription {
   }
 
   // deletes the api keys a subscription holds, whatever its kind: what a closed plan does, since its extractor no
-  // longer resolves them
-  def deleteKeys(subscription: ApiSubscription)(using env: Env): Future[Either[String, Unit]] = {
+  // longer resolves them. The draft of a subscription only deletes the ones it lists: the others can be the ones of the
+  // live subscription
+  def deleteKeys(subscription: ApiSubscription, isDraft: Boolean = false)(using env: Env): Future[Either[String, Unit]] = {
     implicit val ec: ExecutionContext = env.otoroshiExecutionContext
     // the credential a subscription shares is not its own: it stays, and is deleted by hand
     val deleted =
       if (holdsKeys(subscription))
-        onOwnKeys(subscription, "delete", "deleted")(apikey => env.datastores.apiKeyDataStore.delete(apikey.clientId))
+        onOwnKeys(subscription, "delete", "deleted", unlisted = !isDraft)(apikey =>
+          env.datastores.apiKeyDataStore.delete(apikey.clientId)
+        )
       else Right(()).vfuture
     // its alias is gone: the api is free for the credential again (reservingAlias)
     deleted.flatMap(result => releaseAliasReservation(subscription).map(_ => result))
@@ -1975,7 +2020,7 @@ object ApiSubscription {
           // Otherwise the apikey lingers in the datastore unreachable from
           // its owning subscription. A subscription whose keys could not be
           // deleted is kept.
-          deleteKeys(subscription).flatMap {
+          deleteKeys(subscription, isDraft).flatMap {
             case Left(err) => err.leftf
             case Right(_)  =>
               val deleteSubscription =
@@ -2006,8 +2051,33 @@ object ApiSubscription {
       .future
 
   private def findApi(apiId: String, isDraft: Boolean)(using env: Env, ec: ExecutionContext): Future[Option[Api]] = {
-    if (isDraft) findDraft(apiId, Api.format)
+    // the id is the one of the draft, whatever its content says: the api keys are authorized on it
+    if (isDraft) findDraft(apiId, Api.format).map(_.map(_.copy(id = apiId)))
     else env.datastores.apiDataStore.findById(apiId)
+  }
+
+  // the api keys of a subscription stay in its token_refs when an update leaves them out: nothing else tells which ones
+  // to disable or delete with it. The ones that do not exist any more are left out
+  private def keepingOwnKeys(subscription: ApiSubscription, stored: Option[ApiSubscription], action: WriteAction)(using
+      env: Env,
+      ec: ExecutionContext
+  ): Future[ApiSubscription] = {
+    def clientId(ref: JsValue): Option[String] = ref.select("apikey").asOpt[String]
+    val listed                                 = subscription.tokenRefs.flatMap(clientId)
+    val missing                                = stored match {
+      case Some(old) if action == WriteAction.Update =>
+        old.tokenRefs.filterNot(isSharedRef).filter(ref => clientId(ref).exists(id => !listed.contains(id)))
+      case _                                         => Seq.empty
+    }
+    if (missing.isEmpty) subscription.vfuture
+    else
+      missing
+        .mapAsync { ref =>
+          env.datastores.apiKeyDataStore
+            .findById(clientId(ref).getOrElse(""))
+            .map(_.filter(apikey => ownsKey(subscription, apikey)).map(_ => ref))
+        }
+        .map(kept => subscription.copy(tokenRefs = subscription.tokenRefs ++ kept.flatten))
   }
 
   def validate(apiRef: String, entity: ApiSubscription, action: WriteAction, isDraft: Boolean)(using
@@ -2180,7 +2250,8 @@ object ApiSubscription {
       )
       .left
 
-    validate(entity.apiRef, entity, action, isDraft = false)
+    keepingOwnKeys(entity, oldEntity.map(_._1), action)
+      .flatMap(subscription => validate(subscription.apiRef, subscription, action, isDraft = false))
       .map {
         case Left(error) => onError(error)
         case Right(r)    => Right(r)
@@ -2200,11 +2271,13 @@ object ApiSubscription {
     implicit val ec: scala.concurrent.ExecutionContext = env.otoroshiExecutionContext
     implicit val e: otoroshi.env.Env = env
 
-    check(entity.apiRef, entity, action, isDraft = false)
-      .map {
-        case Left(error) => Json.obj("error" -> error, "http_status_code" -> 400).left
-        case Right(_)    => Right(entity)
-      }
+    keepingOwnKeys(entity, oldEntity.map(_._1), action).flatMap { subscription =>
+      check(subscription.apiRef, subscription, action, isDraft = false)
+        .map {
+          case Left(error) => Json.obj("error" -> error, "http_status_code" -> 400).left
+          case Right(_)    => Right(subscription)
+        }
+    }
   }
 
   def deleteValidator(

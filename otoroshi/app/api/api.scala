@@ -262,6 +262,13 @@ trait ResourceAccessApi[T <: EntityLocationSupport] {
   def grantsMoreThanStored(json: JsValue, user: BackOfficeUser)(using ec: ExecutionContext, env: Env): Future[Boolean] =
     false.vfuture
 
+  // why the author of a write is refused, whatever its rights on the entity it writes: this entity acts on another one
+  // (the api of a subscription, the live entity of a draft), whose rights are checked on the datastore
+  def refusesAuthor(json: JsValue, stored: Option[JsValue], user: BackOfficeUser)(using
+      ec: ExecutionContext,
+      env: Env
+  ): Future[Option[String]] = None.vfuture
+
   def validateToJson(
       json: JsValue,
       singularName: String,
@@ -719,6 +726,47 @@ class ApiSubscriptionsResourceAccess(env: Env)
     ApiSubscription.format.reads(json) match {
       case JsSuccess(subscription, _) => ApiSubscription.sharesStoredCredentialMoreThan(subscription, user)
       case _                          => false.vfuture
+    }
+
+  override def refusesAuthor(json: JsValue, stored: Option[JsValue], user: BackOfficeUser)(using
+      ec: ExecutionContext,
+      env: Env
+  ): Future[Option[String]] =
+    ApiSubscription.format.reads(json) match {
+      case JsSuccess(subscription, _) =>
+        ApiSubscription.refusesAuthor(
+          subscription,
+          stored.flatMap(old => ApiSubscription.format.reads(old).asOpt),
+          user,
+          isDraft = false
+        )
+      case _                          => None.vfuture
+    }
+}
+
+// the access of the drafts: the draft of an api, or of a subscription, acts on the live one
+class DraftsResourceAccess(env: Env)
+    extends GenericResourceAccessApiWithStateAndWriteValidation[Draft](
+      Draft.format,
+      classOf[Draft],
+      env.datastores.draftsDataStore.key,
+      env.datastores.draftsDataStore.extractId,
+      json => json.select("id").asString,
+      () => "id",
+      (_v, _p, _ctx) => env.datastores.draftsDataStore.template(env).json,
+      stateAll = () => env.proxyState.allDrafts(),
+      stateOne = id => env.proxyState.draft(id),
+      stateUpdate = seq => env.proxyState.updateDrafts(seq),
+      writeValidator = Draft.writeValidator,
+      writeChecker = Draft.writeChecker
+    ) {
+  override def refusesAuthor(json: JsValue, stored: Option[JsValue], user: BackOfficeUser)(using
+      ec: ExecutionContext,
+      env: Env
+  ): Future[Option[String]] =
+    Draft.format.reads(json) match {
+      case JsSuccess(draft, _) => Draft.refusesAuthor(draft, stored.flatMap(old => Draft.format.reads(old).asOpt), user)
+      case _                   => None.vfuture
     }
 }
 
@@ -1288,20 +1336,7 @@ class OtoroshiResources(env: Env) {
       "draft",
       "proxy.otoroshi.io",
       ResourceVersion("v1", true, false, true),
-      GenericResourceAccessApiWithStateAndWriteValidation[Draft](
-        Draft.format,
-        classOf[Draft],
-        env.datastores.draftsDataStore.key,
-        env.datastores.draftsDataStore.extractId,
-        json => json.select("id").asString,
-        () => "id",
-        (_v, _p, _ctx) => env.datastores.draftsDataStore.template(env).json,
-        stateAll = () => env.proxyState.allDrafts(),
-        stateOne = id => env.proxyState.draft(id),
-        stateUpdate = seq => env.proxyState.updateDrafts(seq),
-        writeValidator = Draft.writeValidator,
-        writeChecker = Draft.writeChecker
-      )
+      new DraftsResourceAccess(env)
     ),
     //////
     Resource(
@@ -2164,15 +2199,15 @@ class GenericApiController(ApiAction: ApiAction, DocAction: DocAction, cc: Contr
                         .byteString
                         .vfuture
                     case JsSuccess(_, _) =>
-                      resource.access
-                        .create(
-                          version,
-                          resource.singularName,
-                          resource.access.extractIdJson(patchedEntity).some,
-                          patchedEntity,
-                          WriteAction.Update,
-                          entity.some
-                        )
+                      writeGranted(
+                        ctx,
+                        resource,
+                        version,
+                        resource.access.extractIdJson(patchedEntity).some,
+                        patchedEntity,
+                        WriteAction.Update,
+                        entity.some
+                      )
                         .map {
                           case Left(error)          =>
                             refusedBulkLine(error, entity)
@@ -2388,15 +2423,15 @@ class GenericApiController(ApiAction: ApiAction, DocAction: DocAction, cc: Contr
                             .byteString
                             .vfuture
                         case JsSuccess(_, _) =>
-                          resource.access
-                            .create(
-                              version,
-                              resource.singularName,
-                              resource.access.extractIdJson(entity).some,
-                              entity,
-                              WriteAction.Update,
-                              oldEntity.some
-                            )
+                          writeGranted(
+                            ctx,
+                            resource,
+                            version,
+                            resource.access.extractIdJson(entity).some,
+                            entity,
+                            WriteAction.Update,
+                            oldEntity.some
+                          )
                             .map {
                               case Left(error)          =>
                                 refusedBulkLine(error, entity)
@@ -2592,7 +2627,7 @@ class GenericApiController(ApiAction: ApiAction, DocAction: DocAction, cc: Contr
       id: Option[String],
       body: JsValue
   ): Future[Either[JsValue, JsValue]] = {
-    def create() = resource.access.create(version, resource.singularName, id, body, WriteAction.Create, None)
+    def create() = writeGranted(ctx, resource, version, id, body, WriteAction.Create, None)
     ctx.backOfficeUser match {
       case Right(Some(user)) if !user.rights.superAdmin =>
         resource.access.grantsMoreThanStored(body, user).flatMap {
@@ -2601,6 +2636,27 @@ class GenericApiController(ApiAction: ApiAction, DocAction: DocAction, cc: Contr
           case false => create()
         }
       case _                                            => create()
+    }
+  }
+
+  // writes an entity, unless its author is refused because of another entity it acts on (ResourceAccessApi.refusesAuthor)
+  private def writeGranted(
+      ctx: ApiActionContext[?],
+      resource: Resource,
+      version: String,
+      id: Option[String],
+      body: JsValue,
+      action: WriteAction,
+      stored: Option[JsValue]
+  ): Future[Either[JsValue, JsValue]] = {
+    def write() = resource.access.create(version, resource.singularName, id, body, action, stored)
+    ctx.backOfficeUser match {
+      case Right(Some(user)) if !user.rights.superAdmin =>
+        resource.access.refusesAuthor(body, stored, user).flatMap {
+          case Some(error) => Json.obj("error" -> error, "http_status_code" -> 400).leftf
+          case None        => write()
+        }
+      case _                                            => write()
     }
   }
 
@@ -2835,8 +2891,7 @@ class GenericApiController(ApiAction: ApiAction, DocAction: DocAction, cc: Contr
                       resource.some
                     )
                   case Some(old) =>
-                    resource.access
-                      .create(version, resource.singularName, id.some, body, WriteAction.Update, old.some)
+                    writeGranted(ctx, resource, version, id.some, body, WriteAction.Update, old.some)
                       .flatMap {
                         case Left(err)  => result(getStatus(err), cleanError(err), ctx.request, resource.some)
                         case Right(res) =>
@@ -2898,8 +2953,7 @@ class GenericApiController(ApiAction: ApiAction, DocAction: DocAction, cc: Contr
                     resource.access.findOne(version, id).flatMap {
                       case None    => result(Results.NotFound, notFoundBody, ctx.request, resource.some)
                       case Some(_) =>
-                        resource.access
-                          .create(version, resource.singularName, id.some, body, WriteAction.Update, oldEntity.some)
+                        writeGranted(ctx, resource, version, id.some, body, WriteAction.Update, oldEntity.some)
                           .flatMap {
                             case Left(err)  => result(getStatus(err), cleanError(err), ctx.request, resource.some)
                             case Right(res) =>
@@ -2972,8 +3026,7 @@ class GenericApiController(ApiAction: ApiAction, DocAction: DocAction, cc: Contr
                       resource.some
                     )
                   case JsSuccess(_, _) =>
-                    resource.access
-                      .create(version, resource.singularName, id.some, patchedBody, WriteAction.Update, current.some)
+                    writeGranted(ctx, resource, version, id.some, patchedBody, WriteAction.Update, current.some)
                       .flatMap {
                         case Left(err)  => result(getStatus(err), cleanError(err), ctx.request, resource.some)
                         case Right(res) =>

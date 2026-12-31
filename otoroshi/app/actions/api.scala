@@ -86,13 +86,27 @@ object ApiActionContext {
   // whether a user can write an api key located somewhere, whatever that key grants. What the credential a subscription
   // shares without naming it requires ({"shared": true}), whether it exists or not: it is the one of the location of
   // the subscription (ApiSubscription.ownerCredentials), created there when there is none
-  def canUserWriteApikeysAt(location: EntityLocation, user: BackOfficeUser)(using env: Env): Boolean = {
+  def canUserWriteApikeysAt(location: EntityLocation, user: BackOfficeUser)(using env: Env): Boolean =
+    canUserWriteAt(location, Seq(apikeysKind), user)
+
+  // whether a user can write, or read, an entity of some kinds located somewhere
+  def canUserWriteAt(location: EntityLocation, kinds: Seq[EntityKind], user: BackOfficeUser)(using env: Env): Boolean = {
     val tenant = location.tenant
     val teams  = location.teams
     env.bypassUserRightsCheck || user.rights.superAdmin || (
       user.rights.canWriteTenant(tenant) &&
       user.rights.canWriteTeams(tenant, teams) &&
-      user.rights.canWriteKinds(tenant, teams, Seq(apikeysKind))
+      user.rights.canWriteKinds(tenant, teams, kinds)
+    )
+  }
+
+  def canUserReadAt(location: EntityLocation, kinds: Seq[EntityKind], user: BackOfficeUser)(using env: Env): Boolean = {
+    val tenant = location.tenant
+    val teams  = location.teams
+    env.bypassUserRightsCheck || user.rights.superAdmin || (
+      user.rights.canReadTenant(tenant) &&
+      user.rights.canReadTeams(tenant, teams) &&
+      user.rights.canReadKinds(tenant, teams, kinds)
     )
   }
 
@@ -139,7 +153,9 @@ object ApiActionContext {
   val forbidden  = Results.Forbidden(Json.obj("error" -> "You're not authorized here !"))
   val fforbidden = forbidden.future
 
-  val apikeysKind = EntityKind("apim.otoroshi.io", "apikeys")
+  val apikeysKind          = EntityKind("apim.otoroshi.io", "apikeys")
+  val apisKind             = EntityKind("apis.otoroshi.io", "apis")
+  val apiSubscriptionsKind = EntityKind("apis.otoroshi.io", "apisubscriptions")
 
   // the backoffice user token is minted for one admin api call and consumed right away, so it has no
   // reason to outlive it. the leeway covers clock skew between cluster nodes
