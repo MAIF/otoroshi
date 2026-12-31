@@ -2132,7 +2132,7 @@
       },
       "strictBackendServerValidation": {
         "type": "boolean",
-        "description": "Strictly validate the certificates of the backend servers on the mTLS calls (targets with a tls config enabled): the untrusted certificates and the ones whose host name does not match are refused, and trustAll takes precedence. Only used when `otoroshi.ssl.trust.strictBackendServerValidation` is `global` (the default). `true` for a new instance, `false` when absent, to keep the historical permissive behavior of the existing configs"
+        "description": "Strictly validate the certificates of the backend servers on the mTLS calls (targets with a tls config enabled): the untrusted certificates and the ones whose host name does not match are refused, and trustAll takes precedence. The certificates of the clients are validated too when they are asked for: without it, any of them is accepted. Only used when `otoroshi.ssl.trust.strictBackendServerValidation` is `global` (the default). `true` for a new instance, `false` when absent from the stored config, to keep the historical permissive behavior of the existing configs. A write without it keeps the stored value"
       }
     },
     "example": {

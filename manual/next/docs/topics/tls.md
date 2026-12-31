@@ -55,7 +55,7 @@ The global configuration `tlsSettings` object controls:
 | `includeJdkCaServer` | boolean | `true` | Include JDK built-in CAs when validating client certificates (server-side mTLS). Set to `false` to only trust Otoroshi-managed CAs |
 | `includeJdkCaClient` | boolean | `true` | Include JDK built-in CAs when calling backends over TLS (client-side). Set to `false` to only trust Otoroshi-managed CAs |
 | `trustedCAsServer` | array of string | `[]` | List of Otoroshi certificate IDs to present as trusted CAs during mTLS handshake. When not empty (and `includeJdkCaServer` is `false`), only these CAs are trusted for client certificate validation |
-| `strictBackendServerValidation` | boolean | `true` (`false` for an installation upgraded from a version without it) | Refuse the certificates that no trusted CA signed: the ones of the backends, and the ones of the clients when `clientAuth` is on. A change is applied to the running instances within a few seconds |
+| `strictBackendServerValidation` | boolean | `true` (`false` for an installation upgraded from a version without it) | Refuse the certificates that no trusted CA signed: the ones of the backends, and the ones of the clients when `clientAuth` is on. A change is applied to the running instances within a few seconds. A write of the global config without this field keeps the stored value |
 | `bannedAlpnProtocols` | object | `{}` | Map of domain names to lists of banned ALPN protocols. Useful to force HTTP/1.1 on specific domains |
 
 #### Example: enable mTLS via admin API

@@ -162,6 +162,9 @@ connections. Worse, Otoroshi installs its SSL context as the JVM default, so the
 extends to anything else running in that JVM, including LDAPS connections made by your authentication
 modules.
 
+A write of the global config that does not have the field, from the admin API, an import or a remote catalog,
+keeps the stored value: it neither turns the validation on nor off.
+
 Check the effective value rather than assuming it:
 
 ```sh

@@ -494,6 +494,28 @@ case class TlsSettings(
   }
 }
 object TlsSettings {
+
+  private val strictField = "strictBackendServerValidation"
+
+  // read without this field, a global config has the behavior of the ones that are older than it. A write that does not
+  // have it does not ask for this behavior: it keeps the stored value
+  def withStoredStrictValidation(written: JsValue, stored: Option[JsValue]): JsValue = {
+    val storedValue = stored.flatMap(json => (json \ "tlsSettings" \ strictField).asOpt[Boolean])
+    if (storedValue.isEmpty || hasStrictValidation(written)) {
+      written
+    } else {
+      val settings = (written \ "tlsSettings").asOpt[JsObject].getOrElse(Json.obj())
+      written.as[JsObject] ++ Json.obj("tlsSettings" -> (settings ++ Json.obj(strictField -> storedValue.get)))
+    }
+  }
+
+  def hasStrictValidation(config: JsValue): Boolean = (config \ "tlsSettings" \ strictField).asOpt[Boolean].isDefined
+
+  def withoutStrictValidation(config: JsValue): JsValue = (config \ "tlsSettings").asOpt[JsObject] match {
+    case Some(settings) => config.as[JsObject] ++ Json.obj("tlsSettings" -> (settings - strictField))
+    case None           => config
+  }
+
   val format = new Format[TlsSettings] {
     override def writes(o: TlsSettings): JsValue =
       Json.obj(

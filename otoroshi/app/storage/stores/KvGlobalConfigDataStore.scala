@@ -272,7 +272,9 @@ class KvGlobalConfigDataStore(redisCli: RedisLike, _env: Env)
   }
 
   override def fullImport(exportSource: JsObject)(using ec: ExecutionContext, env: Env): Future[Unit] = {
-    val config             = GlobalConfig.fromJsons((exportSource \ "config").asOpt[JsObject].getOrElse(GlobalConfig().toJson))
+    val configJson         = (exportSource \ "config").asOpt[JsObject].getOrElse(GlobalConfig().toJson)
+    // nothing is deleted when it cannot be read
+    GlobalConfig.fromJsons(configJson)
     val admins             = (exportSource \ "admins").asOpt[JsArray].getOrElse(Json.arr())
     val simpleAdmins       = (exportSource \ "simpleAdmins").asOpt[JsArray].getOrElse(Json.arr())
     val serviceGroups      = (exportSource \ "serviceGroups").asOpt[JsArray].getOrElse(Json.arr())
@@ -299,6 +301,8 @@ class KvGlobalConfigDataStore(redisCli: RedisLike, _env: Env)
     val extensions         = (exportSource \ "extensions").asOpt[JsObject].getOrElse(Json.obj())
 
     for {
+      stored <- findById("global")
+      config  = GlobalConfig.fromJsons(TlsSettings.withStoredStrictValidation(configJson, stored.map(_.toJson)))
       _ <- redisCli
              .keys(s"${env.storageRoot}:*")
              .flatMap(keys => if (keys.nonEmpty) redisCli.del(keys*) else FastFuture.successful(0L))
