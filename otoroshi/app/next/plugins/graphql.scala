@@ -27,13 +27,17 @@ import sangria.execution.{ExceptionHandler, Executor, HandledException, QueryRed
 import sangria.parser.QueryParser
 import sangria.schema.{
   Action,
+  AdditionalDirectives,
   AdditionalTypes,
   AnyFieldResolver,
+  Args,
   Argument,
   AstDirectiveContext,
   AstSchemaBuilder,
   AstSchemaMaterializer,
+  AstSchemaResolver,
   BooleanType,
+  Context,
   DefaultAstSchemaBuilder,
   Directive,
   DirectiveResolver,
@@ -42,6 +46,8 @@ import sangria.schema.{
   IntType,
   IntrospectionSchemaBuilder,
   ListInputType,
+  MatOrigin,
+  ObjectLikeType,
   OptionInputType,
   ResolverBasedAstSchemaBuilder,
   ScalarType,
@@ -415,6 +421,9 @@ class GraphQLBackend extends NgBackendCall {
     arguments = pathArg :: valueArg :: unauthorizedValueArg :: Nil,
     locations = directivesLocations
   )
+  // the directives that say who can read a field
+  val guardDirectives          =
+    Seq(permissionDirective, permissionsDirective, onePermissionOfDirective, authorizeDirective)
   val httpRestDirective        = Directive("rest", arguments = arguments, locations = directivesLocations)
   val wasmDirective            = Directive(
     "wasm",
@@ -492,16 +501,12 @@ class GraphQLBackend extends NgBackendCall {
       ctx: NgbBackendCallContext,
       delegates: () => Future[Either[NgProxyEngineError, BackendCallResponse]],
       body: JsObject
-  )(using env: Env, ec: ExecutionContext, mat: Materializer) = AstSchemaBuilder.resolverBased[Unit](
+  )(using env: Env, ec: ExecutionContext, mat: Materializer): ResolverBasedAstSchemaBuilder[Unit] = GuardedSchemaBuilder(
+    config,
+    ctx,
     AdditionalTypes(JsonType),
     InstanceCheck.field[Unit, JsValue],
-    DirectiveResolver(permissionDirective, resolve = c => permissionDirectiveResolver(c, config, ctx)),
-    DirectiveResolver(permissionsDirective, resolve = c => permissionsDirectiveResolver(c, config, ctx)),
-    DirectiveResolver(
-      onePermissionOfDirective,
-      resolve = c => onePermissionOfDirectiveResolver(c, config, ctx)
-    ),
-    DirectiveResolver(authorizeDirective, resolve = c => authorizeDirectiveResolver(c, ctx)),
+    AdditionalDirectives(guardDirectives),
     DirectiveResolver(httpRestDirective, resolve = httpRestDirectiveResolver),
     DirectiveResolver(wasmDirective, resolve = c => wasmDirectiveResolver(c, ctx)),
     DirectiveResolver(
@@ -517,6 +522,36 @@ class GraphQLBackend extends NgBackendCall {
     ),
     AnyFieldResolver.defaultInput[Unit, JsValue]
   )
+
+  // the guards of a field are evaluated before its other directives, which only run for the callers that satisfy all of them
+  private class GuardedSchemaBuilder(
+      config: GraphQLBackendConfig,
+      ctx: NgbBackendCallContext,
+      resolvers: AstSchemaResolver[Unit]*
+  )(using env: Env)
+      extends ResolverBasedAstSchemaBuilder[Unit](resolvers) {
+
+    private lazy val context: JsValue = buildContext(ctx)
+
+    override def resolveField(
+        origin: MatOrigin,
+        typeDefinition: Either[ast.TypeDefinition, ObjectLikeType[Unit, ?]],
+        extensions: Vector[ast.ObjectLikeTypeExtensionDefinition],
+        definition: ast.FieldDefinition,
+        mat: AstSchemaMaterializer[Unit]
+    ): Context[Unit, ?] => Action[Unit, ?] = {
+      val (guards, others) = definition.directives.partition(d => guardDirectives.exists(_.name == d.name))
+      val resolve          =
+        super.resolveField(origin, typeDefinition, extensions, definition.copy(directives = others), mat)
+      if (guards.isEmpty) resolve
+      else
+        c =>
+          guards.find(guard => !isAuthorized(guard, config, context)) match {
+            case Some(guard) => unauthorizedValue(guard)
+            case None        => resolve(c)
+          }
+    }
+  }
 
   def extractLimit(c: AstDirectiveContext[Unit], itemsLength: Option[Int]) = {
     val queryParameter              = c.ctx.argOpt(limitArg)
@@ -569,92 +604,34 @@ class GraphQLBackend extends NgBackendCall {
     )
   }
 
-  def permissionResponse(authorized: Boolean, c: AstDirectiveContext[Unit]) = {
-    if (!authorized)
-      c.arg(unauthorizedValueArg)
-        .map(value =>
-          if (value.isEmpty) {
-            throw AuthorisationException("You're not authorized")
-          } else {
-            value
-          }
-        )
-        .getOrElse(throw AuthorisationException("You're not authorized"))
-    else {
-      ResolverBasedAstSchemaBuilder.extractFieldValue(c.ctx)
-    }
-  }
-
-  def permissionDirectiveResolver(
-      c: AstDirectiveContext[Unit],
-      config: GraphQLBackendConfig,
-      ctx: NgbBackendCallContext
-  )(using env: Env, ec: ExecutionContext): Action[Unit, Any] = {
-    val context    = buildContext(ctx)
-    val authorized =
-      config.permissions.exists(path => {
-        try {
-          JsonPathValidator(path, JsString(c.arg(valueArg))).validate(context)
-        } catch {
-          case _: PathNotFoundException => false
-        }
-      })
-    permissionResponse(authorized, c)
-  }
-
-  def permissionsDirectiveResolver(
-      c: AstDirectiveContext[Unit],
-      config: GraphQLBackendConfig,
-      ctx: NgbBackendCallContext
-  )(using env: Env, ec: ExecutionContext): Action[Unit, Any] = {
-    val context             = buildContext(ctx)
-    val values: Seq[String] = c.arg(valuesArg)
-    val authorized          = values.forall(value =>
-      config.permissions.exists(path => {
-        try {
-          JsonPathValidator(path, JsString(value)).validate(context)
-        } catch {
-          case _: PathNotFoundException => false
-        }
-      })
-    )
-    permissionResponse(authorized, c)
-  }
-
-  def onePermissionOfDirectiveResolver(
-      c: AstDirectiveContext[Unit],
-      config: GraphQLBackendConfig,
-      ctx: NgbBackendCallContext
-  )(using env: Env, ec: ExecutionContext): Action[Unit, Any] = {
-    val context             = buildContext(ctx)
-    val values: Seq[String] = c.arg(valuesArg)
-    val authorized          = values.exists(value =>
-      config.permissions.exists(path => {
-        try {
-          JsonPathValidator(path, JsString(value)).validate(context)
-        } catch {
-          case _: PathNotFoundException => false
-        }
-      })
-    )
-    permissionResponse(authorized, c)
-  }
-
-  def authorizeDirectiveResolver(c: AstDirectiveContext[Unit], ctx: NgbBackendCallContext)(using
-      env: Env,
-      ec: ExecutionContext
-  ): Action[Unit, Any] = {
-    val context       = buildContext(ctx)
-    val value: String = c.arg(valueArg)
-    val path: String  = c.arg(pathArg)
-
-    try {
-      val authorized = JsonPathValidator(path, JsString(value)).validate(context)
-      permissionResponse(authorized, c)
-    } catch {
-      case _: PathNotFoundException => permissionResponse(authorized = false, c)
+  private def unauthorizedValue(guard: ast.Directive): String =
+    guardDirectives.find(_.name == guard.name).flatMap(d => Args(d, guard).arg(unauthorizedValueArg)) match {
+      case Some(value) if value.nonEmpty => value
+      case _                             => throw AuthorisationException("You're not authorized")
     }
 
+  private def isAuthorized(guard: ast.Directive, config: GraphQLBackendConfig, context: JsValue)(using
+      env: Env
+  ): Boolean = {
+
+    def hasValueAt(path: String, value: String): Boolean =
+      try {
+        JsonPathValidator(path, JsString(value)).validate(context)
+      } catch {
+        case _: PathNotFoundException => false
+      }
+
+    def hasPermission(value: String): Boolean = config.permissions.exists(path => hasValueAt(path, value))
+
+    guard.name match {
+      case permissionDirective.name      => hasPermission(Args(permissionDirective, guard).arg(valueArg))
+      case permissionsDirective.name     => Args(permissionsDirective, guard).arg(valuesArg).forall(hasPermission)
+      case onePermissionOfDirective.name => Args(onePermissionOfDirective, guard).arg(valuesArg).exists(hasPermission)
+      case authorizeDirective.name       =>
+        val args = Args(authorizeDirective, guard)
+        hasValueAt(args.arg(pathArg), args.arg(valueArg))
+      case _                             => false
+    }
   }
 
   def httpRestDirectiveResolver(
