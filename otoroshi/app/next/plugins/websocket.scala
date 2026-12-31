@@ -4,8 +4,7 @@ import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.{Flow, Sink, Source}
 import org.apache.pekko.util.ByteString
 import com.arakelian.jq.{ImmutableJqLibrary, ImmutableJqRequest}
-import com.networknt.schema.{InputFormat, SchemaRegistry, SchemaRegistryConfig, SpecificationVersion}
-import com.networknt.schema.path.PathType
+import com.networknt.schema.SpecificationVersion
 import io.otoroshi.wasm4s.scaladsl.WasmFunctionParameters
 import otoroshi.env.Env
 import otoroshi.gateway.WebSocketProxyActor
@@ -295,21 +294,10 @@ class WebsocketJsonFormatValidator extends NgWebsocketValidatorPlugin {
     message
       .str()
       .map(data => {
-        val userSchema = config.schema.getOrElse("")
-
-        val versionFlag = SpecificationVersion.fromDialectId(config.specification).get()
-
-        val schemaConfig = SchemaRegistryConfig
-          .builder()
-          .pathType(PathType.JSON_POINTER)
-          .formatAssertionsEnabled(true)
-          .build()
-
-        val registry = SchemaRegistry.withDefaultDialect(versionFlag, b => b.schemaRegistryConfig(schemaConfig))
-        val schema = registry.getSchema(userSchema, InputFormat.JSON)
+        val schema = JsonSchemaValidator.schemaOf(config.schema.getOrElse(""), config.specification)
 
         Try {
-          schema.validate(data, InputFormat.JSON).isEmpty
+          JsonSchemaValidator.errorsOf(data, schema).isEmpty
         } recover { case _ =>
           false
         } get

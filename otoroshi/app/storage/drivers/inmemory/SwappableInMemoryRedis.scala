@@ -14,7 +14,6 @@ import play.api.libs.json.{JsValue, Json}
 
 import java.util.concurrent.atomic.{AtomicLong, AtomicReference}
 import java.util.concurrent.{ConcurrentHashMap, TimeUnit}
-import java.util.regex.Pattern
 import scala.collection.concurrent.TrieMap
 import scala.concurrent.{ExecutionContext, Future}
 import scala.reflect.ClassTag
@@ -117,8 +116,6 @@ class SwappableInMemoryRedis(_optimized: Boolean, env: Env, actorSystem: ActorSy
 
   import scala.jdk.CollectionConverters.*
   import scala.concurrent.duration.*
-
-  val patterns: ConcurrentHashMap[String, Pattern] = new UnboundedConcurrentHashMap[String, Pattern]()
 
   private lazy val _storeHolder = new AtomicReference[Memory](
     Memory(
@@ -283,13 +280,13 @@ class SwappableInMemoryRedis(_optimized: Boolean, env: Env, actorSystem: ActorSy
     FastFuture.sequence(keys.map(k => get(k)))
 
   override def keys(pattern: String): Future[Seq[String]] = {
-    val pat = patterns.computeIfAbsent(pattern, _ => Pattern.compile(pattern.replaceAll("\\*", ".*")))
+    val pat = new KeyPattern(pattern)
     FastFuture.successful(
       store
         .keySet()
         .asScala
         .filter { k =>
-          pat.matcher(k).find
+          pat.matches(k)
         }
         .toSeq
     )
@@ -473,8 +470,6 @@ class ModernSwappableInMemoryRedis(_optimized: Boolean, env: Env, actorSystem: A
 
   lazy val logger = Logger("otoroshi-datastores")
 
-  val patterns: TrieMap[String, Pattern] = new UnboundedTrieMap[String, Pattern]()
-
   // private lazy val _storeHolder = new AtomicReference[ModernMemory](ModernMemory())
 
   //@inline private def memory: ModernMemory = _storeHolder.get()
@@ -631,8 +626,8 @@ class ModernSwappableInMemoryRedis(_optimized: Boolean, env: Env, actorSystem: A
   override def mget(keys: String*): Future[Seq[Option[ByteString]]] = FastFuture.sequence(keys.map(k => get(k)))
 
   override def keys(pattern: String): Future[Seq[String]] = {
-    val pat = patterns.getOrElseUpdate(pattern, Pattern.compile(pattern.replaceAll("\\*", ".*")))
-    memory.keys.filter(k => pat.matcher(k).find).toSeq.future
+    val pat = new KeyPattern(pattern)
+    memory.keys.filter(k => pat.matches(k)).toSeq.future
   }
 
   //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

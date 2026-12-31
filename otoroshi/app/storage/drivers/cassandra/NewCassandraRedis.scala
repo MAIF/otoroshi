@@ -2,7 +2,6 @@ package otoroshi.storage.drivers.cassandra
 
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.{TimeUnit, *}
-import java.util.regex.Pattern
 import org.apache.pekko.actor.{ActorSystem, Cancellable}
 import org.apache.pekko.http.scaladsl.util.FastFuture
 import org.apache.pekko.stream.Materializer
@@ -17,7 +16,6 @@ import otoroshi.env.Env
 import play.api.{Configuration, Logger}
 import otoroshi.storage.*
 import otoroshi.utils.SchedulerHelper
-import otoroshi.utils.cache.types.UnboundedConcurrentHashMap
 
 import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
@@ -87,8 +85,6 @@ class NewCassandraRedis(actorSystem: ActorSystem, configuration: Configuration)(
   import scala.compat.java8.FutureConverters.*
 
   private val metrics = new MetricRegistry()
-
-  private val patterns = new UnboundedConcurrentHashMap[String, Pattern]()
 
   private val cassandraDurableWrites: String       =
     configuration.getOptionalWithFileSupport[Boolean]("app.cassandra.durableWrites").map(_.toString).getOrElse("true")
@@ -459,9 +455,9 @@ class NewCassandraRedis(actorSystem: ActorSystem, configuration: Configuration)(
     FastFuture.sequence(keys.map(k => get(k)))
 
   override def keys(pattern: String): Future[Seq[String]] = {
-    val pat = patterns.computeIfAbsent(pattern, _ => Pattern.compile(pattern.replaceAll("\\*", ".*")))
+    val pat = new KeyPattern(pattern)
     getAllKeys().map(_.filter { k =>
-      pat.matcher(k).find
+      pat.matches(k)
     })
   }
 

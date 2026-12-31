@@ -153,6 +153,8 @@ class UnitTests
       new GzipFlowSpec(),
       new LoadBalancingSpec(),
       new InMemoryListsSpec(),
+      new KeyPatternSpec(),
+      new JsonSchemaLimitsSpec(),
       new ModernMemorySwapSpec(),
       new DurationHelperSpec(),
       new EventIdsSpec(),

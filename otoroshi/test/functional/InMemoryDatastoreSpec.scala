@@ -10,7 +10,7 @@ import play.api.Configuration
  * Run it alone with:
  *   sbt 'testOnly functional.InMemoryDatastoreSpec'
  */
-class InMemoryDatastoreSpec extends OtoroshiSpec with BeforeAndAfterAll with SetnxScenarios {
+class InMemoryDatastoreSpec extends OtoroshiSpec with BeforeAndAfterAll with SetnxScenarios with KeyPatternScenarios {
 
   override def getTestConfiguration(configuration: Configuration): Configuration = configuration
 
@@ -23,6 +23,11 @@ class InMemoryDatastoreSpec extends OtoroshiSpec with BeforeAndAfterAll with Set
     "set a key for one of the writers that set it at once" in {
       given env: Env = otoroshiComponents.env
       setnxOneWriterOfMany(env.datastores.redis)
+    }
+
+    "find the keys of a pattern" in {
+      given env: Env = otoroshiComponents.env
+      keysOfPatterns(env.datastores.redis)
     }
 
     "set a key again once it expired" in {
