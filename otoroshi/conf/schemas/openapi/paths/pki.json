@@ -600,7 +600,7 @@
         "pki"
       ],
       "summary": "Sign a certificate signing request",
-      "description": "Signs the certificate signing request of the body with the certificate authority of the path, and answers the certificate. The certificate keeps the subject, the public key and the extensions of the request, and is signed with the signature algorithm of the certificate authority. Nothing is stored. Only a super admin can call it. The certificate authority is found by its id, or else by its serial number, as it is written or as a number.",
+      "description": "Signs the certificate signing request of the body with the certificate authority of the path, and answers the certificate. The certificate keeps the subject, the public key, the subject alternative names, the key usage and the extended key usage of the request, is never a certificate authority, and is signed with the signature algorithm of the certificate authority. A request that is not signed with its own key, or that asks for a certificate authority or for another extension, is refused. Nothing is stored. Only a super admin can call it. The certificate authority is found by its id, or else by its serial number, as it is written or as a number.",
       "operationId": "otoroshi.controllers.adminapi.PkiController.signCert",
       "parameters": [
         {
@@ -655,7 +655,7 @@
           }
         },
         "400": {
-          "description": "The credentials are missing, the body is not a PEM encoded certificate signing request, `duration` is not a number, or the certificate cannot be signed",
+          "description": "The credentials are missing, the body is not a PEM encoded certificate signing request, the request is refused (its signature, or an extension it asks for), `duration` is not a number, or the certificate cannot be signed",
           "content": {
             "application/json": {
               "schema": {

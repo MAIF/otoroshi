@@ -24,6 +24,7 @@ import org.bouncycastle.cert.{X509ExtensionUtils, X509v3CertificateBuilder}
 import org.bouncycastle.cert.jcajce.JcaX509ExtensionUtils
 import org.bouncycastle.crypto.util.PrivateKeyFactory
 import org.bouncycastle.operator.bc.BcRSAContentSignerBuilder
+import org.bouncycastle.operator.jcajce.JcaContentVerifierProviderBuilder
 import org.bouncycastle.operator.{DefaultDigestAlgorithmIdentifierFinder, DefaultSignatureAlgorithmIdentifierFinder}
 import org.bouncycastle.pkcs.PKCS10CertificationRequest
 import org.bouncycastle.pkcs.jcajce.JcaPKCS10CertificationRequestBuilder
@@ -44,6 +45,70 @@ import org.bouncycastle.operator
 import org.joda.time.DateTime
 import otoroshi.ssl.CertParentHelper
 import otoroshi.utils.http.DN
+
+// the certificate requests that were not made by otoroshi: what a certificate can take from them
+object OutsideCertificateRequest {
+
+  // written again from the keys they are about, whatever the request says
+  private val keyIdentifiers = Set(Extension.subjectKeyIdentifier, Extension.authorityKeyIdentifier)
+
+  private def extensions(csr: PKCS10CertificationRequest): Seq[Extension] =
+    Option(csr.getRequestedExtensions).toSeq.flatMap(exts => exts.getExtensionOIDs.toSeq.map(exts.getExtension))
+
+  private def isSigned(csr: PKCS10CertificationRequest): Boolean = Try {
+    csr.isSignatureValid(new JcaContentVerifierProviderBuilder().setProvider("BC").build(csr.getSubjectPublicKeyInfo))
+  }.getOrElse(false)
+
+  // why a request cannot be signed: its author has to own the private key, and only gets a certificate for its own use
+  def refusal(csr: PKCS10CertificationRequest): Option[String] = {
+    if (!isSigned(csr)) {
+      Some("the signature of the certificate request does not match its public key")
+    } else {
+      Try(extensions(csr).flatMap(refusalOf).headOption).getOrElse(Some("the extensions of the certificate request cannot be read"))
+    }
+  }
+
+  private def refusalOf(ext: Extension): Option[String] = ext.getExtnId match {
+    case Extension.subjectAlternativeName => None
+    case Extension.basicConstraints       =>
+      if (BasicConstraints.getInstance(ext.getParsedValue).isCA) Some("the certificate request asks for a certificate authority")
+      else None
+    case Extension.keyUsage               =>
+      val usage = KeyUsage.getInstance(ext.getParsedValue)
+      if (usage.hasUsages(KeyUsage.keyCertSign) || usage.hasUsages(KeyUsage.cRLSign))
+        Some("the certificate request asks for a key usage of a certificate authority (keyCertSign, cRLSign)")
+      else None
+    case Extension.extendedKeyUsage       =>
+      if (ExtendedKeyUsage.getInstance(ext.getParsedValue).hasKeyPurposeId(KeyPurposeId.id_kp_OCSPSigning))
+        Some("the certificate request asks to sign the OCSP answers of the certificate authority (OCSPSigning)")
+      else None
+    case id if keyIdentifiers.contains(id) => None
+    case id                                => Some(s"the certificate request asks for an extension that is not supported: $id")
+  }
+
+  def addExtensions(csr: PKCS10CertificationRequest, caCert: X509Certificate, certgen: X509v3CertificateBuilder): Unit = {
+    val requested = extensions(csr).filter(ext => refusalOf(ext).isEmpty)
+    val utils     = new JcaX509ExtensionUtils()
+    certgen.addExtension(Extension.basicConstraints, true, new BasicConstraints(false))
+    certgen.addExtension(
+      Extension.subjectKeyIdentifier,
+      false,
+      utils.createSubjectKeyIdentifier(csr.getSubjectPublicKeyInfo)
+    )
+    certgen.addExtension(
+      Extension.authorityKeyIdentifier,
+      false,
+      // the identifier the authority gives to its key, some clients compare them
+      Option(caCert.getExtensionValue(Extension.subjectKeyIdentifier.getId))
+        .map(JcaX509ExtensionUtils.parseExtensionValue)
+        .map(id => new AuthorityKeyIdentifier(SubjectKeyIdentifier.getInstance(id).getKeyIdentifier))
+        .getOrElse(utils.createAuthorityKeyIdentifier(caCert.getPublicKey))
+    )
+    requested
+      .filterNot(ext => ext.getExtnId == Extension.basicConstraints || keyIdentifiers.contains(ext.getExtnId))
+      .foreach(ext => certgen.addExtension(ext.getExtnId, ext.isCritical, ext.getParsedValue))
+  }
+}
 
 trait Pki {
 
@@ -91,7 +156,11 @@ trait Pki {
       finally pemReader.close()
     } match {
       case Failure(_)    => Left("the body is not a PEM encoded certificate request").future
-      case Success(_csr) => signCert(_csr, validity, caCert, caKey, existingSerialNumber, None)
+      case Success(_csr) =>
+        OutsideCertificateRequest.refusal(_csr) match {
+          case Some(err) => Left(err).future
+          case None      => signCert(_csr, validity, caCert, caKey, existingSerialNumber, None)
+        }
     }
   }
 
@@ -300,7 +369,9 @@ class BouncyCastlePki(generator: IdGenerator, env: Env) extends Pki {
       val from    = new java.util.Date
       val to      = new java.util.Date(System.currentTimeMillis + validity.toMillis)
       val certgen = new X509v3CertificateBuilder(issuer, serial, from, to, csr.getSubject, csr.getSubjectPublicKeyInfo)
-      csr.getAttributes.foreach(attr => {
+      // the request was made by somebody else when there is no query
+      if (originalQuery.isEmpty) OutsideCertificateRequest.addExtensions(csr, caCert, certgen)
+      else csr.getAttributes.foreach(attr => {
         attr.getAttributeValues.collect { case exts: Extensions =>
           exts.getExtensionOIDs.map(id => exts.getExtension(id)).filter(_ != null).foreach { ext =>
             certgen.addExtension(ext.getExtnId, ext.isCritical, ext.getParsedValue)
