@@ -231,6 +231,8 @@ If you want to secure an app or your Otoroshi UI with this provider, you can che
 * `Validate Assertions Signature`: should SAML Assertions to be decrypted ?
 * `Validating Certificates`: the certificate in PEM format that must be used to check for signatures.
 
+When the signature of the responses or of the assertions is validated, it has to follow the signature profile of SAML: one reference, to the element that carries the signature, with the enveloped signature and exclusive canonicalization transforms only. The assertions have to be directly in the response, and an id can only be used once.
+
 ## Special routes
 
 when using private apps with auth. modules, you can access special routes that can help you 

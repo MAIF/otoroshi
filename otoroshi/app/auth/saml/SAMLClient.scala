@@ -1016,17 +1016,23 @@ object SAMLModule {
       requestId: Option[String],
       recipient: Option[String]
   ): Either[String, util.List[Assertion]] = {
-    val response = parseResponse(encodedResponse, method).asInstanceOf[Response]
+    val response    = parseResponse(encodedResponse, method).asInstanceOf[Response]
+    val credentials =
+      samlConfig.validatingCertificates.map(cert => new BasicX509Credential(encodedCertToX509Certificate(cert)))
 
-    decodeEncryptedAssertion(env, samlConfig, response)
-
-    ValidatorUtils.validate(
+    val validated = ValidatorUtils.validateDocument(
       response,
-      samlConfig.issuer,
-      samlConfig.validatingCertificates.map(cert => new BasicX509Credential(encodedCertToX509Certificate(cert))),
+      credentials,
       samlConfig.validateSignature,
       samlConfig.validateAssertions
     ) match {
+      case Left(value) => Left(value)
+      case Right(_)    =>
+        decodeEncryptedAssertion(env, samlConfig, response)
+        ValidatorUtils.validate(response, samlConfig.issuer, credentials, samlConfig.validateAssertions)
+    }
+
+    validated match {
       case Left(value)                                => Left(value)
       case Right(_) if samlConfig.validateConditions =>
         ValidatorUtils.validateConditions(

@@ -1,6 +1,7 @@
 package otoroshi.auth
 
 import org.opensaml.saml.common.SignableSAMLObject
+import org.opensaml.saml.common.xml.SAMLConstants
 import org.opensaml.saml.saml2.core.{
   LogoutRequest,
   RequestAbstractType,
@@ -9,14 +10,16 @@ import org.opensaml.saml.saml2.core.{
   StatusResponseType,
   SubjectConfirmation
 }
+import org.opensaml.saml.security.impl.SAMLSignatureProfileValidator
 import org.opensaml.xmlsec.signature.Signature
 import org.opensaml.xmlsec.signature.support.SignatureValidator
+import org.w3c.dom.Element
 import play.api.Logger
 
 import java.net.URI
 import java.time.Instant
 import scala.jdk.CollectionConverters.*
-import scala.util.Try
+import scala.util.{Failure, Success, Try}
 
 object ValidatorUtils {
 
@@ -24,21 +27,49 @@ object ValidatorUtils {
 
   lazy val logger: Logger = Logger("otoroshi-saml-validator-utils")
 
+  private val signatureProfile = new SAMLSignatureProfileValidator()
+
   def validate(
       response: Response,
       responseIssuer: String,
       credentials: List[Credential],
-      validateSign: Boolean,
       validateAssertions: Boolean
   ): Either[String, Unit] =
     validateResponse(response, responseIssuer) match {
       case Left(value) => Left(value)
-      case Right(_)    =>
-        validateAssertion(response, responseIssuer, credentials, validateAssertions) match {
-          case Left(value) => Left(value)
-          case Right(_)    => validateSignature(response, credentials, validateSign)
-        }
+      case Right(_)    => validateAssertion(response, responseIssuer, credentials, validateAssertions)
     }
+
+  // the response as it was received: once its assertions are decrypted, it is not the document that was signed anymore
+  def validateDocument(
+      response: Response,
+      credentials: List[Credential],
+      validateSign: Boolean,
+      validateAssertions: Boolean
+  ): Either[String, Unit] = {
+    val structure = if (validateSign || validateAssertions) validateStructure(response.getDOM) else Right(())
+    structure match {
+      case Left(value) => Left(value)
+      case Right(_)    => validateSignature(response, credentials, validateSign)
+    }
+  }
+
+  // an id names one element, and the assertions are the ones of the response
+  private def validateStructure(response: Element): Either[String, Unit] = {
+    val elements   = elementsOf(response)
+    val ids        = elements.flatMap(e => Seq("ID", "Id").filter(name => e.hasAttribute(name)).map(name => e.getAttribute(name)))
+    val assertions = elements.filter { e =>
+      e.getNamespaceURI == SAMLConstants.SAML20_NS && (e.getLocalName == "Assertion" || e.getLocalName == "EncryptedAssertion")
+    }
+    if (ids.distinct.size != ids.size) Left("The response has several elements with the same id")
+    else if (assertions.exists(a => !a.getParentNode.isSameNode(response))) Left("The response has an unexpected assertion")
+    else Right(())
+  }
+
+  private def elementsOf(root: Element): Seq[Element] = {
+    val nodes = root.getElementsByTagName("*")
+    root +: (0 until nodes.getLength).map(i => nodes.item(i).asInstanceOf[Element])
+  }
 
   def validateStatus(response: StatusResponseType): Either[String, Unit] = {
     val statusCode = response.getStatus.getStatusCode.getValue
@@ -107,7 +138,7 @@ object ValidatorUtils {
     if (!validateSign)
       true
     else {
-      if (credentials.isEmpty)
+      if (credentials.isEmpty || signature == null || !signsItsParent(signature))
         false
       else
         credentials
@@ -121,6 +152,15 @@ object ValidatorUtils {
           })
     }
   }
+
+  // a signature is the one of the element that carries it, the one that is read
+  private def signsItsParent(signature: Signature): Boolean =
+    Try(signatureProfile.validate(signature)) match {
+      case Success(_) => true
+      case Failure(e) =>
+        logger.warn(s"A signature does not follow the SAML signature profile: ${e.getMessage}")
+        false
+    }
 
   // an assertion is only accepted within its validity window, for this service provider (the issuer of the requests
   // of otoroshi), posted to the recipient it names and, when it answers a request, for a request otoroshi sent (an
