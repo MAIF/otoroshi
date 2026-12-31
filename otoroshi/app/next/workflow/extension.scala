@@ -7,7 +7,7 @@ import org.apache.pekko.stream.scaladsl.{Flow, Sink, Source}
 import org.apache.pekko.util.ByteString
 import io.azam.ulidj.ULID
 import otoroshi.actions.{ApiAction, ApiActionContext, BackOfficeActionContext}
-import otoroshi.api.{GenericResourceAccessApiWithState, Resource, ResourceVersion}
+import otoroshi.api.{GenericResourceAccessApiWithStateAndWriteValidation, Resource, ResourceVersion}
 import otoroshi.env.Env
 import otoroshi.events.{Alerts, BlackListedBackOfficeUserAlert}
 import otoroshi.models.{ApiKey, BackOfficeUser, EntityKind, EntityLocation, EntityLocationSupport}
@@ -31,7 +31,8 @@ import reactor.core.publisher.{Flux, Sinks}
 
 import java.io.File
 import java.nio.file.Files
-import scala.concurrent.Future
+import java.util.concurrent.ConcurrentHashMap
+import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Success, Try}
 
 case class Orphans(nodes: Seq[Node] = Seq.empty, edges: Seq[JsObject] = Seq.empty)
@@ -251,6 +252,41 @@ class WorkflowConfigAdminExtensionState(env: Env) {
   }
 }
 
+// the access of the workflows: some functions are left to the super admins, others are denied to everyone
+class WorkflowsResourceAccess(
+    datastores: WorkflowConfigAdminExtensionDatastores,
+    states: WorkflowConfigAdminExtensionState
+) extends GenericResourceAccessApiWithStateAndWriteValidation[Workflow](
+      Workflow.format,
+      classOf[Workflow],
+      id => datastores.workflowsDatastore.key(id),
+      c => datastores.workflowsDatastore.extractId(c),
+      json => json.select("id").asString,
+      () => "id",
+      tmpl = (v, p, _ctx) => Workflow.template().json,
+      stateAll = () => states.allWorkflows(),
+      stateOne = id => states.workflow(id),
+      stateUpdate = values => states.updateWorkflows(values),
+      writeValidator = (entity, _, _, _, _, _, env) => WorkflowsResourceAccess.validate(entity, env),
+      writeChecker = (entity, _, _, _, _, _, env) => WorkflowsResourceAccess.validate(entity, env)
+    ) {
+  override def refusesAuthor(json: JsValue, stored: Option[JsValue], user: BackOfficeUser)(using
+      ec: ExecutionContext,
+      env: Env
+  ): Future[Option[String]] =
+    WorkflowFunctionsRights
+      .refusal(user, (json +: stored.toSeq).flatMap(WorkflowFunctionsRights.partsOf)*)
+      .vfuture
+}
+
+object WorkflowsResourceAccess {
+  def validate(workflow: Workflow, env: Env): Future[Either[JsValue, Workflow]] =
+    WorkflowFunctionsRights.denial(WorkflowFunctionsRights.partsOf(workflow.json)*)(using env) match {
+      case Some(error) => Json.obj("error" -> error, "http_status_code" -> 400).leftf
+      case None        => workflow.rightf
+    }
+}
+
 object WorkflowAdminExtension {
   val liveUpdatesSourceKey = TypedKey[Sinks.Many[JsObject]]("otoroshi.extensions.workflows.LiveUpdatesSourceKey")
   val workflowDebuggerKey  = TypedKey[WorkflowDebugger]("otoroshi.extensions.workflows.WorkflowDebuggerKey")
@@ -261,6 +297,8 @@ class WorkflowAdminExtension(val env: Env) extends CoreAdminExtension {
   private[workflow] lazy val datastores = new WorkflowConfigAdminExtensionDatastores(env, id)
   private[workflow] lazy val states     = new WorkflowConfigAdminExtensionState(env)
   private[workflow] val handledJobs     = new UnboundedTrieMap[String, Job]()
+  private val warned                    = ConcurrentHashMap.newKeySet[String]()
+  private val logger                    = Logger("otoroshi-workflows")
 
   val engine = new WorkflowEngine(env)
 
@@ -289,9 +327,22 @@ class WorkflowAdminExtension(val env: Env) extends CoreAdminExtension {
     } yield {
       states.updateWorkflows(configs)
       startJobsIfNeeded(configs)
+      warnSuperAdminOnly(configs)
       ()
     }
   }
+
+  // once by workflow, for the ones who could change it until now
+  private def warnSuperAdminOnly(workflows: Seq[Workflow])(using env: Env): Unit =
+    if (env.workflowFunctions.superAdminOnly.nonEmpty) {
+      workflows.filter(w => warned.add(w.id)).foreach { w =>
+        val functions = WorkflowFunctionsRights.superAdminOnly((w.config +: w.functions.values.toSeq)*)
+        if (functions.nonEmpty)
+          logger.warn(
+            s"the workflow '${w.id}' of the organization '${w.location.tenant.value}' uses ${functions.mkString(", ")}: it still works, but only a super admin can change it or test it"
+          )
+      }
+    }
 
   override def backofficeAuthRoutes(): Seq[AdminExtensionBackofficeAuthRoute] = Seq(
     AdminExtensionBackofficeAuthRoute(
@@ -310,6 +361,17 @@ class WorkflowAdminExtension(val env: Env) extends CoreAdminExtension {
       case None     => apiCtx.userIsSuperAdmin(using env)
     }
   }
+
+  // the workflow of a session is written with it, and runs when the session is resumed
+  private def refusedSession(apiCtx: ApiActionContext[?], session: PausedWorkflowSession): Option[String] =
+    apiCtx.backOfficeUser(using env) match {
+      case Right(Some(user)) =>
+        WorkflowFunctionsRights.refusal(
+          user,
+          (Seq(session.workflow) ++ session.functions.values ++ session.wfr.functions.values)*
+        )(using env)
+      case _                 => None
+    }
 
   private def sessionsForbidden: Future[Result] =
     Results.Forbidden(Json.obj("error" -> "You're not authorized here !")).vfuture
@@ -428,6 +490,13 @@ class WorkflowAdminExtension(val env: Env) extends CoreAdminExtension {
                     case JsSuccess(session, _)
                         if !canAccessSessions(ApiActionContext(apikey, req.withBody(())), session.workflowRef, write = true) =>
                       sessionsForbidden
+                    case JsSuccess(session, _)
+                        if refusedSession(ApiActionContext(apikey, req.withBody(())), session).isDefined =>
+                      Results
+                        .BadRequest(
+                          Json.obj("error" -> refusedSession(ApiActionContext(apikey, req.withBody(())), session))
+                        )
+                        .vfuture
                     case JsSuccess(session, _) => {
                       val wfId = session.workflowRef
                       val id   = session.id
@@ -476,18 +545,7 @@ class WorkflowAdminExtension(val env: Env) extends CoreAdminExtension {
           "workflow",
           "plugins.otoroshi.io",
           ResourceVersion("v1", true, false, true),
-          GenericResourceAccessApiWithState[Workflow](
-            Workflow.format,
-            classOf[Workflow],
-            id => datastores.workflowsDatastore.key(id),
-            c => datastores.workflowsDatastore.extractId(c),
-            json => json.select("id").asString,
-            () => "id",
-            tmpl = (v, p, _ctx) => Workflow.template().json,
-            stateAll = () => states.allWorkflows(),
-            stateOne = id => states.workflow(id),
-            stateUpdate = values => states.updateWorkflows(values)
-          )
+          new WorkflowsResourceAccess(datastores, states)
         )
       )
     )
@@ -514,6 +572,20 @@ class WorkflowAdminExtension(val env: Env) extends CoreAdminExtension {
     val hotFlux: Flux[JsObject]         = hotSource.asFlux()
     val debugger                        = new WorkflowDebugger()
 
+    def refuse(error: String): Unit = {
+      hotSource.tryEmitNext(
+        Json.obj(
+          "kind" -> "result",
+          "data" -> Json.obj(
+            "returned" -> JsNull,
+            "error"    -> WorkflowError(error).json,
+            "run"      -> Json.obj("log" -> Json.arr(), "memory" -> Json.obj())
+          )
+        )
+      )
+      hotSource.tryEmitComplete()
+    }
+
     def start(body: JsObject): Unit = {
       val payload_raw      = body.stringify
       val secretFillFuture =
@@ -530,12 +602,16 @@ class WorkflowAdminExtension(val env: Env) extends CoreAdminExtension {
         val attrs       = TypedMap.empty
         attrs.put(WorkflowAdminExtension.workflowDebuggerKey  -> debugger)
         attrs.put(WorkflowAdminExtension.liveUpdatesSourceKey -> hotSource)
-        if (stepByStep) {
-          debugger.pause()
-        }
-        engine.run(workflow_id, node, input, attrs, functions).map { res =>
-          hotSource.tryEmitNext(Json.obj("kind" -> "result", "data" -> res.json))
-          hotSource.tryEmitComplete()
+        WorkflowFunctionsRights.refusal(user, (workflow +: functions.values.toSeq)*)(using env) match {
+          case Some(error) => refuse(error).vfuture
+          case None        =>
+            if (stepByStep) {
+              debugger.pause()
+            }
+            engine.run(workflow_id, node, input, attrs, functions).map { res =>
+              hotSource.tryEmitNext(Json.obj("kind" -> "result", "data" -> res.json))
+              hotSource.tryEmitComplete()
+            }
         }
       }
     }
@@ -549,17 +625,7 @@ class WorkflowAdminExtension(val env: Env) extends CoreAdminExtension {
 
           kind match {
             case "start" if !canRunWorkflow(user, data) =>
-              hotSource.tryEmitNext(
-                Json.obj(
-                  "kind" -> "result",
-                  "data" -> Json.obj(
-                    "returned" -> JsNull,
-                    "error"    -> WorkflowError("You're not authorized here !").json,
-                    "run"      -> Json.obj("log" -> Json.arr(), "memory" -> Json.obj())
-                  )
-                )
-              )
-              hotSource.tryEmitComplete()
+              refuse("You're not authorized here !")
             case "start"  =>
               start(data)
             case "next"   =>
@@ -605,8 +671,11 @@ class WorkflowAdminExtension(val env: Env) extends CoreAdminExtension {
             val workflow    = payload.select("workflow").asObject
             val live        = req.getQueryString("live").contains("true")
             val node        = Node.from(workflow)
+            val refusal     = user.flatMap(u => WorkflowFunctionsRights.refusal(u, (workflow +: functions.values.toSeq)*))
             if (!authorized) {
               Results.Forbidden(Json.obj("error" -> "You're not authorized here !")).vfuture
+            } else if (refusal.isDefined) {
+              Results.Forbidden(Json.obj("error" -> refusal)).vfuture
             } else if (live) {
               val hotSource: Sinks.Many[JsObject] = Sinks.many().unicast().onBackpressureBuffer[JsObject]()
               val hotFlux: Flux[JsObject]         = hotSource.asFlux()

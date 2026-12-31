@@ -7,6 +7,7 @@ import otoroshi.actions.{ApiAction, ApiActionContext, ApiActionContextCapable}
 import otoroshi.env.Env
 import otoroshi.events.*
 import otoroshi.models.{BackOfficeUser, EntityLocationSupport}
+import otoroshi.next.workflow.WorkflowFunctionsRights
 import otoroshi.security.IdGenerator
 import otoroshi.utils.JsonValidator
 import otoroshi.utils.json.JsonOperationsHelper
@@ -244,6 +245,8 @@ trait EntityHelper[Entity <: EntityLocationSupport, Error] {
       case Right(None)       => readEntity(json)
       case Right(Some(user)) if ApiActionContext.writesUnvalidatedAdminApikey(json, singularName, user) =>
         Left(ApiActionContext.unvalidatedAdminApikeyError.json)
+      case Right(Some(user)) if WorkflowFunctionsRights.writesFileExpression(json, user) =>
+        Left(WorkflowFunctionsRights.fileExpressionError.json)
       case Right(Some(user)) => {
         val envValidators: Seq[JsonValidator]  =
           env.adminEntityValidators.getOrElse("all", Seq.empty[JsonValidator]) ++ env.adminEntityValidators

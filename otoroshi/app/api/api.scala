@@ -28,6 +28,7 @@ import otoroshi.next.plugins.api.{
   NgTunnelHandler,
   NgWebsocketPlugin
 }
+import otoroshi.next.workflow.WorkflowFunctionsRights
 import otoroshi.script.Script
 import otoroshi.security.IdGenerator
 import otoroshi.ssl.Cert
@@ -289,6 +290,8 @@ trait ResourceAccessApi[T <: EntityLocationSupport] {
       case Right(Some(user)) if grantsMore(user) => JsError("you can't grant rights you don't have yourself")
       case Right(Some(user)) if ApiActionContext.writesUnvalidatedAdminApikey(json, singularName, user) =>
         JsError(ApiActionContext.unvalidatedAdminApikeyError)
+      case Right(Some(user)) if WorkflowFunctionsRights.writesFileExpression(json, user) =>
+        JsError(WorkflowFunctionsRights.fileExpressionError)
       case Right(Some(user)) => {
         val envValidators: Seq[JsonValidator]  =
           env.adminEntityValidators.getOrElse("all", Seq.empty[JsonValidator]) ++ env.adminEntityValidators

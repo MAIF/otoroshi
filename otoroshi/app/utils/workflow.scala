@@ -8,6 +8,7 @@ import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import org.apache.pekko.util.ByteString
 import otoroshi.env.Env
+import otoroshi.next.workflow.WorkflowFunctionsRights
 import otoroshi.utils.JsonPathUtils
 import otoroshi.utils.ReplaceAllWith
 import otoroshi.utils.cache.types.UnboundedTrieMap
@@ -125,7 +126,8 @@ trait WorkFlowTask {
         case v @ JsNumber(_)                  => v
         case v @ JsBoolean(_)                 => v
         case JsNull                           => JsNull
-        case v @ JsObject(_) if isOperator(v) => transform(WorkFlowOperator.apply(v, ctx))
+        // what it reads is data (a request, a response), its expressions are not the ones of the workflow
+        case v @ JsObject(_) if isOperator(v) => WorkFlowOperator.apply(v, ctx)
         case JsObject(values)                 =>
           JsObject(values.map { case (key, value) =>
             (key, transform(value))
@@ -163,6 +165,10 @@ object WorkFlowEl {
       case v if v.contains("${") => {
         Try {
           expressionReplacer.replaceOn(value) {
+
+            case expression if expression.startsWith("file:") && WorkflowFunctionsRights.deniesFileExpressions(using env) =>
+              logger.warn(s"the expression '$expression' is not read, the workflows cannot read files")
+              "null"
 
             case r"input.$path@(.*)"                    => JsonPathUtils.getAtPolyJsonStr(ctx.input, path)
             case r"cache.$field@(.*)\[$path@(.*)\]"     =>
@@ -400,7 +406,7 @@ case class HttpWorkFlowTask(spec: JsValue) extends WorkFlowTask {
   lazy val requestSpec                                                 = spec.select("request").as[JsObject]
   lazy val method: String                                              = requestSpec.select("method").asOpt[String].map(_.toUpperCase()).getOrElse("GET")
   def url(ctx: WorkFlowTaskContext, env: Env): String                  =
-    applyEl(applyTransformation(requestSpec.select("url").as[JsValue], ctx, env).as[String], ctx, env)
+    applyTransformation(requestSpec.select("url").as[JsValue], ctx, env).as[String]
   lazy val timeout: FiniteDuration                                     = requestSpec.select("timeout").asOpt[Long].getOrElse(10000L).millis
   def headers(ctx: WorkFlowTaskContext, env: Env): Map[String, String] =
     requestSpec.select("headers").asOpt[Map[String, String]].getOrElse(Map.empty).view.mapValues(v => applyEl(v, ctx, env)).toMap
@@ -409,7 +415,7 @@ case class HttpWorkFlowTask(spec: JsValue) extends WorkFlowTask {
     requestSpec.select("body").asOpt[JsValue].map { body =>
       val finalBody = applyTransformation(body, ctx, env)
       finalBody match {
-        case JsString(value)  => ByteString(applyEl(value, ctx, env))
+        case JsString(value)  => ByteString(value)
         case JsNumber(value)  => ByteString(value.toString())
         case JsBoolean(value) => ByteString(value.toString)
         case _                => ByteString(applyEl(Json.stringify(body), ctx, env))
