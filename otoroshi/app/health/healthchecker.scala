@@ -1,6 +1,7 @@
 package otoroshi.health
 
 import org.apache.pekko.actor.{Actor, Props}
+import org.apache.pekko.http.scaladsl.model.ContentType
 import org.apache.pekko.http.scaladsl.util.FastFuture
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.{Keep, Sink, Source}
@@ -18,11 +19,12 @@ import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.ws.WSResponse
 
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
-import scala.util.{Failure, Success}
+import scala.util.{Failure, Success, Try}
 
 case class StartHealthCheck()
 case class ReStartHealthCheck()
@@ -34,8 +36,21 @@ object HealthCheckLogic {
 
   val badHealth = new UnboundedTrieMap[String, Unit]()
 
-  def contextCheckHealth(resp: WSResponse, healthCheck: HealthCheck): Option[String] = {
-    val content          = resp.body
+  // the start of the body, and if there was more: the rest is dropped whatever its size
+  private def readContent(resp: WSResponse, timeout: Int, maxSize: Int)(using
+      ec: ExecutionContext,
+      mat: Materializer
+  ): Future[(String, Boolean)] = {
+    val charset                       = Try(ContentType.parse(resp.contentType).toOption.flatMap(_.charsetOption).map(_.nioCharset)).toOption.flatten
+    val body: Source[ByteString, Any] = resp.bodyAsSource
+    (if (timeout > 0) body.completionTimeout(timeout.millis) else body)
+      .scan(ByteString.empty)(_ ++ _)
+      .takeWhile(_.size <= maxSize, inclusive = true)
+      .runWith(Sink.last)
+      .map(bytes => (bytes.take(maxSize).decodeString(charset.getOrElse(StandardCharsets.UTF_8)), bytes.size > maxSize))
+  }
+
+  def contextCheckHealth(content: String, healthCheck: HealthCheck): Option[String] = {
     val healthyMatched   =
       if (healthCheck.healthyRegexChecks.isEmpty) true
       else
@@ -116,9 +131,15 @@ object HealthCheckLogic {
         .withMaybeProxyServer(
           desc.clientConfig.proxy.orElse(env.datastores.globalConfigDataStore.latestSafe.flatMap(_.proxies.services))
         )
-        .get()
+        .withMethod("GET")
+        .stream()
+        .flatMap { res =>
+          readContent(res, desc.healthCheck.timeout, env.healthCheckMaxResponseSize).map { case (content, truncated) =>
+            (res, content, truncated)
+          }
+        }
         .andThen {
-          case Success(res)   => {
+          case Success((res, content, truncated)) => {
             val checkDone = if (desc.healthCheck.logicCheck) {
               res.header(env.Headers.OtoroshiHealthCheckLogicTestResult).exists(_.toLong == value.toLong + 42L)
             } else {
@@ -133,6 +154,15 @@ object HealthCheckLogic {
             val isTextResult       = isTextualContentType(res.contentType)
             val needToCheckContent = hasRegexChecks && isTextResult
 
+            def checkContent(): Option[String] = {
+              if (truncated) {
+                logger.warn(
+                  s"The response of the health check of service '${desc.name}' at '${url}' is larger than ${env.healthCheckMaxResponseSize} bytes, its regular expressions only see the start of it. The size can be changed with 'otoroshi.healthcheck.max-response-size'"
+                )
+              }
+              contextCheckHealth(content, desc.healthCheck)
+            }
+
             val rawHealth = (res.status, checkDone) match {
               case (a, true) if a > 199 && a < 500  => Some("GREEN")
               case (a, false) if a > 199 && a < 500 => Some("YELLOW")
@@ -142,7 +172,7 @@ object HealthCheckLogic {
             val health: Option[String] = if (useDefaultConfiguration) {
               rawHealth match {
                 case Some("RED")             => rawHealth
-                case _ if needToCheckContent => contextCheckHealth(res, desc.healthCheck)
+                case _ if needToCheckContent => checkContent()
                 case _                       => rawHealth
               }
             } else {
@@ -150,7 +180,7 @@ object HealthCheckLogic {
                 Some("RED")
               } else if (desc.healthCheck.healthyStatuses.contains(res.status)) {
                 if (needToCheckContent) {
-                  contextCheckHealth(res, desc.healthCheck)
+                  checkContent()
                 } else {
                   if (checkDone) {
                     Some("GREEN")
@@ -196,9 +226,8 @@ object HealthCheckLogic {
             env.datastores.globalConfigDataStore.singleton().map { config =>
               env.metrics.markString(s"services.${desc.id}.health", hce.health.getOrElse("RED"))
             }
-            res.ignore()
           }
-          case Failure(error) => {
+          case Failure(error)                     => {
             // error.printStackTrace()
             logger.error(s"Error while checking health of service '${desc.name}' at '${url}': ${error.getMessage}")
             val hce = HealthCheckEvent(

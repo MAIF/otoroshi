@@ -384,6 +384,9 @@ class Env(
     configuration.getOptionalWithFileSupport[Long]("otoroshi.healthcheck.ttl").getOrElse(60 * 1000)
   lazy val healtCheckTTLOnly: Boolean    =
     configuration.getOptionalWithFileSupport[Boolean]("otoroshi.healthcheck.ttl-only").getOrElse(true)
+  // what a health check reads of the response of a target, in bytes
+  lazy val healthCheckMaxResponseSize: Int =
+    configuration.getOptionalWithFileSupport[Int]("otoroshi.healthcheck.max-response-size").getOrElse(1024 * 1024)
 
   lazy val maxWebhookSize: Int = configuration.getOptionalWithFileSupport[Int]("app.webhooks.size").getOrElse(100)
 
