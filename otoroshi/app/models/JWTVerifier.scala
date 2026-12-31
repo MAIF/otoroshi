@@ -431,7 +431,11 @@ case class ESAlgoSettings(size: Int, publicKey: String, privateKey: Option[Strin
 }
 object JWKSAlgoSettings extends FromJson[JWKSAlgoSettings] {
 
+  // the keys read from an url with some settings, see `cacheKey`
   val cache = Caches.bounded[String, (Long, Map[String, com.nimbusds.jose.jwk.JWK], Boolean)](1000)
+
+  // how long an url that gave no key is not called again
+  private val failureTtl = 5.seconds
 
   override def fromJson(json: JsValue): Either[Throwable, JWKSAlgoSettings] = {
     Try {
@@ -476,8 +480,20 @@ case class JWKSAlgoSettings(
 
   def keyId: Option[String] = None
 
+  // everything that can change the keys and how long they are kept, not only the url
+  private lazy val cacheKey: String = Json
+    .obj(
+      "url"     -> url,
+      "headers" -> headers,
+      "ttl"     -> ttl.toMillis,
+      "proxy"   -> WSProxyServerJson.maybeProxyToJson(proxy),
+      "tls"     -> tlsConfig.json
+    )
+    .stringify
+    .sha256
+
   def isAsync: Boolean = {
-    JWKSAlgoSettings.cache.getIfPresent(url) match {
+    JWKSAlgoSettings.cache.getIfPresent(cacheKey) match {
       case Some((stop, keys, false)) if stop > System.currentTimeMillis()  => false
       case Some((stop, keys, false)) if stop <= System.currentTimeMillis() => true
       case Some((_, keys, true))                                           => false
@@ -510,7 +526,12 @@ case class JWKSAlgoSettings(
     import otoroshi.utils.http.Implicits.*
     implicit val s: org.apache.pekko.actor.Scheduler = env.otoroshiScheduler
     // val protocol = url.split("://").toSeq.headOption.getOrElse("http")
-    JWKSAlgoSettings.cache.put(url, (oldStop, oldKeys, true))
+    // the keys that were there are kept when there is no new one. without any, the url is called again soon
+    def failed(): Unit = {
+      val stop = if (oldKeys.isEmpty) System.currentTimeMillis() + JWKSAlgoSettings.failureTtl.toMillis else oldStop
+      JWKSAlgoSettings.cache.put(cacheKey, (stop, oldKeys, false))
+    }
+    JWKSAlgoSettings.cache.put(cacheKey, (oldStop, oldKeys, true))
     Retry
       .retry(10, delay = 20, ctx = s"try to fetch JWKS at '$url'") { _ =>
         env.MtlsWs
@@ -522,7 +543,7 @@ case class JWKSAlgoSettings(
           )
           .get()
           .map { resp =>
-            JWKSAlgoSettings.cache.put(url, (oldStop, oldKeys, false))
+            failed()
             if (resp.status != 200) {
               logger.error(s"Error while reading JWKS at '$url' - ${resp.status} - ${resp.body}")
               None
@@ -545,7 +566,7 @@ case class JWKSAlgoSettings(
                     }
                   }.toMap
                   //println(s"keys: ${keys.mkString(",")}")
-                  JWKSAlgoSettings.cache.put(url, (stop, keys, false))
+                  JWKSAlgoSettings.cache.put(cacheKey, (stop, keys, false))
                   //println(s"exists kid: ${keys.contains(kid)}")
                   //println(s"exist alg+kid: ${keys.contains(alg+kid)}")
                   keys.get(s"${alg}${kid}").orElse(keys.get(kid)) match {
@@ -569,7 +590,7 @@ case class JWKSAlgoSettings(
           }
       }
       .recover { case e =>
-        JWKSAlgoSettings.cache.put(url, (oldStop, oldKeys, false))
+        failed()
         logger.error(s"Error while reading JWKS $url", e)
         None
       }
@@ -586,7 +607,7 @@ case class JWKSAlgoSettings(
   override def asAlgorithmF(mode: AlgoMode)(using env: Env, ec: ExecutionContext): Future[Option[Algorithm]] = {
     mode match {
       case InputMode(alg, Some(kid)) => {
-        JWKSAlgoSettings.cache.getIfPresent(url) match {
+        JWKSAlgoSettings.cache.getIfPresent(cacheKey) match {
           case Some((stop, keys, false)) if stop > System.currentTimeMillis()  => {
             keys.get(s"${alg}${kid}").orElse(keys.get(kid)) match {
               case Some(jwk) =>
@@ -1575,20 +1596,8 @@ sealed trait JwtVerifier extends AsJson {
                           (tSettings.mappingSettings.map
                             .filter(a => (jsonToken \ a._1).isDefined)
                             .foldLeft(jsonToken)((a, b) =>
-                              a.+(
-                                b._2,
-                                JwtExpressionLanguage.fromJson(
-                                  (a \ b._1).as[JsValue],
-                                  Some(request),
-                                  descOpt,
-                                  None,
-                                  apikey,
-                                  user,
-                                  context,
-                                  attrs,
-                                  env
-                                )
-                              ).-(b._1)
+                              // the claim is copied as it is, only the values of the verifier are expressions
+                              a.+(b._2, (a \ b._1).as[JsValue]).-(b._1)
                             ) ++ evaluatedValues).fields
                             .filterNot {
                               case (_, JsNull)           => true
@@ -1894,20 +1903,8 @@ sealed trait JwtVerifier extends AsJson {
                           (tSettings.mappingSettings.map
                             .filter(a => (jsonToken \ a._1).isDefined)
                             .foldLeft(jsonToken)((a, b) =>
-                              a.+(
-                                b._2,
-                                JwtExpressionLanguage.fromJson(
-                                  (a \ b._1).as[JsValue],
-                                  Some(request),
-                                  descOpt,
-                                  None,
-                                  apikey,
-                                  user,
-                                  context,
-                                  attrs,
-                                  env
-                                )
-                              ).-(b._1)
+                              // the claim is copied as it is, only the values of the verifier are expressions
+                              a.+(b._2, (a \ b._1).as[JsValue]).-(b._1)
                             ) ++ evaluatedValues).fields
                             .filterNot {
                               case (_, JsNull)           => true
