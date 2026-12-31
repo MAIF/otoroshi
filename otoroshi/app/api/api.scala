@@ -2544,9 +2544,27 @@ class GenericApiController(ApiAction: ApiAction, DocAction: DocAction, cc: Contr
     }
   }
 
+  // the entities of the in memory state are the ones the proxy uses, with the values of the vaults in place of their
+  // references: in_mem only shows them to the super admins
+  private def withReadableResource(group: String, version: String, entity: String, ctx: ApiActionContext[?])(
+      f: Resource => Future[Result]
+  ): Future[Result] =
+    withResource(group, version, entity, ctx) { resource =>
+      if (ctx.request.getQueryString("in_mem").contains("true") && !ctx.userIsSuperAdmin) {
+        result(
+          Results.Forbidden,
+          Json.obj("error" -> "forbidden", "error_description" -> "only a super admin can read the entities with in_mem"),
+          ctx.request,
+          resource.some
+        )
+      } else {
+        f(resource)
+      }
+    }
+
   // GET /apis/:group/:version/:entity
   def findAll(group: String, version: String, entity: String) = ApiAction.async { ctx =>
-    withResource(group, version, entity, ctx) { resource =>
+    withReadableResource(group, version, entity, ctx) { resource =>
       val fuEntities = if (ctx.request.getQueryString("in_mem").contains("true")) {
         resource.access.allJson().vfuture
       } else {
@@ -2713,7 +2731,7 @@ class GenericApiController(ApiAction: ApiAction, DocAction: DocAction, cc: Contr
 
   // GET /apis/:group/:version/:entity/:id
   def findOne(group: String, version: String, entity: String, id: String) = ApiAction.async { ctx =>
-    withResource(group, version, entity, ctx) { resource =>
+    withReadableResource(group, version, entity, ctx) { resource =>
       val fuOptEntity = if (ctx.request.getQueryString("in_mem").contains("true")) {
         resource.access.oneJson(id).vfuture
       } else {

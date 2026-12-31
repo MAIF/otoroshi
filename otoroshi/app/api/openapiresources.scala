@@ -42,6 +42,17 @@ object OpenApiResourcePaths {
     "403" -> error(s"The admin behind the credentials is not a $role")
   }
 
+  // the reads of the entities, that in_mem limits to the super admins
+  private def readErrors(resource: Resource): Seq[(String, JsObject)] = Seq(
+    "403" -> error(
+      roles.get((resource.group, resource.pluralName)) match {
+        case Some(role) =>
+          s"The admin behind the credentials is not a $role, or is not a super admin and asks for the entities of the in memory state with `in_mem`"
+        case None       => "The admin behind the credentials is not a super admin and asks for the entities of the in memory state with `in_mem`"
+      }
+    )
+  )
+
   private def parameter(name: String, in: String, description: String, schema: JsObject, required: Boolean = false): JsObject =
     Json.obj("name" -> name, "in" -> in, "description" -> description, "required" -> required, "schema" -> schema)
 
@@ -71,7 +82,7 @@ object OpenApiResourcePaths {
   private val inMemoryParameter = parameter(
     "in_mem",
     "query",
-    "Reads the entities from the in memory state of the node instead of the datastore. Faster, but a change made on another node shows up after the next state synchronization",
+    "Reads the entities from the in memory state of the node instead of the datastore. Faster, but a change made on another node shows up after the next state synchronization. Only a super admin reads the entities this way, as the references to the vaults are replaced by their values",
     Json.obj("type" -> "boolean")
   )
 
@@ -231,7 +242,7 @@ object OpenApiResourcePaths {
                 )
               )
             ))
-          )
+          ) ++ readErrors(resource)
         )
       ),
       (
@@ -276,7 +287,7 @@ object OpenApiResourcePaths {
           s"Read a $single",
           s"Answers the $single with this id.",
           Seq(idParameter(resource), fieldsParameter, inMemoryParameter, prettyParameter),
-          Seq("200" -> response(s"The $single, with its kind", entityContent(resource)))
+          Seq("200" -> response(s"The $single, with its kind", entityContent(resource))) ++ readErrors(resource)
         )
       ),
       (

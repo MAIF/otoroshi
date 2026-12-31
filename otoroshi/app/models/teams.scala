@@ -80,14 +80,19 @@ case class UserRights(rights: Seq[UserRight]) {
     rootOrTenantAdmin(tenant) {
       rights.exists(ur => ur.tenant.matches(tenant) && ur.tenant.canReadWrite)
     }
+  // the tenant and one of the teams have to be allowed by the same right: the teams of a right are the ones of its tenant
   def canReadTeams(tenant: TenantId, teams: Seq[TeamId])(using env: Env): Boolean  =
     rootOrTenantAdmin(tenant) {
-      canReadTenant(tenant) && teams.exists(ut => rights.exists(ur => ur.teams.exists(t => t.matches(ut) && t.canRead)))
+      rights.exists(ur =>
+        ur.tenant.matches(tenant) && ur.tenant.canRead &&
+        teams.exists(ut => ur.teams.exists(t => t.matches(ut) && t.canRead))
+      )
     }
   def canWriteTeams(tenant: TenantId, teams: Seq[TeamId])(using env: Env): Boolean =
     rootOrTenantAdmin(tenant) {
-      canReadTenant(tenant) && teams.exists(ut =>
-        rights.exists(ur => ur.teams.exists(t => t.matches(ut) && t.canReadWrite))
+      rights.exists(ur =>
+        ur.tenant.matches(tenant) && ur.tenant.canReadWrite &&
+        teams.exists(ut => ur.teams.exists(t => t.matches(ut) && t.canReadWrite))
       )
     }
   // does this set of rights allow everything `other` allows ? entities that carry rights for their
