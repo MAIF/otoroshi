@@ -39,7 +39,7 @@ case class UserRights(rights: Seq[UserRight]) {
       true
     } else {
       rights.exists(ur =>
-        ur.tenant.matches(tenant) &&
+        ur.tenant.matchesForWrite(tenant) &&
         ur.tenant.canReadWrite &&
         ur.teams.exists(t => t.wildcard && t.canRead && t.canWrite) &&
         ur.entities.unrestricted
@@ -66,7 +66,7 @@ case class UserRights(rights: Seq[UserRight]) {
       true
     } else {
       rights.exists(ur =>
-        ur.tenant.matches(tenant) && ur.tenant.canReadWrite &&
+        ur.tenant.matchesForWrite(tenant) && ur.tenant.canReadWrite &&
         (teams.isEmpty || teams.exists(t => ur.teams.exists(ta => ta.matches(t) && ta.canReadWrite))) &&
         ur.entities.canWrite(kinds)
       )
@@ -78,7 +78,7 @@ case class UserRights(rights: Seq[UserRight]) {
     }
   def canWriteTenant(tenant: TenantId)(using env: Env): Boolean                    =
     rootOrTenantAdmin(tenant) {
-      rights.exists(ur => ur.tenant.matches(tenant) && ur.tenant.canReadWrite)
+      rights.exists(ur => ur.tenant.matchesForWrite(tenant) && ur.tenant.canReadWrite)
     }
   // the tenant and one of the teams have to be allowed by the same right: the teams of a right are the ones of its tenant
   def canReadTeams(tenant: TenantId, teams: Seq[TeamId])(using env: Env): Boolean  =
@@ -91,7 +91,7 @@ case class UserRights(rights: Seq[UserRight]) {
   def canWriteTeams(tenant: TenantId, teams: Seq[TeamId])(using env: Env): Boolean =
     rootOrTenantAdmin(tenant) {
       rights.exists(ur =>
-        ur.tenant.matches(tenant) && ur.tenant.canReadWrite &&
+        ur.tenant.matchesForWrite(tenant) && ur.tenant.canReadWrite &&
         teams.exists(ut => ur.teams.exists(t => t.matches(ut) && t.canReadWrite))
       )
     }
@@ -304,9 +304,9 @@ trait EntityLocationSupport extends Entity {
 
 // the kinds are the ones of the entity the location was read from, when the caller knows them: without them, only a
 // right giving access to every kind reaches it
-case class FakeEntityLocationSupport(location: EntityLocation, kinds: Seq[EntityKind] = Seq.empty)
+case class FakeEntityLocationSupport(location: EntityLocation, kinds: Seq[EntityKind] = Seq.empty, id: String = "")
     extends EntityLocationSupport {
-  override def internalId: String               = ""
+  override def internalId: String               = id
   override def json: JsValue                    = Json.obj("_loc" -> location.json)
   override def theName: String                  = ""
   override def theDescription: String           = ""
@@ -553,6 +553,10 @@ case class TenantAccess(value: String, canRead: Boolean, canWrite: Boolean) {
   def matches(tenant: TenantId): Boolean = {
     value == "*" || tenant == TenantId.all || RegexPool(value).matches(tenant.value)
   }
+  // what is shared with all the tenants is read from each of them, but it is only written with a right on all of them
+  def matchesForWrite(tenant: TenantId): Boolean = {
+    value == "*" || (tenant != TenantId.all && RegexPool(value).matches(tenant.value))
+  }
   lazy val asTenantId: TenantId      = TenantId(value)
   lazy val plain: Boolean            = !containsWildcard
   lazy val containsWildcard: Boolean = value.contains("*")
@@ -585,7 +589,7 @@ object RightsChecker {
   case class WriterOf(kinds: Seq[EntityKind]) extends RightsChecker {
     def canPerform(user: BackOfficeUser, currentTenant: TenantId)(using env: Env): Boolean =
       user.rights.tenantAdmin(currentTenant) || user.rights.rights.exists(ur =>
-        ur.tenant.matches(currentTenant) && ur.tenant.canReadWrite && ur.teams.exists(_.canReadWrite) &&
+        ur.tenant.matchesForWrite(currentTenant) && ur.tenant.canReadWrite && ur.teams.exists(_.canReadWrite) &&
         ur.entities.canWrite(kinds)
       )
   }

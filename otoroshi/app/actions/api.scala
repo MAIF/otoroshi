@@ -89,6 +89,10 @@ object ApiActionContext {
   def canUserWriteApikeysAt(location: EntityLocation, user: BackOfficeUser)(using env: Env): Boolean =
     canUserWriteAt(location, Seq(apikeysKind), user)
 
+  // the route and the group of the admin api, only written by the super admins
+  def isAdminApiEntity(item: EntityLocationSupport)(using env: Env): Boolean =
+    item.internalId == env.backOfficeServiceId || item.internalId == env.backOfficeGroupId
+
   // whether a user can write, or read, an entity of some kinds located somewhere
   def canUserWriteAt(location: EntityLocation, kinds: Seq[EntityKind], user: BackOfficeUser)(using env: Env): Boolean = {
     val tenant = location.tenant
@@ -370,7 +374,9 @@ trait ApiActionContextCapable {
   }
 
   def canUserWriteJson(item: JsValue, kinds: Seq[EntityKind] = Seq.empty)(using env: Env): Boolean = {
-    canUserWrite(FakeEntityLocationSupport(EntityLocation.readFromKey(item), kinds)) &&
+    canUserWrite(
+      FakeEntityLocationSupport(EntityLocation.readFromKey(item), kinds, (item \ "id").asOpt[String].getOrElse(""))
+    ) &&
     (!kinds.contains(ApiActionContext.apikeysKind) || canUserAccessPersonalApikey(
       PersonalAdminApikey.metadataOfJson(item),
       write = true
@@ -396,7 +402,7 @@ trait ApiActionContextCapable {
           }
           // apikeys and admins carry the rights of their holder: writing or deleting one with more rights than the
           // caller would let it take over, or lock out, a stronger account located where it can write
-          locationIsMine && user.rights.canWriteKinds(item.location.tenant, item.location.teams, EntityKind.of(item)) &&
+          locationIsMine && !ApiActionContext.isAdminApiEntity(item) && user.rights.canWriteKinds(item.location.tenant, item.location.teams, EntityKind.of(item)) &&
           (item match {
             case apikey: ApiKey       => canUserGrantApikeyRights(apikey, user)
             case admin: OtoroshiAdmin => user.rights.covers(admin.rights)

@@ -24,6 +24,8 @@ The list of rights will be :
 * (1): this field, separated by a colon, indicates the name of the tenant and the associated rights. In our case, we set `*` to apply the rights to all tenants, and the `rw` to get the read and write access on them.
 * (2): the `teams` array field, represents the list of rights, applied by team. The behaviour is the same as the tenant field, we define the team or the wildcard, followed by the rights
 
+An entity located in the organization `*` is shared with all the organizations: it can be read from each of them, but it is only written by the users that have a right on `*`, like the one above. The route and the group of the admin API are only written by the super admins (`*:rw` for the organizations and the teams).
+
 if you want to have an user that is administrator only for one organization, the rights will be :
 
 ```json

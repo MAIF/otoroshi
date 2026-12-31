@@ -686,10 +686,16 @@ class NgProxyState(env: Env) {
       // genRandom           <- generateRandomRoutes(env)
       descriptors         <- env.datastores.serviceDescriptorDataStore.findAllAndFillSecrets() // secrets OK
       // fakeRoutes           = if (dev) Seq(NgRoute.fake) else Seq.empty
+      storedRoutes         = routes.map(r => (r.id, r.location.tenant)).toMap
+      // the routes made by an entity do not take the id of the route of the admin api, nor the one of a route of another
+      // organization
+      generatedRoutes      = (routescomp.flatMap(_.toRoutes) ++ apisRoutes).filter { r =>
+                               r.id != env.backOfficeServiceId && storedRoutes.get(r.id).forall(_ == r.location.tenant)
+                             }
       /* [REMOVE SERVICEDESC] */ newRoutes            =
       /* [REMOVE SERVICEDESC] */   (descriptors.map(d =>
       /* [REMOVE SERVICEDESC] */     NgRoute.fromServiceDescriptor(d, debug || debugHeaders).seffectOn(_.serviceDescriptor)
-      /* [REMOVE SERVICEDESC] */   ) ++ adoptions.serve(routes) ++ routescomp.flatMap(_.toRoutes) ++ apisRoutes ++ adoptions.testing).filter(_.enabled)
+      /* [REMOVE SERVICEDESC] */   ) ++ adoptions.serve(routes) ++ generatedRoutes ++ adoptions.testing).filter(_.enabled)
       //   (routes ++ routescomp.flatMap(_.toRoutes) ++ apisRoutes).filter(_.enabled)
       apikeys             <- env.datastores.apiKeyDataStore.findAllAndFillSecrets() // secrets OK
       certs               <- env.datastores.certificatesDataStore.findAllAndFillSecrets() // secrets OK
