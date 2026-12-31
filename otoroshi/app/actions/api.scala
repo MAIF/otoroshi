@@ -15,7 +15,7 @@ import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.{JsArray, JsValue, Json}
 import play.api.mvc.*
-import otoroshi.security.{IdGenerator, OtoroshiClaim}
+import otoroshi.security.{AdminApiCaller, IdGenerator, OtoroshiClaim}
 import otoroshi.utils.{JsonPathValidator, JsonValidator}
 import otoroshi.utils.http.RequestImplicits.*
 
@@ -633,11 +633,10 @@ class ApiAction(val parser: BodyParser[AnyContent])(using env: Env)
         case Some(Seq(head, body, signature)) => Try(jwtVerifier.verify(s"$head.$body.$signature")) match {
           case Failure(e) => error(s"You're not authorized - ${request.method} ${request.uri}")
           case Success(_) =>
-            val claim          = Json.parse(new String(OtoroshiClaim.decoder.decode(body), StandardCharsets.UTF_8))
-            val lastestApikey  = (claim \ "access_type").asOpt[String].exists(v => v == "apikey" || v == "both")
-            val latestClientId = (claim \ "apikey" \ "clientId").asOpt[String]
-            (claim \ "sub").as[String].split(":").toSeq match {
-              case Seq("apikey", clientId)                        => {
+            val claim = Json.parse(new String(OtoroshiClaim.decoder.decode(body), StandardCharsets.UTF_8))
+            // the other claims of the token can be customized
+            AdminApiCaller.read(claim) match {
+              case Some(clientId) => {
                 env.datastores.globalConfigDataStore
                   .singleton()
                   .filter(c => request.method.toLowerCase() == "get" || !c.apiReadOnly)
@@ -665,35 +664,7 @@ class ApiAction(val parser: BodyParser[AnyContent])(using env: Env)
                   error(s"You're not authorized - ${request.method} ${request.uri}")
                 }
               }
-              case _ if lastestApikey && latestClientId.isDefined => {
-                env.datastores.globalConfigDataStore
-                  .singleton()
-                  .filter(c => request.method.toLowerCase() == "get" || !c.apiReadOnly)
-                  .flatMap { _ =>
-                    env.datastores.apiKeyDataStore.findById(latestClientId.get).flatMap {
-                      case Some(apikey)
-                          if apikey.authorizedOnGroup(env.backOfficeGroup.id) || apikey
-                            .authorizedOnService(env.backOfficeDescriptor.id) => {
-                        runBlock(ApiActionContext(apikey, request), block).foldM {
-                          case Success(res) =>
-                            res
-                              .withHeaders(
-                                env.Headers.OtoroshiStateResp -> request.headers
-                                  .get(env.Headers.OtoroshiState)
-                                  .getOrElse("--")
-                              )
-                              .asFuture
-                          case Failure(err) => serverError(err)
-                        }
-                      }
-                      case _ => error(s"You're not authorized - ${request.method} ${request.uri}")
-                    }
-                  } recoverWith { case e =>
-                  e.printStackTrace()
-                  error(s"You're not authorized - ${request.method} ${request.uri}")
-                }
-              }
-              case _                                              => error(s"You're not authorized - ${request.method} ${request.uri}")
+              case None           => error(s"You're not authorized - ${request.method} ${request.uri}")
             }
           }
           case _                          => error(s"You're not authorized - ${request.method} ${request.uri}")

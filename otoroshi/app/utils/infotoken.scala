@@ -15,6 +15,9 @@ case class AddFieldsSettings(fields: Map[String, String])
 
 object InfoTokenHelper {
 
+  // what the metadata of an apikey, or the data of a user, cannot replace in the legacy version
+  private val ownClaims = Seq("iss", "sub", "aud", "exp", "iat", "nbr", "jti", "email", "name", "user_id")
+
   def generateInfoToken(
       name: String,
       secComInfoTokenVersion: SecComInfoTokenVersion,
@@ -34,6 +37,10 @@ object InfoTokenHelper {
           chain.map(c => c.asJson)
         )
       )
+    val exp             = DateTime.now().plus(secComTtl.toMillis).toDate.getTime
+    val caller          = apiKey
+      .filter(ak => ak.authorizedOnGroup(env.backOfficeGroup.id) || ak.authorizedOnService(env.backOfficeDescriptor.id))
+      .map(ak => AdminApiCaller.sign(ak.clientId, exp))
     secComInfoTokenVersion match {
       case SecComInfoTokenVersion.Url    => {
         val kind: String  = apiKey.map(_ => "apikey").orElse(paUsr.map(_ => "user")).getOrElse("public")
@@ -69,9 +76,10 @@ object InfoTokenHelper {
               .getOrElse("--")
           ),
           aud = name,
-          exp = DateTime.now().plus(secComTtl.toMillis).toDate.getTime,
+          exp = exp,
           iat = DateTime.now().toDate.getTime,
-          jti = IdGenerator.uuid
+          jti = IdGenerator.uuid,
+          caller = caller
         ).withClaim("email", paUsr.map(_.email))
           .withClaim("name", paUsr.map(_.name).orElse(apiKey.map(_.clientName)))
           .withClaim("picture", paUsr.flatMap(_.picture))
@@ -81,7 +89,11 @@ object InfoTokenHelper {
           .withClaim("gender", paUsr.flatMap(_.field("gender")))
           .withClaim("locale", paUsr.flatMap(_.field("locale")))
           .withClaim("nickname", paUsr.flatMap(_.field("nickname")))
-          .withClaims(paUsr.flatMap(_.otoroshiData).orElse(apiKey.map(_.metadataJson)))
+          .withClaims(
+            paUsr.flatMap(_.otoroshiData).orElse(apiKey.map(_.metadataJson)).flatMap(_.asOpt[JsObject]).map { data =>
+              ownClaims.foldLeft(data)(_ - _)
+            }
+          )
           .withJsArrayClaim("clientCertChain", clientCertChain)
           .withClaim(
             "metadata",
@@ -104,9 +116,10 @@ object InfoTokenHelper {
               .getOrElse("public")
           ),
           aud = name,
-          exp = DateTime.now().plus(secComTtl.toMillis).toDate.getTime,
+          exp = exp,
           iat = DateTime.now().toDate.getTime,
-          jti = IdGenerator.uuid
+          jti = IdGenerator.uuid,
+          caller = caller
         ).withClaim(
           "access_type",
           (apiKey, paUsr) match {
