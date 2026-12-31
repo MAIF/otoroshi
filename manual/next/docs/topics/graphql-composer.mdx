@@ -271,6 +271,8 @@ Let's move on to the next section to secure sensitive field of our API.
 
 The permission directives have been established to safeguard the fields within the GraphQL schema. The validation process commences by generating a context for all incoming requests, derived from the list of paths specified in the permissions field of the plugin. These permissions paths can reference various components of the request data (such as URL, headers, etc.), user credentials (such as API key, etc.), and details regarding the matched route. Subsequently, the process verifies that the specified value or values are present within the context.
 
+The permissions of a field are checked before its other directives, wherever they are written. When there are several of them, the caller needs all of them. Otherwise the other directives do not run, and the value of the field is the `unauthorized_value` of the first permission that is not satisfied, or an error when it has none. The `unauthorized_value` is a text: use it on the fields of type `String` or `[String]`, the fields of the other types are empty, with an error in the response.
+
 <details class="foldable-block">
 <summary>Permission</summary>
 
