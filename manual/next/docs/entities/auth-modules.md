@@ -124,7 +124,7 @@ If you want to secure an app or your Otoroshi UI with this provider, you can che
 * `Disable wildcard on redirect URIs`: As of OAuth 2.1, query parameters on redirect URIs are no longer allowed
 * `Refresh tokens`: Automatically refresh access token using the refresh token if available
 * `Read profile from token`: if enabled, the user profile will be read from the access token, otherwise the user profile will be retrieved from the user information url
-* `Super admins only`: All logged in users will have super admins rights
+* `Super admins only`: All logged in users will have super admins rights in the backoffice. A module written without the `superAdmins` field, even over one that had it, gives no such rights: its users have the ones of `rightsOverride`, of their profile, or of the location of the module. The modules stored before the field existed (1.5) get it at startup, with `true`, to keep what they did
 * `Client ID`: a public identifier of your app
 * `Client Secret`: a secret known only to the application and the authorization server
 * `Authorize URL`: used to interact with the resource owner and get the authorization to access the protected resource

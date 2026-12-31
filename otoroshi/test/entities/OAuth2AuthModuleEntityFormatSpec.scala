@@ -336,10 +336,9 @@ class OAuth2AuthModuleEntityFormatSpec extends EntityFormatSpec {
       back.deniedUsers mustBe empty
     }
 
-    "make every user a super admin when the super admins flag is missing" in {
-      // backward compatibility: the case class default is false, the read default is true
+    "make nobody a super admin when the super admins flag is missing" in {
       minimal.superAdmins mustBe false
-      readOk(format, Json.obj("id" -> "a", "name" -> "b")).superAdmins mustBe true
+      readOk(format, Json.obj("id" -> "a", "name" -> "b")).superAdmins mustBe false
     }
 
     "read a missing otoroshi data field with spaces around the pipe" in {
@@ -386,8 +385,8 @@ class OAuth2AuthModuleEntityFormatSpec extends EntityFormatSpec {
     }
 
     "fall back to the defaults for flags that are not booleans" in {
-      val back = readOk(format, Json.obj("id" -> "a", "name" -> "b", "superAdmins" -> "false", "refreshTokens" -> "true"))
-      back.superAdmins mustBe true
+      val back = readOk(format, Json.obj("id" -> "a", "name" -> "b", "superAdmins" -> "true", "refreshTokens" -> "true"))
+      back.superAdmins mustBe false
       back.refreshTokens mustBe false
     }
 

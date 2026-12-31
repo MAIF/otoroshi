@@ -11,7 +11,7 @@ import otoroshi.env.Env
 import otoroshi.models.{TeamAccess, TenantAccess, UserRight, UserRights, *}
 import otoroshi.security.IdGenerator
 import otoroshi.utils.{JsonPathValidator, JsonValidator}
-import otoroshi.utils.http.MtlsConfig
+import otoroshi.utils.http.{MtlsConfig, Redirections}
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.*
@@ -40,6 +40,40 @@ object GenericOauth2ModuleConfig extends FromJson[AuthModuleConfig] {
       }
 
     override def writes(o: GenericOauth2ModuleConfig) = o.asJson
+  }
+
+  // the modules stored before the `superAdmins` field existed (1.5) give super admin rights to all their users. The field
+  // is false when missing, so they get an explicit true to keep doing so. Returns the keys of the modules it changed
+  def migrateSuperAdmins()(using env: Env, ec: ExecutionContext): Future[Seq[String]] = {
+    env.datastores.rawDataStore
+      .keys(env.datastores.authConfigsDataStore.key("*"))
+      .flatMap(_.toSeq.mapAsync(key => migrateSuperAdminsOf(key).map(changed => (key, changed))))
+      .map { results =>
+        val changed = results.collect { case (key, true) => key }
+        if (changed.nonEmpty) {
+          logger.warn(
+            s"some OAuth2 auth. modules were stored without the `superAdmins` field, and give super admin rights to all their users. The field is now true in: ${changed.mkString(", ")}"
+          )
+        }
+        changed
+      }
+      .recover { case e: Throwable =>
+        logger.error("error while migrating the super admins of the OAuth2 auth. modules, will retry at the next start", e)
+        Seq.empty
+      }
+  }
+
+  private def migrateSuperAdminsOf(key: String)(using env: Env, ec: ExecutionContext): Future[Boolean] = {
+    env.datastores.rawDataStore.get(key).flatMap { stored =>
+      stored.flatMap(raw => Try(Json.parse(raw.utf8String)).toOption) match {
+        case Some(module: JsObject)
+            if (module \ "type").asOpt[String].exists(typ => typ == "oauth2" || typ == "oauth2-global") &&
+              (module \ "superAdmins").asOpt[Boolean].isEmpty =>
+          env.datastores.rawDataStore
+            .set(key, (module ++ Json.obj("superAdmins" -> true)).stringify.byteString, None)
+        case _ => false.vfuture
+      }
+    }
   }
 
   override def fromJson(json: JsValue): Either[Throwable, AuthModuleConfig] =
@@ -95,7 +129,7 @@ object GenericOauth2ModuleConfig extends FromJson[AuthModuleConfig] {
           tags = (json \ "tags").asOpt[Seq[String]].getOrElse(Seq.empty[String]).toSeq,
           sessionCookieValues =
             (json \ "sessionCookieValues").asOpt(using SessionCookieValues.fmt).getOrElse(SessionCookieValues()),
-          superAdmins = (json \ "superAdmins").asOpt[Boolean].getOrElse(true), // for backward compatibility reasons
+          superAdmins = (json \ "superAdmins").asOpt[Boolean].getOrElse(false),
           rightsOverride = (json \ "rightsOverride")
             .asOpt[Map[String, JsArray]]
             .map(_.view.mapValues(UserRights.readFromArray).toMap)
@@ -411,7 +445,7 @@ case class GenericOauth2Module(authConfig: OAuth2ModuleConfig) extends AuthModul
   ): Future[Result] = {
     implicit val req = request
 
-    val redirect     = request.getQueryString("redirect")
+    val redirect     = Redirections.afterBackofficeLogin(request)
     val clientId     = authConfig.clientId
     val responseType = "code"
     val scope        = authConfig.scope // "openid profile email name"

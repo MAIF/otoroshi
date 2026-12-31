@@ -8,6 +8,7 @@ import otoroshi.models.*
 import otoroshi.security.IdGenerator
 import otoroshi.utils.{JsonPathValidator, JsonValidator}
 import otoroshi.utils.crypto.Signatures
+import otoroshi.utils.http.Redirections
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.{Format, JsArray, JsError, JsObject, JsString, JsSuccess, JsValue, Json}
@@ -417,7 +418,7 @@ case class Oauth1AuthModule(authConfig: Oauth1ModuleConfig) extends AuthModule {
         val parameters = strBodyToMap(result.body)
 
         if (parameters("oauth_callback_confirmed") == "true") {
-          val redirect    = request.getQueryString("redirect")
+          val redirect    = Redirections.afterBackofficeLogin(request)
           val hash        = env.sign(s"${authConfig.id}:::backoffice")
           val oauth_token = parameters("oauth_token")
           Redirect(
