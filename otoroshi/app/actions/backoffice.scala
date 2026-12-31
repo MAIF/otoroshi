@@ -72,6 +72,7 @@ case class BackOfficeActionContextAuth[A](request: Request[A], user: BackOfficeU
       (currentTenant.value == item.location.tenant.value || item.location.tenant == TenantId.all) && user.rights
         .canWriteTenant(item.location.tenant) && user.rights.canWriteTeams(currentTenant, item.location.teams) &&
       user.rights.canWriteKinds(item.location.tenant, item.location.teams, EntityKind.of(item)) &&
+      !ApiActionContext.isAdminApiEntity(item) &&
       (item match {
         case apikey: ApiKey => !PersonalAdminApikey.isPersonal(apikey) || PersonalAdminApikey.canWrite(user)
         case _              => true
