@@ -625,6 +625,23 @@ Prototype:
 }
 ```
 
+### Functions left to the super admins
+
+Some functions act on the host of Otoroshi and on its datastore, whatever the organization of the workflow: `core.system_call`, `core.file_*` and `core.store_*`. Only the super admins can create, change or test a workflow that uses one of them. The workflows that already use them still run, with a warning in the logs, and the admins of their organization can still delete them.
+
+Another list has the functions that no workflow can use. A workflow with one of them is refused when it is written, even by a super admin, and the call fails when an existing workflow runs. It is empty by default.
+
+```conf
+otoroshi.workflows.functions.superAdminOnly = "core.system_call,core.file_*,core.store_*"
+otoroshi.workflows.functions.denied = "core.system_call"
+```
+
+The environment variables are `OTOROSHI_WORKFLOWS_FUNCTIONS_SUPER_ADMIN_ONLY` and `OTOROSHI_WORKFLOWS_FUNCTIONS_DENIED`. The names can have wildcards, and an empty `superAdminOnly` leaves every function to everyone who can write a workflow.
+
+A workflow that calls another one with `core.workflow_call` does not need more rights than before, whatever the functions of the other one.
+
+The `${file:///path}` expressions of the deprecated `Workflow endpoint` plugin follow the rules of `core.file_read`: only the super admins can write an entity that uses them, and they are not read when the function is denied.
+
 ### Full List of Functions
 
 

@@ -26,6 +26,7 @@ import otoroshi.next.plugins.RateLimiter
 import otoroshi.next.proxy.NgProxyState
 import otoroshi.next.tunnel.{TunnelAgent, TunnelManager}
 import otoroshi.next.utils.Vaults
+import otoroshi.next.workflow.WorkflowFunctionsSettings
 import otoroshi.openapi.ClassGraphScanner
 import otoroshi.script.plugins.Plugins
 import otoroshi.script.{AccessValidatorRef, JobManager, ScriptCompiler, ScriptManager}
@@ -892,6 +893,20 @@ class Env(
       .toSet -- Set("http", "https")
 
   lazy val procNbr = Runtime.getRuntime.availableProcessors()
+
+  lazy val workflowFunctions: WorkflowFunctionsSettings = {
+    // a list, or its values separated by commas
+    def functions(name: String): Seq[String] = {
+      val value = configurationJson.at(s"otoroshi.workflows.functions.$name")
+      value
+        .asOpt[Seq[String]]
+        .orElse(value.asOpt[String].map(_.split(",").toSeq))
+        .getOrElse(Seq.empty)
+        .map(_.trim)
+        .filter(_.nonEmpty)
+    }
+    WorkflowFunctionsSettings(superAdminOnly = functions("superAdminOnly"), denied = functions("denied"))
+  }
 
   lazy val adminEntityValidators: Map[String, Seq[JsonValidator]] = configurationJson
     .select("otoroshi")

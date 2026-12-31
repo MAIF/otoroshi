@@ -768,6 +768,8 @@ case class CallNode(json: JsObject) extends Node {
               }
             }
         }
+      } else if (env.workflowFunctions.isDenied(functionName)) {
+        WorkflowError(s"function '${functionName}' is denied in task '${id}'", None, None, id.some).leftf
       } else {
         WorkflowFunction.get(functionName) match {
           case None           =>
