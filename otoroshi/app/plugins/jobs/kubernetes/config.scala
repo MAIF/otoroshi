@@ -158,6 +158,8 @@ case class KubernetesConfig(
     ingressEndpointPublishedService: Option[String],
     crds: Boolean,
     crdsOverride: Boolean,
+    // the namespaces, besides otoroshiNamespace, whose resources can take over an entity that comes from no resource
+    crdsAdoptionNamespaces: Seq[String],
     crdsKinds: KubernetesCrdsKinds,
     syncDaikokuApikeysOnly: Boolean,
     restartDependantDeployments: Boolean,
@@ -354,6 +356,7 @@ object KubernetesConfig {
           ingresses = (conf \ "ingresses").asOpt[Boolean].getOrElse(true),
           crds = (conf \ "crds").asOpt[Boolean].getOrElse(true),
           crdsOverride = (conf \ "crdsOverride").asOpt[Boolean].getOrElse(false),
+          crdsAdoptionNamespaces = (conf \ "crdsAdoptionNamespaces").asOpt[Seq[String]].getOrElse(Seq.empty),
           crdsKinds = KubernetesCrdsKinds.read(conf),
           kubeLeader = (conf \ "kubeLeader").asOpt[Boolean].getOrElse(false),
           restartDependantDeployments = (conf \ "restartDependantDeployments").asOpt[Boolean].getOrElse(false),
@@ -471,6 +474,7 @@ object KubernetesConfig {
           coreDnsAzure = (conf \ "coreDnsAzure").asOpt[Boolean].getOrElse(false),
           crds = (conf \ "crds").asOpt[Boolean].getOrElse(true),
           crdsOverride = (conf \ "crdsOverride").asOpt[Boolean].getOrElse(false),
+          crdsAdoptionNamespaces = (conf \ "crdsAdoptionNamespaces").asOpt[Seq[String]].getOrElse(Seq.empty),
           crdsKinds = KubernetesCrdsKinds.read(conf),
           kubeLeader = (conf \ "kubeLeader").asOpt[Boolean].getOrElse(false),
           restartDependantDeployments = (conf \ "restartDependantDeployments").asOpt[Boolean].getOrElse(false),
@@ -571,6 +575,7 @@ object KubernetesConfig {
         "useProxyState"                        -> false,
         "watch"                                -> true,
         "syncDaikokuApikeysOnly"               -> false,
+        "crdsAdoptionNamespaces"               -> Json.arr(),
         "kubeSystemNamespace"                  -> "kube-system",
         "coreDnsConfigMapName"                 -> "coredns",
         "coreDnsDeploymentName"                -> "coredns",
@@ -651,6 +656,7 @@ object KubernetesConfig {
       "crds",
       "crdsKinds",
       "syncDaikokuApikeysOnly",
+      "crdsAdoptionNamespaces",
       "restartDependantDeployments",
       "useProxyState",
       ">>>webhooks",
@@ -822,6 +828,12 @@ object KubernetesConfig {
       "bool",
       "Sync only daikoku apikeys",
       "If enabled, only the apikeys CRDs with daikoku integration token will be synced".some
+    )
+    ++ makeFormField(
+      "crdsAdoptionNamespaces",
+      "array",
+      "Adoption namespaces",
+      "The namespaces, besides the one of otoroshi, whose resources can take over an entity that was not made from a resource".some
     )
     ++ makeFormField(
       "restartDependantDeployments",
