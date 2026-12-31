@@ -226,7 +226,20 @@ class KubernetesClient(val config: KubernetesConfig, env: Env) {
     }
   }
 
-  def fetchNamespacesAndFilterLabels(): Future[Seq[KubernetesNamespace]] = {
+  // the names of the namespaces the jobs read: the ones of the list (* for all of them), that have the labels
+  def fetchSyncedNamespaces(): Future[Seq[String]] = {
+    if (config.namespacesLabels.isEmpty) {
+      config.namespaces.vfuture
+    } else {
+      fetchNamespaces().map { namespaces =>
+        filterNamespaceLabels(namespaces)
+          .map(_.name)
+          .filter(name => config.namespaces.contains("*") || config.namespaces.contains(name))
+      }
+    }
+  }
+
+  def fetchNamespaces(): Future[Seq[KubernetesNamespace]] = {
     val cli: WSRequest = client(s"/api/v1/namespaces")
     cli
       .addHttpHeaders(
@@ -235,9 +248,9 @@ class KubernetesClient(val config: KubernetesConfig, env: Env) {
       .get()
       .map { resp =>
         if (resp.status == 200) {
-          filterLabels((resp.json \ "items").as[JsArray].value.toSeq.map { item =>
+          (resp.json \ "items").as[JsArray].value.toSeq.map { item =>
             KubernetesNamespace(item)
-          })
+          }
         } else if (resp.status == 403) {
           KubernetesClientNotifications.registerForbiddenEntities("namespaces")
           resp.ignore()
@@ -248,7 +261,7 @@ class KubernetesClient(val config: KubernetesConfig, env: Env) {
           Seq.empty
         } else {
           resp.ignore()
-          if (logger.isDebugEnabled) logger.debug(s"fetchNamespacesAndFilterLabels: bad status ${resp.status}")
+          if (logger.isDebugEnabled) logger.debug(s"fetchNamespaces: bad status ${resp.status}")
           Seq.empty
         }
       }

@@ -14,13 +14,13 @@ import otoroshi.next.plugins.api.{
   NgbBackendCallContext
 }
 import otoroshi.next.proxy.NgProxyEngineError
-import otoroshi.plugins.jobs.kubernetes.{KubernetesCRDsJob, KubernetesConfig}
+import otoroshi.plugins.jobs.kubernetes.{KubernetesCRDsJob, KubernetesClient, KubernetesConfig}
 import otoroshi.script.JobContext
 import otoroshi.security.IdGenerator
 import otoroshi.utils.TypedMap
 import otoroshi.utils.config.ConfigUtils
 import otoroshi.utils.syntax.implicits.{BetterJsValue, BetterSyntax}
-import play.api.libs.json.{Format, JsError, JsResult, JsString, JsSuccess, JsValue, Json}
+import play.api.libs.json.{Format, JsError, JsObject, JsResult, JsString, JsSuccess, JsValue, Json}
 import play.api.mvc.Results
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -85,10 +85,40 @@ class KubernetesNamespaceScanBackend extends NgBackendCall {
       val jobCtx    = createJobContext(env)
       val k8sConfig = KubernetesConfig.theConfig(jobCtx)
 
-      initializeKubernetesResources(k8sConfig, jobCtx)
-
-      syncNamespaces(k8sConfig, jobCtx, scanConfig.namespaces)
+      scan(k8sConfig, jobCtx, scanConfig.namespaces)
     }
+  }
+
+  // scans the namespaces of the plugin that the kubernetes jobs can read, and leaves the entities of the others alone
+  def scan(k8sConfig: KubernetesConfig, jobCtx: JobContext, asked: Seq[String])(using
+      env: Env,
+      ec: ExecutionContext
+  ): Future[Either[NgProxyEngineError, BackendCallResponse]] = {
+    new KubernetesClient(k8sConfig, env).fetchSyncedNamespaces().flatMap { synced =>
+      val namespaces = namespacesToScan(asked, synced)
+      val ignored    = asked.filterNot(ns => ns == "*" || namespaces.contains(ns))
+      if (namespaces.isEmpty) {
+        BackendCallResponse(
+          NgPluginHttpResponse.fromResult(
+            Results.BadRequest(
+              Json.obj("error" -> "none of the namespaces to scan is in the kubernetes configuration of otoroshi")
+            )
+          ),
+          None
+        ).rightf
+      } else {
+        initializeKubernetesResources(k8sConfig, jobCtx)
+
+        syncNamespaces(k8sConfig, jobCtx, namespaces, ignored)
+      }
+    }
+  }
+
+  // the namespaces of the plugin among the ones the kubernetes jobs read
+  private def namespacesToScan(asked: Seq[String], synced: Seq[String]): Seq[String] = {
+    if (asked.contains("*")) synced
+    else if (synced.contains("*")) asked
+    else asked.filter(synced.contains)
   }
 
   private def createJobContext(env: Env): JobContext = {
@@ -120,7 +150,8 @@ class KubernetesNamespaceScanBackend extends NgBackendCall {
   private def syncNamespaces(
       k8sConfig: KubernetesConfig,
       jobCtx: JobContext,
-      namespaces: Seq[String]
+      namespaces: Seq[String],
+      ignored: Seq[String]
   )(using ec: ExecutionContext, env: Env): Future[Either[NgProxyEngineError, BackendCallResponse]] = {
     KubernetesCRDsJob
       .syncCRDs(
@@ -138,6 +169,8 @@ class KubernetesNamespaceScanBackend extends NgBackendCall {
                 syncReport
                   .map(_.toJson)
                   .getOrElse(Json.obj("result" -> "done"))
+                  .as[JsObject]
+                  .applyOnIf(ignored.nonEmpty)(_ ++ Json.obj("ignored_namespaces" -> ignored))
               )
           ),
           None

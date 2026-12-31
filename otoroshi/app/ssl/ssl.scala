@@ -158,6 +158,8 @@ case class Cert(
     location: otoroshi.models.EntityLocation = otoroshi.models.EntityLocation()
 ) extends otoroshi.models.EntityLocationSupport {
 
+  // printed in logs: without the private key
+  override def toString: String        = s"Cert($id, $name)"
   def json: JsValue                    = toJson
   def internalId: String               = id
   def theDescription: String           = description

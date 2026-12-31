@@ -196,15 +196,7 @@ class KubernetesIngressControllerJob extends Job {
   def getNamespaces(client: KubernetesClient, conf: KubernetesConfig)(using
       env: Env,
       ec: ExecutionContext
-  ): Future[Seq[String]] = {
-    if (conf.namespacesLabels.isEmpty) {
-      conf.namespaces.future
-    } else {
-      client.fetchNamespacesAndFilterLabels().map { namespaces =>
-        namespaces.map(_.name)
-      }
-    }
-  }
+  ): Future[Seq[String]] = client.fetchSyncedNamespaces()
 
   def handleWatch(config: KubernetesConfig, ctx: JobContext)(using env: Env, ec: ExecutionContext): Unit = {
     if (config.watch && !watchCommand.get() && lastWatchStopped.get()) {
@@ -650,7 +642,8 @@ object KubernetesIngressSyncJob {
                 logger.info("fetch ingresses")
                 client.fetchIngressesAndFilterLabels().flatMap { ingresses =>
                   logger.info("update ingresses")
-                  Source(ingresses.toList)
+                  // the oldest first: the id of a route belongs to the first ingress that has it
+                  Source(ingresses.sortBy(_.createdAt).toList)
                     .mapAsync(1) { ingressRaw =>
                       if (
                         shouldProcessIngress(
@@ -717,7 +710,7 @@ object KubernetesIngressSyncJob {
                           val host = rule.host.getOrElse("*")
                           rule.http.paths.map { path =>
                             val root = path.path.getOrElse("/")
-                            s"${ingress.namespace}-${ingress.name}-$host-$root".slugifyWithSlash
+                            (ingress.path, s"${ingress.namespace}-${ingress.name}-$host-$root".slugifyWithSlash)
                           }
                         }
                       }
@@ -728,14 +721,15 @@ object KubernetesIngressSyncJob {
                             service.metadata.get("otoroshi-provider").contains("kubernetes-ingress")
                           }
                           .map { service =>
-                            (service.metadata.getOrElse("kubernetes-ingress-id", "--"), service.id, service.name)
+                            val ingressId = service.metadata.getOrElse("kubernetes-ingress-id", "--")
+                            (service.metadata.get(KubernetesIds.pathKey), ingressId, service.id, service.name)
                           }
-                          .filterNot { case (ingressId, _, _) =>
-                            existingInKube.contains(ingressId)
+                          .filterNot { case (ingressPath, ingressId, _, _) =>
+                            existingInKube.exists { case (path, id) => id == ingressId && ingressPath.forall(_ == path) }
                           }
-                        logger.info(s"Deleting services: ${toDelete.map(_._3).mkString(", ")}")
+                        logger.info(s"Deleting services: ${toDelete.map(_._4).mkString(", ")}")
                         env.datastores.routeDataStore
-                          .deleteByIds(toDelete.map(_._2))
+                          .deleteByIds(toDelete.map(_._3))
                           .andThen { case Failure(e) =>
                             e.printStackTrace()
                           }
@@ -1137,8 +1131,11 @@ object KubernetesIngressToDescriptor {
                         }
                         newRoute
                       }
-                      .map { desc =>
-                        otoConfig.applyRoute(desc).some
+                      .flatMap { desc =>
+                        val customized = otoConfig.applyRoute(desc)
+                        // the metadata of the sync say which ingress the route comes from, the annotations keep them
+                        val newRoute   = customized.copy(metadata = customized.metadata ++ desc.metadata)
+                        unlessHeldByAnother(newRoute, id, s"$namespace/$name", logger)
                       }
                   }
                 }
@@ -1148,6 +1145,25 @@ object KubernetesIngressToDescriptor {
       }
       .runWith(Sink.seq)
       .map(_.flatten)
+  }
+
+  // the route of an ingress, unless its id is the one of a route of another ingress, or of any other route when this id
+  // comes from an annotation
+  private def unlessHeldByAnother(route: NgRoute, generatedId: String, path: String, logger: Logger)(using
+      env: Env,
+      ec: ExecutionContext
+  ): Future[Option[NgRoute]] = {
+    env.datastores.routeDataStore.findById(route.id).map {
+      case None         => route.some
+      case Some(stored) =>
+        stored.metadata.get(KubernetesIds.pathKey) match {
+          case Some(holder) if holder == path      => route.some
+          case None if route.id == generatedId     => route.some
+          case holder                              =>
+            logger.error(KubernetesIds.refusal(route.id, path, holder.getOrElse("(not from kubernetes)")))
+            None
+        }
+    }
   }
 
   def serviceToTargetsSync(

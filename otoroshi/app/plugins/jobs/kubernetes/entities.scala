@@ -12,6 +12,7 @@ import otoroshi.utils.syntax.implicits.*
 
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
+import scala.util.control.NoStackTrace
 
 trait KubernetesEntity {
   def raw: JsValue
@@ -29,6 +30,7 @@ trait KubernetesEntity {
   lazy val metaId: Option[String]           = annotations.get("io.otoroshi/id").orElse(annotations.get("otoroshi.io/id"))
   lazy val namespace: String                = (raw \ "metadata" \ "namespace").as[String]
   lazy val path: String                     = s"$namespace/$name"
+  lazy val createdAt: String                = (raw \ "metadata" \ "creationTimestamp").asOpt[String].getOrElse("")
   lazy val labels: Map[String, String]      = (raw \ "metadata" \ "labels").asOpt[Map[String, String]].getOrElse(Map.empty)
   lazy val annotations: Map[String, String] =
     (raw \ "metadata" \ "annotations").asOpt[Map[String, String]].getOrElse(Map.empty)
@@ -177,3 +179,33 @@ case class KubernetesSecret(raw: JsValue) extends KubernetesEntity {
 }
 
 case class OtoResHolder[T](raw: JsValue, typed: T) extends KubernetesEntity
+
+// an id a resource gives to its entity
+case class KubernetesIdClaim(id: String, path: String, createdAt: String)
+
+// the id of an entity is made from the namespace and the name of its resource, or comes from its annotations: two
+// resources can give the same one. It belongs to the resource the stored entity comes from, and to the oldest one when
+// there is none yet. The other resources are not synced as long as this entity exists
+object KubernetesIds {
+
+  val pathKey      = "kubernetes-path"
+  val namespaceKey = "kubernetes-namespace"
+
+  // the path of the resource that holds each id. stored: the paths of the resources of the stored entities, by id
+  def holders(claims: Seq[KubernetesIdClaim], stored: Map[String, String]): Map[String, String] =
+    claims.groupBy(_.id).map { case (id, sameId) =>
+      (id, stored.getOrElse(id, sameId.minBy(claim => (claim.createdAt, claim.path)).path))
+    }
+
+  def refusal(id: String, path: String, holder: String): String =
+    s"the resource $path is not synced: the id '$id' is the one of the resource $holder"
+
+  // whether an entity comes from one of the namespaces of a partial sync (onlyIn). A sync of all the namespaces of the
+  // configuration has none: the entities of the other namespaces are out of date for it
+  def isIn(onlyIn: Option[Seq[String]], metadata: Map[String, String]): Boolean =
+    onlyIn.forall(namespaces => namespaces.contains("*") || metadata.get(namespaceKey).exists(namespaces.contains))
+}
+
+class KubernetesIdHeldByAnother(id: String, path: String, holder: String)
+    extends RuntimeException(KubernetesIds.refusal(id, path, holder))
+    with NoStackTrace

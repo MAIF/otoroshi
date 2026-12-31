@@ -1058,6 +1058,28 @@ If `$KUBECONFIG` is defined, `endpoint`, `token` and `caCert` will be read from 
 
 you can find a more complete example of the configuration object [here](https://github.com/MAIF/otoroshi/blob/master/otoroshi/app/plugins/jobs/kubernetes/config.scala#L134-L163)
 
+### Choose the namespaces the job reads
+
+`namespaces` is the list of the namespaces the kubernetes jobs read, `["*"]` for all of them. `namespacesLabels` only keeps the ones that have all of these labels:
+
+```json
+{
+  "KubernetesConfig": {
+    "crds": true,
+    "namespaces": ["*"],
+    "namespacesLabels": { "otoroshi": "enabled" }
+  }
+}
+```
+
+With both settings, a namespace is read when it is in the list and has the labels. The entities that came from a namespace the jobs do not read anymore are deleted at the next sync. `labels` is another setting: the labels of the resources to read, in these namespaces.
+
+The `Kubernetes Namespace Scanner` plugin starts a sync of some namespaces when its route is called. It only reads the ones the configuration allows, the other ones are listed in `ignored_namespaces` in its report, and it does not delete the entities of the namespaces it does not scan.
+
+### Ids of the entities
+
+The id of an entity is made from the namespace and the name of its resource, unless the resource has an `otoroshi.io/id` annotation. Two resources can give the same id (`team/prod-api` and `team-prod/api`, for instance). The id then belongs to the resource the entity comes from (`kubernetes-path` in its metadata), or to the oldest resource when there is no entity yet. The other resource is not synced, and an error in the logs says which resource has the id. The same goes for the certificates imported from secrets, the ingresses and the routes of the Gateway API.
+
 ### Choose the kinds of entities the job reads
 
 By default, the job reads every kind of Otoroshi entity, in every namespace it watches. `crdsKinds` limits the kinds it reads, globally and by namespace, both at once if needed:
