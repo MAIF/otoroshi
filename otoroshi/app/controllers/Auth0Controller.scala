@@ -15,6 +15,7 @@ import otoroshi.models.{BackOfficeUser, CorsSettings, PrivateAppsUser, ServiceDe
 import otoroshi.next.models.{NgPluginInstance, NgRoute}
 import otoroshi.next.plugins.{MultiAuthModule, NgMultiAuthModuleConfig}
 import otoroshi.security.IdGenerator
+import otoroshi.utils.http.LogoutRedirection
 import otoroshi.utils.http.RequestImplicits.EnhancedRequestHeader
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.utils.{PasswordAttempts, RegexPool, TypedMap}
@@ -607,8 +608,12 @@ class AuthController(
       val cookiePrefOpt: Option[String] = req.queryString.get("cp").map(_.last)
       (redirectToOpt, hostOpt, cookiePrefOpt) match {
         case (Some(redirectTo), Some(host), Some(cp)) =>
+          val hash     = req.queryString.get("hash").map(_.last)
+          val location =
+            if (LogoutRedirection.isAllowed(redirectTo, hash, req.theDomain)) redirectTo
+            else otoroshi.controllers.routes.PrivateAppsController.home.url
           FastFuture.successful(
-            Redirect(redirectTo).discardingCookies(env.removePrivateSessionCookiesWithSuffix(host, cp)*)
+            Redirect(location).discardingCookies(env.removePrivateSessionCookiesWithSuffix(host, cp)*)
           )
         case _                                        =>
           Errors.craftResponseResult(

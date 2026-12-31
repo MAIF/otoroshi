@@ -1,8 +1,10 @@
 package otoroshi.next.plugins
 
 import com.comcast.ip4s.IpAddress
+import com.github.blemale.scaffeine.Scaffeine
 import org.apache.pekko.stream.Materializer
 import otoroshi.env.Env
+import otoroshi.next.models.NgRoute
 import otoroshi.next.plugins.api.*
 import otoroshi.utils.{IpAddressMatcher, IpAddresses, RegexPool}
 import otoroshi.utils.http.RequestImplicits.*
@@ -13,7 +15,6 @@ import play.api.mvc.{Result, Results}
 
 import java.net.InetAddress
 import java.util.concurrent.atomic.AtomicLong
-import scala.collection.concurrent.TrieMap
 import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Success, Try}
@@ -253,30 +254,47 @@ final class RollingWindowCounter {
 
 object Fail2BanState {
   // TODO (distributed): replace by Redis-backed counters & bans if you need cluster-wide behavior
-  private val counters    = new TrieMap[String, RollingWindowCounter]()
-  private val bannedUntil = new TrieMap[String, Long]()
 
-  def counterFor(ip: String): RollingWindowCounter =
-    counters.getOrElseUpdate(ip, new RollingWindowCounter())
+  // a counter and the longest detection window it is used with
+  private case class Counted(counter: RollingWindowCounter, window: FiniteDuration)
 
-  def ban(ip: String, untilMs: FiniteDuration): Unit = bannedUntil.put(ip, untilMs.toMillis)
+  // a counter is useless once its window is over, a ban once its deadline is passed. the bans are kept apart, so that
+  // many identifiers failing at the same time do not take the place of the bans
+  private val counters    = Scaffeine()
+    .expireAfter[String, Counted](
+      create = (_, counted) => counted.window,
+      update = (_, counted, _) => counted.window,
+      read = (_, counted, _) => counted.window
+    )
+    .maximumSize(100000)
+    .build[String, Counted]()
+  private val bannedUntil = Scaffeine()
+    .expireAfter[String, Long](
+      create = (_, deadline) => untilDeadline(deadline),
+      update = (_, deadline, _) => untilDeadline(deadline),
+      read = (_, _, remaining) => remaining
+    )
+    .maximumSize(200000)
+    .build[String, Long]()
 
-  def isBanned(ip: String, nowMs: Long): Boolean = {
-    bannedUntil.get(ip) match {
-      case None     => false
-      case Some(ts) => {
-        if (nowMs > ts) {
-          bannedUntil.remove(ip)
-          false
-        } else {
-          true
-        }
-      }
-    }
+  private def untilDeadline(deadline: Long): FiniteDuration = math.max(0L, deadline - System.currentTimeMillis()).millis
+
+  // the identifier comes from an expression of the route: the routes of an organization can share it, not the ones of
+  // two organizations
+  def keyOf(route: NgRoute, identifier: String): String = s"${route.location.tenant.value}::$identifier"
+
+  def counterFor(key: String, window: FiniteDuration): RollingWindowCounter = {
+    val counted = counters.get(key, _ => Counted(new RollingWindowCounter(), window))
+    if (window > counted.window) counters.put(key, counted.copy(window = window))
+    counted.counter
   }
 
-  def remainingBanSeconds(ip: String, nowMs: Long): Long = {
-    bannedUntil.get(ip).map(deadline => math.max(0L, (deadline - nowMs) / 1000L)).getOrElse(0L)
+  def ban(key: String, untilMs: FiniteDuration): Unit = bannedUntil.put(key, untilMs.toMillis)
+
+  def isBanned(key: String, nowMs: Long): Boolean = bannedUntil.getIfPresent(key).exists(_ >= nowMs)
+
+  def remainingBanSeconds(key: String, nowMs: Long): Long = {
+    bannedUntil.getIfPresent(key).map(deadline => math.max(0L, (deadline - nowMs) / 1000L)).getOrElse(0L)
   }
 }
 
@@ -314,6 +332,7 @@ class Fail2BanPlugin extends NgAccessValidator with NgRequestTransformer {
       .cachedConfig(internalName)(Fail2BanConfig.format)
       .getOrElse(Fail2BanConfig.default)
     val ip   = conf.identifier.evaluateEl(ctx.attrs)
+    val key  = Fail2BanState.keyOf(ctx.route, ip)
 
     val now = System.currentTimeMillis()
 
@@ -330,8 +349,8 @@ class Fail2BanPlugin extends NgAccessValidator with NgRequestTransformer {
           )
         )
         .vfuture
-    } else if (Fail2BanState.isBanned(ip, now)) {
-      val remain = Fail2BanState.remainingBanSeconds(ip, now)
+    } else if (Fail2BanState.isBanned(key, now)) {
+      val remain = Fail2BanState.remainingBanSeconds(key, now)
       val body   = Json.obj(
         "error"            -> "temporary_ban",
         "message"          -> s"You are temporarily banned due to too many failed requests.",
@@ -361,11 +380,12 @@ class Fail2BanPlugin extends NgAccessValidator with NgRequestTransformer {
 
       if (conf.isUrlInScope(pathAndQuery) && conf.isFailedStatus(status)) {
         val now     = System.currentTimeMillis()
-        val counter = Fail2BanState.counterFor(ip)
+        val key     = Fail2BanState.keyOf(ctx.route, ip)
+        val counter = Fail2BanState.counterFor(key, conf.detectTimeMs)
         val n       = counter.increment(now, conf.detectTimeMs.toMillis)
         ctx.attrs.put(Fail2BanPlugin.Fail2BanAlreadyCountedKey -> true)
         if (n >= conf.maxRetry) {
-          Fail2BanState.ban(ip, (now + conf.banTimeMs.toMillis).millis)
+          Fail2BanState.ban(key, (now + conf.banTimeMs.toMillis).millis)
           counter.reset()
         }
       }
@@ -389,11 +409,12 @@ class Fail2BanPlugin extends NgAccessValidator with NgRequestTransformer {
       val status       = ctx.otoroshiResponse.status
       if (conf.isUrlInScope(pathAndQuery) && conf.isFailedStatus(status)) {
         val now     = System.currentTimeMillis()
-        val counter = Fail2BanState.counterFor(ip)
+        val key     = Fail2BanState.keyOf(ctx.route, ip)
+        val counter = Fail2BanState.counterFor(key, conf.detectTimeMs)
         val n       = counter.increment(now, conf.detectTimeMs.toMillis)
         ctx.attrs.put(Fail2BanPlugin.Fail2BanAlreadyCountedKey -> true)
         if (n >= conf.maxRetry) {
-          Fail2BanState.ban(ip, (now + conf.banTimeMs.toMillis).millis)
+          Fail2BanState.ban(key, (now + conf.banTimeMs.toMillis).millis)
           counter.reset()
         }
       }
@@ -420,10 +441,11 @@ class Fail2BanPlugin extends NgAccessValidator with NgRequestTransformer {
         val ctxStatusPass = ctxStatus.isDefined && conf.isUrlInScope(pathAndQuery) && conf.isFailedStatus(ctxStatus.get)
         if (ctxStatusPass || ctxTrigger.isDefined) {
           val now     = System.currentTimeMillis()
-          val counter = Fail2BanState.counterFor(ip)
+          val key     = Fail2BanState.keyOf(ctx.route, ip)
+          val counter = Fail2BanState.counterFor(key, conf.detectTimeMs)
           val n       = counter.increment(now, conf.detectTimeMs.toMillis)
           if (n >= conf.maxRetry) {
-            Fail2BanState.ban(ip, (now + conf.banTimeMs.toMillis).millis)
+            Fail2BanState.ban(key, (now + conf.banTimeMs.toMillis).millis)
             counter.reset()
           }
         }

@@ -1114,8 +1114,8 @@ class JwtVerifierEntityFormatSpec extends EntityFormatSpec {
       val key   = s"spec-cached-${System.nanoTime()}"
       var calls = 0
       def verify: Try[com.auth0.jwt.interfaces.DecodedJWT] = { calls += 1; Failure(new RuntimeException("invalid")) }
-      JwtVerifier.cachedVerification(key, verificationSettings)(verify)
-      JwtVerifier.cachedVerification(key, verificationSettings)(verify)
+      JwtVerifier.cachedVerification(key, HSAlgoSettings(512, "secret"), verificationSettings)(verify)
+      JwtVerifier.cachedVerification(key, HSAlgoSettings(512, "secret"), verificationSettings)(verify)
       calls mustBe 1
     }
 
@@ -1124,9 +1124,49 @@ class JwtVerifierEntityFormatSpec extends EntityFormatSpec {
       val settings = VerificationSettings(fields = Map("aud" -> "${req.host}"))
       var calls    = 0
       def verify: Try[com.auth0.jwt.interfaces.DecodedJWT] = { calls += 1; Failure(new RuntimeException("invalid")) }
-      JwtVerifier.cachedVerification(key, settings)(verify)
-      JwtVerifier.cachedVerification(key, settings)(verify)
+      JwtVerifier.cachedVerification(key, HSAlgoSettings(512, "secret"), settings)(verify)
+      JwtVerifier.cachedVerification(key, HSAlgoSettings(512, "secret"), settings)(verify)
       calls mustBe 2
+    }
+
+    "keep a verdict for the keys and the claims it was given with" in {
+      val key   = s"spec-settings-${System.nanoTime()}"
+      var calls = 0
+      def verify: Try[com.auth0.jwt.interfaces.DecodedJWT] = { calls += 1; Failure(new RuntimeException("invalid")) }
+      val algo  = HSAlgoSettings(512, "secret")
+      JwtVerifier.cachedVerification(key, algo, verificationSettings)(verify)
+      JwtVerifier.cachedVerification(key, algo.copy(secret = "other"), verificationSettings)(verify)
+      calls mustBe 2
+      JwtVerifier.cachedVerification(key, algo, VerificationSettings(fields = Map("aud" -> "other")))(verify)
+      calls mustBe 3
+      JwtVerifier.cachedVerification(key, HSAlgoSettings(512, "secret"), verificationSettings)(verify)
+      calls mustBe 3
+    }
+
+    "verify again a token that expired since its verdict" in {
+      def token(expiresIn: Long): Try[com.auth0.jwt.interfaces.DecodedJWT] = Try(
+        com.auth0.jwt.JWT.decode(
+          com.auth0.jwt.JWT
+            .create()
+            .withExpiresAt(java.time.Instant.now().plusSeconds(expiresIn))
+            .sign(com.auth0.jwt.algorithms.Algorithm.HMAC256("secret"))
+        )
+      )
+      def callsFor(expiresIn: Long): Int = {
+        val key   = s"spec-expired-${System.nanoTime()}"
+        var calls = 0
+        (1 to 2).foreach { _ =>
+          JwtVerifier.cachedVerification(key, HSAlgoSettings(256, "secret"), verificationSettings) {
+            calls += 1
+            token(expiresIn)
+          }
+        }
+        calls
+      }
+      callsFor(60) mustBe 1
+      // in the leeway
+      callsFor(-5) mustBe 1
+      callsFor(-15) must be > 1
     }
   }
 }

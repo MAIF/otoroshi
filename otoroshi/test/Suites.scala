@@ -130,6 +130,7 @@ class UnitTests
       new ApiBusinessRulesSpec(),
       new plugins.HttpSignatureRfc9421Spec(),
       new plugins.ForwardedHeaderSpec(),
+      new plugins.Fail2BanStateSpec(),
       new TrustedProxiesSpec(),
       new ProxyProtocolSpec(),
       new WebAuthnSpec(),

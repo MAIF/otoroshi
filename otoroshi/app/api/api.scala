@@ -280,6 +280,8 @@ trait ResourceAccessApi[T <: EntityLocationSupport] {
       case Left(err)         => JsError(err)
       case Right(None)       => readEntity()
       case Right(Some(user)) if grantsMore(user) => JsError("you can't grant rights you don't have yourself")
+      case Right(Some(user)) if ApiActionContext.writesUnvalidatedAdminApikey(json, singularName, user) =>
+        JsError(ApiActionContext.unvalidatedAdminApikeyError)
       case Right(Some(user)) => {
         val envValidators: Seq[JsonValidator]  =
           env.adminEntityValidators.getOrElse("all", Seq.empty[JsonValidator]) ++ env.adminEntityValidators

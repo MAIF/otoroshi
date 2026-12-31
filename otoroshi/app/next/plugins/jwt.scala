@@ -1,5 +1,6 @@
 package otoroshi.next.plugins
 
+import org.apache.pekko.http.scaladsl.model.Uri
 import org.apache.pekko.stream.Materializer
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
@@ -44,7 +45,7 @@ import otoroshi.ssl.DynamicSSLEngineProvider
 import otoroshi.ssl.pki.models.GenKeyPairQuery
 import otoroshi.utils.TypedMap
 
-import java.net.URLEncoder
+import java.net.{URLDecoder, URLEncoder}
 import java.nio.charset.StandardCharsets
 import java.security.KeyPair
 import java.security.interfaces.{RSAPrivateKey, RSAPublicKey}
@@ -1284,6 +1285,25 @@ object OAuth2TokenExchange {
   val exchangeCache = Scaffeine()
     .maximumSize(1000)
     .build[String, (String, Long)]()
+
+  def withoutToken(request: NgPluginHttpRequest, source: JwtTokenLocation): NgPluginHttpRequest = source match {
+    case InHeader(name, _)  => request.copy(headers = request.headers.filterNot(_._1.equalsIgnoreCase(name)))
+    case InCookie(name)     => request.copy(cookies = request.cookies.filterNot(_.name == name))
+    case InQueryParam(name) => request.copy(url = withoutQueryParam(request.url, name))
+  }
+
+  // the other parameters are kept as they were sent
+  private def withoutQueryParam(url: String, name: String): String = {
+    val uri = Uri(url)
+    uri.rawQueryString match {
+      case None      => url
+      case Some(raw) =>
+        val kept = raw.split("&").toSeq.filterNot { param =>
+          Try(URLDecoder.decode(param.takeWhile(_ != '='), StandardCharsets.UTF_8)).toOption.contains(name)
+        }
+        uri.copy(rawQueryString = Some(kept.mkString("&")).filter(_.nonEmpty)).toString()
+    }
+  }
 }
 
 class OAuth2TokenExchange extends NgAccessValidator with NgRequestTransformer {
@@ -1314,6 +1334,9 @@ class OAuth2TokenExchange extends NgAccessValidator with NgRequestTransformer {
   override def configSchema: Option[JsObject] = OAuth2TokenExchangeConfig.configSchema
 
   private val ExchangedTokenKey = TypedKey[String]("otoroshi.next.plugins.OAuth2TokenExchange.ExchangedToken")
+  // where the token of the caller was found
+  private val SubjectTokenSourceKey =
+    TypedKey[JwtTokenLocation]("otoroshi.next.plugins.OAuth2TokenExchange.SubjectTokenSource")
 
   override def access(ctx: NgAccessContext)(using env: Env, ec: ExecutionContext): Future[NgAccess] = {
     val config = ctx
@@ -1349,6 +1372,7 @@ class OAuth2TokenExchange extends NgAccessValidator with NgRequestTransformer {
                       )
                       .vfuture
                   case Some((source, token)) =>
+                    ctx.attrs.put(SubjectTokenSourceKey -> source)
                     verifier
                       .copy(source = source)
                       .verifyGen[NgAccess](
@@ -1385,7 +1409,8 @@ class OAuth2TokenExchange extends NgAccessValidator with NgRequestTransformer {
                         customResult.getOrElse(Results.Unauthorized(Json.obj("error" -> "token not found")))
                       )
                       .vfuture
-                  case Some((_, token)) =>
+                  case Some((source, token)) =>
+                    ctx.attrs.put(SubjectTokenSourceKey -> source)
                     performTokenExchange(token, config, m.asInstanceOf[OAuth2ModuleConfig], ctx.attrs).map {
                       case Left(result) => NgAccess.NgDenied(customResult.getOrElse(result))
                       case Right(_)     => NgAccess.NgAllowed
@@ -1503,9 +1528,14 @@ class OAuth2TokenExchange extends NgAccessValidator with NgRequestTransformer {
   )(using env: Env, ec: ExecutionContext, mat: Materializer): Future[Either[Result, NgPluginHttpRequest]] = {
     ctx.attrs.get(ExchangedTokenKey) match {
       case Some(exchangedToken) =>
+        // the exchanged token takes the place of the one of the caller, wherever that one was
+        val request = ctx.attrs
+          .get(SubjectTokenSourceKey)
+          .map(source => OAuth2TokenExchange.withoutToken(ctx.otoroshiRequest, source))
+          .getOrElse(ctx.otoroshiRequest)
         Right(
-          ctx.otoroshiRequest.copy(
-            headers = ctx.otoroshiRequest.headers
+          request.copy(
+            headers = request.headers
               .filterNot(_._1.equalsIgnoreCase("Authorization")) + ("Authorization" -> s"Bearer $exchangedToken")
           )
         ).vfuture

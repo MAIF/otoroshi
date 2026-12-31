@@ -186,6 +186,8 @@ The rights of the apikey are not written in it: they are the rights a session of
 * a **local admin** gets an apikey with its own rights, capped by its rights policy if it has one. Changing the rights of the admin takes effect on the next call of the apikey. The apikey belongs to this very admin: once the admin is deleted, the apikey cannot do anything, even if an admin is created again with the same username
 * a **user of an auth module** gets an apikey only with a rights policy giving it rights (`replace` mode, for this auth module): the rights the auth module gives at login are not stored anywhere, and a call made with an apikey has no login. The apikey has the rights of the policy. Changing or deleting the policy takes effect on the next call of the apikey, and an apikey whose owner has no such policy anymore cannot do anything
 
+The entity validators of the owner (the ones of the local admin, or the ones its auth module gives to the user) apply to the entities written with the apikey too.
+
 The owner of an apikey is an email given by a source: a local admin and a user of an auth module with the same email have two different apikeys, and do not see the apikey of one another.
 
 The secret of a personal admin apikey gives the rights of its owner, today's and tomorrow's: only its owner and the super admins can read it, and only the super admins can write it through the admin api. An apikey bypasses the second factor of its owner (the webauthn device of a local admin, the MFA of an identity provider): rotate its secret, or delete it, when it may have leaked.

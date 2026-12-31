@@ -854,6 +854,10 @@ case class TransformSettings(location: JwtTokenLocation, mappingSettings: Mappin
 }
 
 object VerificationSettings extends FromJson[VerificationSettings] {
+
+  // the clock skew accepted on the dates of a token
+  val leewaySeconds: Long = 10L
+
   override def fromJson(json: JsValue): Either[Throwable, VerificationSettings] =
     Try {
       Right(
@@ -896,7 +900,7 @@ case class VerificationSettings(fields: Map[String, String] = Map.empty, arrayFi
       .foldLeft(
         JWT
           .require(algorithm)
-          .acceptLeeway(10)
+          .acceptLeeway(VerificationSettings.leewaySeconds)
       ) {
         case (a, b) if b._1 == RegisteredClaims.AUDIENCE                          => a.withAudience(b._2)
         case (a, b) if b._1 == RegisteredClaims.ISSUER                            => a.withIssuer(b._2)
@@ -1453,7 +1457,7 @@ sealed trait JwtVerifier extends AsJson {
               case v: LocalJwtVerifier  => descOpt.map(_.id).getOrElse(request.id.toString)
             }
             val key                = JwtVerifier.verificationCacheKey(id, token)
-            val verificationResult = JwtVerifier.cachedVerification(key, strategy.verificationSettings) {
+            val verificationResult = JwtVerifier.cachedVerification(key, algoSettings, strategy.verificationSettings) {
               Try(verification.build().verify(token))
             }
             verificationResult match {
@@ -1771,7 +1775,7 @@ sealed trait JwtVerifier extends AsJson {
               case v: LocalJwtVerifier  => descOpt.map(_.id).getOrElse(request.id.toString)
             }
             val key                = JwtVerifier.verificationCacheKey(id, token)
-            val verificationResult = JwtVerifier.cachedVerification(key, strategy.verificationSettings) {
+            val verificationResult = JwtVerifier.cachedVerification(key, algoSettings, strategy.verificationSettings) {
               Try(verification.build().verify(token))
             }
             verificationResult match {
@@ -2465,17 +2469,30 @@ object JwtVerifier extends FromJson[JwtVerifier] {
   val signatureCache = Scaffeine()
     .expireAfterWrite(5.seconds)
     .maximumSize(500)
-    .build[String, Try[DecodedJWT]]()
+    .build[(String, AlgoSettings, VerificationSettings), Try[DecodedJWT]]()
 
   // the verdict is cached under the whole token: under its signature alone, a token with another payload and the same
   // signature got the verdict of the first one
   def verificationCacheKey(id: String, token: String): String = s"$id-${token.sha256}"
 
-  // claim checks written with the expression language depend on the request: their verdict is never cached
-  def cachedVerification(key: String, settings: VerificationSettings)(verify: => Try[DecodedJWT]): Try[DecodedJWT] = {
+  // the verdict depends on the keys and on the claim checks, not only on the id of the verifier: a local verifier has
+  // the id of its route, where several of them can be used. claim checks written with the expression language depend on
+  // the request: their verdict is never cached
+  def cachedVerification(key: String, algoSettings: AlgoSettings, settings: VerificationSettings)(
+      verify: => Try[DecodedJWT]
+  ): Try[DecodedJWT] = {
     if (settings.asJson.stringify.contains("${")) verify
-    else signatureCache.get(key, _ => verify)
+    else
+      signatureCache.get((key, algoSettings, settings), _ => verify) match {
+        // the token can expire while its verdict is kept
+        case Success(token) if isExpired(token) => verify
+        case verdict                            => verdict
+      }
   }
+
+  // with the leeway of VerificationSettings.asVerification
+  private def isExpired(token: DecodedJWT): Boolean =
+    Option(token.getExpiresAt).exists(_.getTime + VerificationSettings.leewaySeconds * 1000L < System.currentTimeMillis())
 
   val fmt = new Format[JwtVerifier] {
     override def writes(o: JwtVerifier): JsValue             = o.asJson

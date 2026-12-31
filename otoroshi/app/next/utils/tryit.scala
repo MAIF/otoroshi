@@ -1,5 +1,6 @@
 package otoroshi.next.utils
 
+import org.apache.pekko.http.scaladsl.model.Uri
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 import otoroshi.env.Env
@@ -9,8 +10,11 @@ import otoroshi.next.plugins.ForceHttpsTraffic
 import otoroshi.utils.http.ResponseImplicits.*
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.*
+import play.api.libs.typedmap.TypedMap
 import play.api.libs.ws.WSBodyWritables.given
 import play.api.libs.ws.WSCookie
+import play.api.mvc.request.{Cell, RemoteConnection, RequestAttrKey, RequestTarget}
+import play.api.mvc.{Cookie, Cookies, Headers, RequestHeader}
 
 import java.util.UUID
 import scala.concurrent.duration.DurationInt
@@ -107,9 +111,27 @@ object TryItRequest {
     }
 }
 
+// the request of a trial as the router will see it
+private class TryItRequestHeader(request: TryItRequest, hostname: String, uri: String) extends RequestHeader {
+  private val _target                       = RequestTarget(uri, uri.takeWhile(_ != '?'), Uri(uri).query().toMultiMap)
+  private val _connection                   = RemoteConnection("127.0.0.1", secure = false, None)
+  private val _headers                      =
+    Headers((request.headers.filterNot(_._1.equalsIgnoreCase("Host")) + ("Host" -> hostname)).toSeq*)
+  private val _attrs                        = TypedMap(
+    RequestAttrKey.Id      -> UUID.randomUUID().getMostSignificantBits,
+    RequestAttrKey.Cookies -> Cell(Cookies(request.cookies.map(c => Cookie(name = c.name, value = c.value))))
+  )
+  override def method: String               = request.method
+  override def version: String              = "HTTP/1.1"
+  override def connection: RemoteConnection = _connection
+  override def target: RequestTarget        = _target
+  override def attrs: TypedMap              = _attrs
+  override def headers: Headers             = _headers
+}
+
 // sends a trial request through a route and answers its response with the execution report of the call: the
-// backoffice tester and the try it endpoints of the admin api. The request is sent by this node, from 127.0.0.1, to
-// its own gateway port: the report lives in the proxy state of the node that handled the call
+// backoffice tester and the try it endpoints of the admin api. The request is sent by this node to its own
+// gateway port: the report lives in the proxy state of the node that handled the call
 object TryIt {
 
   // the frontend the trial calls: the one of the route, or of the route of the composition at frontend_idx
@@ -130,19 +152,37 @@ object TryIt {
       frontendOf(route, request).flatMap(_.domains.headOption).map(_.path).getOrElse("/")
     )
 
-  // `canRead` is the access of the caller: a client certificate it cannot read is not presented, and the report, which
-  // holds the full json of the route that handled the call, is only answered for a route it can read. None when the
-  // route has no domain to call
+  // the route the router will find for a trial is not always the one it was asked for: another one can serve the same
+  // domain and path
+  private def targetedRoute(request: TryItRequest, hostname: String, path: String)(using env: Env): Option[NgRoute] =
+    Try {
+      val attrs = otoroshi.utils.TypedMap.empty
+      // the matcher plugins of the routes read it
+      attrs.put(otoroshi.plugins.Keys.SnowFlakeKey -> env.snowflakeGenerator.nextIdStr())
+      env.proxyState.findRoute(new TryItRequestHeader(request, hostname, path), attrs)
+    }.toOption.flatten.map(_.route)
+
+  // the report of a call names the route that handled it
+  private def handledBy(report: JsValue)(using env: Env): Seq[NgRoute] =
+    (report \\ "found_route").toSeq.flatMap(_.select("id").asOpt[String]).flatMap(id => env.proxyState.route(id))
+
+  // `canRead` is the access of the caller: a client certificate it cannot read is not presented, a route it cannot read
+  // is not called, and the response with its report, which holds the full json of the route that handled the call, is
+  // only answered for a route it can read. `from` is the address of the caller, the one the route sees. None when the
+  // route has no domain to call, or when another one the caller cannot read would answer
   def run(
       route: Either[NgRouteComposition, NgRoute],
       request: TryItRequest,
+      from: String,
       canRead: EntityLocationSupport => Boolean
   )(using env: Env): Future[Option[JsObject]] = {
     given ec: ExecutionContext                      = env.otoroshiExecutionContext
     given mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
     frontendOf(route, request).flatMap(_.domains.map(_.domainLowerCase).headOption) match {
-      case None           => None.vfuture
-      case Some(hostname) =>
+      case None                                                                                               => None.vfuture
+      case Some(hostname) if targetedRoute(request, hostname, pathOf(route, request)).exists(r => !canRead(r)) =>
+        None.vfuture
+      case Some(hostname)                                                                                     =>
         val requestId  = UUID.randomUUID().toString
         env.proxyState.enableReportFor(requestId)
         val path       = pathOf(route, request)
@@ -151,6 +191,9 @@ object TryIt {
           "Otoroshi-Try-It-Request-Id" -> requestId,
           "Host"                       -> hostname
         )
+        // the route sees the address of the caller, not the one of this node, whatever the headers of the trial say
+        val fromHeader = env.clientAddressHeader
+        val fromValue  = if (fromHeader.isForwarded) s"""for="${if (from.contains(":")) s"[$from]" else from}"""" else from
         val isHttps    = route match {
           case Left(composition) => composition.plugins.hasPlugin[ForceHttpsTraffic]
           case Right(route)      => route.plugins.hasPlugin[ForceHttpsTraffic]
@@ -175,7 +218,9 @@ object TryIt {
           .akkaUrlWithTarget(url, target)
           .withFollowRedirects(false)
           .withMethod(request.method)
-          .addHttpHeaders(headers.toSeq*)
+          .addHttpHeaders(
+            (headers.filterNot(_._1.equalsIgnoreCase(fromHeader.name)) + (fromHeader.name -> fromValue)).toSeq*
+          )
           .withCookies(request.cookies*)
           .withRequestTimeout(1.minute)
         val respF      = request.body match {
@@ -185,20 +230,13 @@ object TryIt {
         val curl       =
           s"curl -X ${request.method} $url ${headers.map { case (key, value) => s"""-H "$key: $value"""" }.mkString(" ")}"
         respF.flatMap { resp =>
-          // the report carries the full json of the route that handled the call: only for a route the caller can read
-          val report: JsValue = env.proxyState
-            .report(requestId)
-            .map(_.json)
-            .filter(r =>
-              (r \\ "found_route").flatMap(_.select("id").asOpt[String]).forall { id =>
-                env.proxyState.route(id).forall(route => canRead(route))
-              }
-            )
-            .getOrElse(JsNull)
+          val report: JsValue = env.proxyState.report(requestId).map(_.json).getOrElse(JsNull)
+          val readable        = handledBy(report).forall(route => canRead(route))
           val status          = resp.status
           val respHeaders     = resp.headers.view.mapValues(_.last).toMap
           resp.bodyAsSource.runFold(ByteString.empty)(_ ++ _).map { respBodyRaw =>
-            Json
+            if (!readable) None
+            else Json
               .obj(
                 "status"       -> status,
                 "headers"      -> respHeaders,

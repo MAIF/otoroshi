@@ -96,6 +96,8 @@ An admin with `tenant.value = "*"` and full read/write on all teams is a **super
 
 The `adminEntityValidators` field allows restricting the values an admin can set when creating or modifying entities. It is a map where keys are entity types and values are lists of JSON validation rules. This is useful to enforce that certain admins can only create entities with specific metadata, tags, or other field constraints.
 
+The [personal admin apikey](../topics/user-rights.md#personal-admin-apikey) of an admin follows the same rules. They cannot be applied to the calls made with another apikey, so an admin with entity validators cannot create or modify an apikey that gives access to the admin API.
+
 ## Admin API
 
 ```

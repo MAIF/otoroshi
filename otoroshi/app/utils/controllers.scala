@@ -242,6 +242,8 @@ trait EntityHelper[Entity <: EntityLocationSupport, Error] {
     f match {
       case Left(err)         => Left(err.json)
       case Right(None)       => readEntity(json)
+      case Right(Some(user)) if ApiActionContext.writesUnvalidatedAdminApikey(json, singularName, user) =>
+        Left(ApiActionContext.unvalidatedAdminApikeyError.json)
       case Right(Some(user)) => {
         val envValidators: Seq[JsonValidator]  =
           env.adminEntityValidators.getOrElse("all", Seq.empty[JsonValidator]) ++ env.adminEntityValidators

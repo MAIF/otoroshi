@@ -3,8 +3,8 @@ package otoroshi.next.plugins
 import com.auth0.jwt.interfaces.DecodedJWT
 import otoroshi.env.Env
 import otoroshi.auth.OAuth2ModuleConfig
-import otoroshi.models.{ApiIdentifier, ApiKey, InHeader, InQueryParam, JwtTokenLocation, LocalJwtVerifier, RouteIdentifier}
-import otoroshi.next.models.{ApiRef, ApiSubscriptionEnabled, ApikeyAccessModeConfiguration, MtlsAccessModeConfiguration, OAuth2RemoteAccessModeConfiguration}
+import otoroshi.models.{ApiIdentifier, ApiKey, InHeader, InQueryParam, JwtTokenLocation, LocalJwtVerifier, RouteIdentifier, TenantId}
+import otoroshi.next.models.{ApiRef, ApiSubscriptionEnabled, ApikeyAccessModeConfiguration, MtlsAccessModeConfiguration, NgRoute, OAuth2RemoteAccessModeConfiguration}
 import otoroshi.next.plugins.api.*
 import otoroshi.security.{IdGenerator, OtoroshiClaim}
 import otoroshi.utils.Base64Codec
@@ -125,7 +125,8 @@ object ApikeyFromPlan {
       clientId: String,
       config: ApikeyFromPlanConfig,
       ctx: NgAccessContext,
-      extraMetadata: Map[String, String]
+      extraMetadata: Map[String, String],
+      persist: Boolean
   )(using
       env: Env,
       ec: ExecutionContext
@@ -169,7 +170,7 @@ object ApikeyFromPlan {
         planId <- config.planId
       } yield consumerMetadata(apiId, planId, mode)).getOrElse(Map.empty)
     )
-    if (config.createIfMissing) {
+    if (config.createIfMissing && persist) {
       apk.save()
       if (env.clusterConfig.mode.isWorker) {
         ClusterAgent.clusterSaveApikey(env, apk)(using ec, env.otoroshiMaterializer)
@@ -476,6 +477,41 @@ object ApikeyFromPlan {
       case _                           => false
     }
 
+  // the key can be the one of a consumer of this route: it is in the organization of the route, or it was minted for its
+  // plan or for the route itself (the keys used to be minted in the default organization)
+  private def belongsHere(apikey: ApiKey, config: ApikeyFromPlanConfig, route: NgRoute): Boolean =
+    apikey.location.tenant == route.location.tenant || ((config.apiId, config.planId) match {
+      case (Some(apiId), Some(planId)) => apikey.apiRef.exists(ref => ref.api == apiId && ref.plan == planId)
+      case _                           => mintedForConsumer(apikey) && apikey.authorizedOnRoute(route.id)
+    })
+
+  // the key of a consumer, or a new one. the client id made from the caller (its address, a claim of its token...) can be
+  // the same in every organization, unless it carries the id of an api: the new keys of the other organizations than the
+  // default one carry the id of theirs, and so does a key whose client id is already the one of another organization
+  private def findOrMint(
+      clientId: String,
+      config: ApikeyFromPlanConfig,
+      ctx: NgAccessContext,
+      extraMetadata: Map[String, String]
+  )(using
+      env: Env,
+      ec: ExecutionContext
+  ): ApiKey = {
+    val tenant   = ctx.route.location.tenant
+    val scopedId = s"${tenant.value}_$clientId"
+    val scoped   = env.proxyState.apikey(scopedId)
+    val plain    = env.proxyState.apikey(clientId)
+    scoped
+      .filter(key => belongsHere(key, config, ctx.route))
+      // a key of another api or of another plan is refused by the caller
+      .orElse(plain.filter(key => belongsHere(key, config, ctx.route) || belongsElsewhere(key, config)))
+      .getOrElse {
+        if (plain.isEmpty && (config.apiId.isDefined || tenant == TenantId.default))
+          apikeyFor(clientId, config, ctx, extraMetadata, persist = true)
+        else apikeyFor(scopedId, config, ctx, extraMetadata, persist = scoped.isEmpty)
+      }
+  }
+
   // resolves the apikey behind a client id. an existing one always wins, so that a revoked or
   // disabled apikey cannot be resurrected by minting a fresh one over it. otherwise the apikey is
   // built from the plan settings, and create_if_missing decides whether it reaches the datastore:
@@ -505,17 +541,11 @@ object ApikeyFromPlan {
         return resolveSubscribed(clientId, apiId, planId, ctx)
       case _                                                          =>
     }
-    //env.datastores.apiKeyDataStore
-    //  .findById(clientId)
-    //  .map {
-    env.proxyState.apikey(clientId).vfuture.map {
-        case Some(apikey)                   => apikey.some
-        case None                           => apikeyFor(clientId, config, ctx, extraMetadata).some
-      }
+    findOrMint(clientId, config, ctx, extraMetadata).vfuture
       .flatMap {
         // a key of another api or of another plan under the client id of a consumer of this plan (saved by hand
         // under that id): its settings are never enforced in place of the ones of the plan
-        case Some(apikey) if belongsElsewhere(apikey, config) => {
+        case apikey if belongsElsewhere(apikey, config) => {
           Alerts.send(
             RevokedApiKeyUsageAlert(
               env.snowflakeGenerator.nextIdStr(),
@@ -529,7 +559,7 @@ object ApikeyFromPlan {
           )
           Results.Unauthorized(Json.obj("error" -> "unknown_apikey")).vfuture
         }
-        case Some(apikey) if apikey.isActive() => {
+        case apikey if apikey.isActive() => {
           // identification only: the restrictions and the quotas of that apikey are enforced by
           // NgApiConsumerEnforcer, once every other access validator of the route has passed
           ctx.attrs.put(otoroshi.plugins.Keys.ApiKeyKey -> apikey)
@@ -538,7 +568,7 @@ object ApikeyFromPlan {
         // a persisted apikey can be disabled or reach its validUntil long after the plan minted it,
         // and it is still resolved here: the caller has to be turned away just like a revoked
         // credential would be, alert included
-        case Some(apikey)                      => {
+        case apikey                      => {
           Alerts.send(
             RevokedApiKeyUsageAlert(
               env.snowflakeGenerator.nextIdStr(),
@@ -552,7 +582,6 @@ object ApikeyFromPlan {
           )
           Results.Unauthorized(Json.obj("error" -> "unknown_apikey")).vfuture
         }
-        case None                              => Results.Unauthorized(Json.obj("error" -> "unknown_apikey")).vfuture
       }
   }
 }
