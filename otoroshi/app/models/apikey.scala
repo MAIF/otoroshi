@@ -1057,11 +1057,12 @@ object ApiKeyHelper {
     }
   }
 
-  private def isForAdminApi(apikey: ApiKey)(using env: Env): Boolean = {
-    apikey.clientId == env.backOfficeApiKeyClientId || apikey.authorizedEntities.exists {
-      case ServiceGroupIdentifier(id) => id == env.backOfficeGroupId
-      case other                      => other.id == env.backOfficeServiceId
-    }
+  private def isForAdminApi(apikey: ApiKey)(using env: Env): Boolean =
+    apikey.clientId == env.backOfficeApiKeyClientId || apikey.authorizedEntities.exists(isAdminApi)
+
+  def isAdminApi(entity: EntityIdentifier)(using env: Env): Boolean = entity match {
+    case ServiceGroupIdentifier(id) => id == env.backOfficeGroupId
+    case other                      => other.id == env.backOfficeServiceId
   }
 
   def extractApiKey(req: RequestHeader, descriptor: ServiceDescriptor, attrs: TypedMap)(using
