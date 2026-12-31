@@ -25,7 +25,8 @@ import play.api.mvc.{RequestHeader, Result, Results}
 import otoroshi.security.{IdGenerator, OtoroshiClaim}
 import otoroshi.storage.BasicStore
 import otoroshi.utils.TypedMap
-import otoroshi.ssl.DynamicSSLEngineProvider
+import otoroshi.utils.http.Audiences
+import otoroshi.ssl.{Cert, DynamicSSLEngineProvider}
 import otoroshi.utils.syntax.implicits.{BetterDecodedJWT, BetterJsLookupResult, BetterJsReadable, BetterJsValue, BetterSyntax}
 
 import java.security.Signature
@@ -1019,6 +1020,30 @@ object ApiKeyHelper {
 
   def decodeBase64(encoded: String): String = new String(OtoroshiClaim.decoder.decode(encoded), StandardCharsets.UTF_8)
 
+  // the key pair that can verify a token for this apikey: the one the apikey names in its metadata. When it names none,
+  // the `kid` of the token chooses it, among the ones of the tenant of the apikey and of the default one. Whoever signs
+  // the token writes this kid, so the apikeys of the admin api always have to name their key pair, and all of them when
+  // the instance asks for it
+  def jwtKeyPairOf(apikey: ApiKey, jwt: DecodedJWT)(using env: Env): Option[Cert] = {
+    val kid = Option(jwt.getKeyId)
+    apikey.metadata.get("jwt-sign-keypair") match {
+      case Some(id) if env.apikeyJwtPinnedKeyPairOnly || kid.forall(_ == id) =>
+        DynamicSSLEngineProvider.certificates.get(id)
+      case None if !env.apikeyJwtPinnedKeyPairOnly && !isForAdminApi(apikey) =>
+        kid.flatMap(id => DynamicSSLEngineProvider.certificates.get(id)).filter { cert =>
+          cert.location.tenant == TenantId.default || cert.location.tenant == apikey.location.tenant
+        }
+      case _                                                                 => None
+    }
+  }
+
+  private def isForAdminApi(apikey: ApiKey)(using env: Env): Boolean = {
+    apikey.clientId == env.backOfficeApiKeyClientId || apikey.authorizedEntities.exists {
+      case ServiceGroupIdentifier(id) => id == env.backOfficeGroupId
+      case other                      => other.id == env.backOfficeServiceId
+    }
+  }
+
   def extractApiKey(req: RequestHeader, descriptor: ServiceDescriptor, attrs: TypedMap)(using
       ec: ExecutionContext,
       env: Env
@@ -1186,12 +1211,8 @@ object ApiKeyHelper {
               .findAuthorizeKeyFor(clientId, descriptor.id)
               .flatMap {
                 case Some(apiKey) => {
-                  val possibleKeyPairId               = apiKey.metadata.get("jwt-sign-keypair")
-                  val kid                             = Option(jwt.getKeyId)
-                    .orElse(possibleKeyPairId)
-                    .filter(_ => descriptor.apiKeyConstraints.jwtAuth.keyPairSigned)
-                    .filter(id => if (possibleKeyPairId.isDefined) possibleKeyPairId.get == id else true)
-                    .flatMap(id => DynamicSSLEngineProvider.certificates.get(id))
+                  val kid                             =
+                    if (descriptor.apiKeyConstraints.jwtAuth.keyPairSigned) jwtKeyPairOf(apiKey, jwt) else None
                   val kp                              = kid.map(_.cryptoKeyPair)
                   val algorithmOpt: Option[Algorithm] = Option(jwt.getAlgorithm).collect {
                     case "HS256" if descriptor.apiKeyConstraints.jwtAuth.secretSigned =>
@@ -1799,12 +1820,8 @@ object ApiKeyHelper {
               .findAuthorizeKeyFor(clientId, descriptor.id)
               .flatMap {
                 case Some(apiKey) => {
-                  val possibleKeyPairId               = apiKey.metadata.get("jwt-sign-keypair")
-                  val kid                             = Option(jwt.getKeyId)
-                    .orElse(possibleKeyPairId)
-                    .filter(_ => descriptor.apiKeyConstraints.jwtAuth.keyPairSigned)
-                    .filter(id => if (possibleKeyPairId.isDefined) possibleKeyPairId.get == id else true)
-                    .flatMap(id => DynamicSSLEngineProvider.certificates.get(id))
+                  val kid                             =
+                    if (descriptor.apiKeyConstraints.jwtAuth.keyPairSigned) jwtKeyPairOf(apiKey, jwt) else None
                   val kp                              = kid.map(_.cryptoKeyPair)
                   val algorithmOpt: Option[Algorithm] = Option(jwt.getAlgorithm).collect {
                     case "HS256" if descriptor.apiKeyConstraints.jwtAuth.secretSigned =>
@@ -2301,13 +2318,8 @@ object ApiKeyHelper {
               case ApikeyTuple(_, None, Some(_), _, _) if !apikey.enabled                                           =>
                 (apikey.some, s"apikey ${apikeyTuple.clientId}' disabled".some).left
               case ApikeyTuple(_, None, Some(jwt), _, _)                                                            => {
-                val possibleKeyPairId               = apikey.metadata.get("jwt-sign-keypair")
-                val kid                             = Option(jwt.getKeyId)
-                  .filterNot(_ => env.apikeyJwtPinnedKeyPairOnly)
-                  .orElse(possibleKeyPairId)
-                  .filter(_ => constraints.jwtAuth.keyPairSigned)
-                  .filter(id => if (possibleKeyPairId.isDefined) possibleKeyPairId.get == id else true)
-                  .flatMap(id => DynamicSSLEngineProvider.certificates.get(id))
+                val kid                             =
+                  if (constraints.jwtAuth.keyPairSigned) jwtKeyPairOf(apikey, jwt) else None
                 val kp                              = kid.map(_.cryptoKeyPair)
                 val algorithmOpt: Option[Algorithm] = Option(jwt.getAlgorithm).collect {
                   case "HS256" if constraints.jwtAuth.secretSigned =>
@@ -2373,16 +2385,9 @@ object ApiKeyHelper {
                         .build
                     Try(verifier.verify(jwt))
                       .filter { token =>
-                        val aud = Option(token.getAudience).flatMap(
-                          _.asScala.headOption.filter(v => v.startsWith("http://") || v.startsWith("https://"))
-                        )
-                        if (aud.isDefined) {
-                          val currentUrl = req.theUrl
-                          val audience   = aud.get
-                          currentUrl.startsWith(audience)
-                        } else {
-                          true
-                        }
+                        val urls =
+                          Option(token.getAudience).map(_.asScala.toSeq).getOrElse(Seq.empty).filter(Audiences.isUrl)
+                        urls.isEmpty || urls.exists(url => Audiences.matches(url, req))
                       }
                       .filter { token =>
                         val xsrfToken       = token.getClaim("xsrfToken")

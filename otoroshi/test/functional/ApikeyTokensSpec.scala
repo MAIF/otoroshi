@@ -1,0 +1,213 @@
+package functional
+
+import com.auth0.jwt.JWT
+import com.auth0.jwt.algorithms.Algorithm
+import otoroshi.models.*
+import otoroshi.next.models.NgPluginInstance
+import otoroshi.next.plugins.api.NgPluginHelper
+import otoroshi.next.plugins.{ApikeyCalls, OverrideHost}
+import otoroshi.next.models.NgRoute
+import otoroshi.ssl.{Cert, DynamicSSLEngineProvider}
+import otoroshi.ssl.pki.models.GenCsrQuery
+import otoroshi.utils.http.Audiences
+import play.api.Configuration
+import play.api.mvc.RequestHeader
+import play.api.test.FakeRequest
+
+import java.security.interfaces.{RSAPrivateKey, RSAPublicKey}
+import scala.concurrent.duration.DurationInt
+
+trait ApikeyTokensSpecBase extends PluginsTestSpecBase {
+
+  protected def certificate(name: String, tenant: String): Cert = {
+    val cert = env.pki
+      .genSelfSignedCert(GenCsrQuery(hosts = Seq(s"$name.oto.tools"), subject = Some(s"CN=$name")))
+      .futureValue
+      .toOption
+      .get
+      .toCert
+      .copy(id = name, name = name, location = EntityLocation(TenantId(tenant), Seq(TeamId("default"))))
+      .enrich()
+    cert.save()(using env.otoroshiExecutionContext, env).futureValue mustBe true
+    var waited = 0
+    while (!DynamicSSLEngineProvider.certificates.contains(name) && waited < 60) {
+      await(250.millis)
+      waited += 1
+    }
+    DynamicSSLEngineProvider.certificates.contains(name) mustBe true
+    cert
+  }
+
+  protected def token(apikey: ApiKey, cert: Cert, audiences: String*): String = {
+    val keys = cert.cryptoKeyPair
+    JWT
+      .create()
+      .withKeyId(cert.id)
+      .withClaim("clientId", apikey.clientId)
+      .withAudience(audiences*)
+      .sign(
+        Algorithm.RSA256(keys.getPublic.asInstanceOf[RSAPublicKey], keys.getPrivate.asInstanceOf[RSAPrivateKey])
+      )
+  }
+
+  protected def keyPairOf(apikey: ApiKey, cert: Cert): Option[String] =
+    ApiKeyHelper.jwtKeyPairOf(apikey, JWT.decode(token(apikey, cert)))(using env).map(_.id)
+
+  protected def withApikey[A](id: String)(f: (NgRoute, ApiKey) => A): A = {
+    val route  = createRouteWithExternalTarget(
+      Seq(
+        NgPluginInstance(plugin = NgPluginHelper.pluginId[OverrideHost]),
+        NgPluginInstance(plugin = NgPluginHelper.pluginId[ApikeyCalls])
+      ),
+      id = id
+    ).futureValue
+    val apikey = ApiKey(
+      clientId = id,
+      clientSecret = "secret",
+      clientName = id,
+      authorizedEntities = Seq(RouteIdentifier(route.id))
+    )
+    createOtoroshiApiKey(apikey).futureValue
+    try f(route, apikey)
+    finally {
+      deleteOtoroshiApiKey(apikey).futureValue
+      deleteOtoroshiRoute(route).futureValue
+    }
+  }
+
+  protected def call(route: NgRoute, token: String, path: String): Int = ws
+    .url(s"http://127.0.0.1:$port$path")
+    .withHttpHeaders("Host" -> route.frontend.domains.head.domain, "Otoroshi-Token" -> token)
+    .get()
+    .futureValue
+    .status
+}
+
+// the tokens signed for an apikey: sbt "testOnly functional.ApikeyTokensSpec"
+class ApikeyTokensSpec extends ApikeyTokensSpecBase {
+
+  private val apikey = ApiKey(
+    clientId = "apikey-tokens",
+    clientSecret = "secret",
+    clientName = "apikey-tokens",
+    authorizedEntities = Seq(ServiceGroupIdentifier("default")),
+    location = EntityLocation(TenantId("apikey-tenant"), Seq(TeamId("default")))
+  )
+
+  private def named(key: ApiKey, cert: Cert): ApiKey =
+    key.copy(metadata = key.metadata + ("jwt-sign-keypair" -> cert.id))
+
+  "The key pair of the token of an apikey" should {
+
+    "come from the tenant of the apikey or from the default one, unless the apikey names it" in {
+      val default = certificate("apikey-tokens-default", "default")
+      val same    = certificate("apikey-tokens-same", "apikey-tenant")
+      val other   = certificate("apikey-tokens-other", "other-tenant")
+      keyPairOf(apikey, default) mustBe Some(default.id)
+      keyPairOf(apikey, same) mustBe Some(same.id)
+      keyPairOf(apikey, other) mustBe None
+      keyPairOf(named(apikey, other), other) mustBe Some(other.id)
+      keyPairOf(named(apikey, other), default) mustBe None
+    }
+
+    "be named by the apikeys of the admin api" in {
+      val cert = certificate("apikey-tokens-admin", "default")
+      Seq(
+        env.backOfficeApiKey,
+        apikey.copy(authorizedEntities = Seq(ServiceGroupIdentifier(env.backOfficeGroupId))),
+        apikey.copy(authorizedEntities = Seq(RouteIdentifier(env.backOfficeServiceId)))
+      ).foreach { key =>
+        keyPairOf(key, cert) mustBe None
+        keyPairOf(named(key, cert), cert) mustBe Some(cert.id)
+      }
+    }
+  }
+
+  "The audience of a token" should {
+
+    def request(uri: String, host: String = "api.oto.tools"): RequestHeader =
+      FakeRequest("GET", uri).withHeaders("Host" -> host)
+
+    def matches(audience: String, uri: String = "/", host: String = "api.oto.tools"): Boolean =
+      Audiences.matches(audience, request(uri, host))(using env)
+
+    "be the host of the request" in {
+      matches("http://api.oto.tools") mustBe true
+      matches("HTTP://API.oto.tools/", "/users?a=b") mustBe true
+      matches("http://api.oto") mustBe false
+      matches("http://api") mustBe false
+      matches("http://api.oto.tools.other.org") mustBe false
+      matches("http://someone@api.oto.tools") mustBe false
+      matches("https://api.oto.tools") mustBe false
+      matches("http://[::1]", host = "[::1]:8080") mustBe true
+      Seq("", "api.oto.tools", "/", "http:", "http://", "//api.oto.tools", "my-client").foreach { audience =>
+        withClue(s"'$audience' ") { matches(audience) mustBe false }
+      }
+    }
+
+    "only look at the port it gives" in {
+      matches("http://api.oto.tools", host = "api.oto.tools:8080") mustBe true
+      matches("http://api.oto.tools:8080", host = "api.oto.tools:8080") mustBe true
+      matches("http://api.oto.tools:80", host = "api.oto.tools") mustBe true
+      matches("http://api.oto.tools:80", host = "api.oto.tools:8080") mustBe false
+      matches("http://api.oto.tools:808", host = "api.oto.tools:8080") mustBe false
+    }
+
+    "hold the path of the request" in {
+      matches("http://api.oto.tools/users", "/users") mustBe true
+      matches("http://api.oto.tools/users", "/users?page=1") mustBe true
+      matches("http://api.oto.tools/users", "/users/1") mustBe true
+      matches("http://api.oto.tools/users/", "/users/1") mustBe true
+      matches("http://api.oto.tools/caf%c3%a9", "/caf%C3%A9/1") mustBe true
+      matches("http://api.oto.tools/users", "/users-admin") mustBe false
+      matches("http://api.oto.tools/users", "/") mustBe false
+      matches("http://api.oto.tools/users", "/users/../admin") mustBe false
+      matches("http://api.oto.tools/users", "/users/%2e%2e/admin") mustBe false
+      matches("http://api.oto.tools/users", "/users/..;a=b/admin") mustBe false
+      matches("http://api.oto.tools/users?a=b", "/users?a=b") mustBe true
+      matches("http://api.oto.tools/users?a=b", "/users?a=bc") mustBe false
+    }
+  }
+
+  "A route" should {
+
+    "take the tokens made for its url only" in {
+      withApikey("apikey-tokens-route") { (route, key) =>
+        val cert   = certificate("apikey-tokens-route", "default")
+        val domain = route.frontend.domains.head.domain
+        call(route, token(key, cert), "/api") mustBe 200
+        call(route, token(key, cert, "my-client"), "/api") mustBe 200
+        call(route, token(key, cert, s"http://$domain/api"), "/api") mustBe 200
+        call(route, token(key, cert, "http://other.oto.tools", s"http://$domain"), "/api") mustBe 200
+        call(route, token(key, cert, "my-client", "http://other.oto.tools"), "/api") must not be 200
+        call(route, token(key, cert, s"http://$domain/ap"), "/api") must not be 200
+        call(route, token(key, cert, s"http://${domain.dropRight(1)}"), "/api") must not be 200
+        call(route, token(key, cert), "/.well-known/otoroshi/me") mustBe 200
+      }
+    }
+  }
+}
+
+// sbt "testOnly functional.ApikeyPinnedTokensSpec"
+class ApikeyPinnedTokensSpec extends ApikeyTokensSpecBase {
+
+  override def configurationSpec: Configuration = Configuration(
+    "otoroshi.options.apikeyJwtPinnedKeyPairOnly" -> true
+  )
+
+  "An instance that asks for named key pairs" should {
+
+    "ask for them wherever the token of an apikey is read" in {
+      withApikey("apikey-pinned-tokens") { (route, key) =>
+        val cert = certificate("apikey-pinned-tokens", "default")
+        call(route, token(key, cert), "/api") must not be 200
+        call(route, token(key, cert), "/.well-known/otoroshi/me") must not be 200
+        val named = key.copy(metadata = Map("jwt-sign-keypair" -> cert.id))
+        env.datastores.apiKeyDataStore.set(named)(using env.otoroshiExecutionContext, env).futureValue
+        await(3.seconds)
+        call(route, token(key, cert), "/api") mustBe 200
+        call(route, token(key, cert), "/.well-known/otoroshi/me") mustBe 200
+      }
+    }
+  }
+}
