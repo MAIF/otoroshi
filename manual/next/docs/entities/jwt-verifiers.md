@@ -237,7 +237,7 @@ Verifies the token, re-signs it, and transforms its content.
 | `verificationSettings` | object | Same as pass-through verification |
 | `algoSettings` | object | Algorithm settings for re-signing |
 | `transformSettings.location` | object | Where to place the transformed token |
-| `transformSettings.mappingSettings.map` | object | Rename token fields (old name -> new name) |
+| `transformSettings.mappingSettings.map` | object | Rename token fields (old name -> new name). The values are copied as they are |
 | `transformSettings.mappingSettings.values` | object | Add new fields with static or dynamic values |
 | `transformSettings.mappingSettings.remove` | array of string | Fields to remove from the token |
 
