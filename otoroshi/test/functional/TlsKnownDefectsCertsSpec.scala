@@ -293,7 +293,8 @@ class TlsKnownDefectsCertsSpec extends OtoroshiSpec with ToFix {
         clientCertKey = None,
         trust = false,
         namespaces = Seq("*"),
-        labels = Map.empty
+        labels = Map.empty,
+        certsExportAuthorities = true
       )
     new KubernetesClient(config, otoEnv)
   }

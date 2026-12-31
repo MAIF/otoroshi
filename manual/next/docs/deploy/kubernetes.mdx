@@ -860,6 +860,10 @@ if you need to customize the service descriptor behind an ingress rule, you can 
 
 for more informations about it, just go to https://maif.github.io/otoroshi/swagger-ui/index.html
 
+- `ingress.otoroshi.io/raw`
+
+is the json of a part of a route, merged on the one made from the ingress and its other annotations. It can use any plugin, but it cannot choose the id of the route, its organization or its teams, unless `ingressRawAnnotationIdentity` is `true` in the configuration of the job. A route that already has the id of the annotation keeps it. The route of an ingress never replaces a route that comes from something else, an error in the logs says it.
+
 with the previous example, the ingress does not define any apikey, so the route is public. If you want to enable apikeys on it, you can deploy the following descriptor
 
 ```yaml
@@ -1028,6 +1032,9 @@ the configuration can have the following values
     "ingressClasses": ["otoroshi"], // the watched kubernetes.io/ingress.class annotations, can be *
     "defaultGroup": "default", // the group to put services in otoroshi
     "ingresses": false, // sync ingresses
+    "ingressRawAnnotationIdentity": false, // let the raw annotation of an ingress choose the id, the organization and the teams of its route
+    "certsExportNamespaces": [], // the namespaces, besides otoroshiNamespace, where the secrets of the exported certificates can be, see below
+    "certsExportAuthorities": false, // export the certificates that are authorities or key pairs too, see below
     "crds": true, // sync crds
     "crdsKinds": { "include": ["*"], "exclude": [], "namespaces": {} }, // the kinds of entities the job reads, see below
     "kubeLeader": false, // delegate leader election to kubernetes, to know where the sync job should run
@@ -1075,6 +1082,25 @@ you can find a more complete example of the configuration object [here](https://
 With both settings, a namespace is read when it is in the list and has the labels. The entities that came from a namespace the jobs do not read anymore are deleted at the next sync. `labels` is another setting: the labels of the resources to read, in these namespaces.
 
 The `Kubernetes Namespace Scanner` plugin starts a sync of some namespaces when its route is called. It only reads the ones the configuration allows, the other ones are listed in `ignored_namespaces` in its report, and it does not delete the entities of the namespaces it does not scan.
+
+### Export the certificates of Otoroshi to secrets
+
+The `Otoroshi certs. to Kubernetes secrets synchronizer` job copies the certificates of Otoroshi, with their private keys, to TLS secrets. These secrets are in the namespace of Otoroshi (`otoroshiNamespace`): the job creates them there, and only updates or deletes the ones that are there.
+
+```json
+{
+  "KubernetesConfig": {
+    "otoroshiNamespace": "otoroshi",
+    "certsExportNamespaces": ["shops", "team-*"],
+    "certsExportAuthorities": false
+  }
+}
+```
+
+* `certsExportNamespaces` lists other namespaces, or patterns of namespaces, where the job updates and deletes its secrets too. It recognizes them by their annotations `otoroshi.io/kind: job/cert` and `otoroshi.io/id`: whoever can write the secrets of these namespaces can get the private key of any exported certificate
+* `certsExportAuthorities` also exports the certificates that are authorities and the key pairs. They stay in Otoroshi by default
+
+The secrets the job does not update anymore are left as they are, with a warning in the logs.
 
 ### Ids of the entities
 

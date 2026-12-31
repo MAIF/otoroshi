@@ -292,7 +292,9 @@ case class OtoAnnotationConfig(annotations: Map[String, String]) {
       }
       .toMap
   def applyRoute(route: NgRoute): NgRoute = {
-    annotations
+    // the raw one is merged last, on what the other ones changed
+    val (raw, others) = annotations.toSeq.partition(_._1 == "ingress.otoroshi.io/raw")
+    (others ++ raw)
       .filter {
         case (key, _) if key.startsWith("ingress.otoroshi.io/") => true
         case _                                                  => false
@@ -304,7 +306,7 @@ case class OtoAnnotationConfig(annotations: Map[String, String]) {
         toCamelCase(key) match {
           case "raw"                             => {
             val raw     = Json.parse(value).as[JsObject]
-            val current = route.json.as[JsObject]
+            val current = d.json.as[JsObject]
             NgRoute.fromJsons(current.deepMerge(raw))
           }
           case "groups"                          => d.copy(groups = Seq(value))
@@ -340,7 +342,9 @@ case class OtoAnnotationConfig(annotations: Map[String, String]) {
               )
             )
           case str if str.startsWith("plugins-") =>
-            d.copy(plugins = d.plugins.add(NgPluginInstance.readFrom(value.parseJson)))
+            // the route of a previous sync already has it
+            val plugin = NgPluginInstance.readFrom(value.parseJson)
+            if (d.plugins.slots.exists(_.json == plugin.json)) d else d.copy(plugins = d.plugins.add(plugin))
           case _                                 => d
         }
       }
@@ -1135,7 +1139,8 @@ object KubernetesIngressToDescriptor {
                         val customized = otoConfig.applyRoute(desc)
                         // the metadata of the sync say which ingress the route comes from, the annotations keep them
                         val newRoute   = customized.copy(metadata = customized.metadata ++ desc.metadata)
-                        unlessHeldByAnother(newRoute, id, s"$namespace/$name", logger)
+                        withItsIdentity(newRoute, desc, s"$namespace/$name", conf, logger)
+                          .flatMap(route => unlessHeldByAnother(route, s"$namespace/$name", logger))
                       }
                   }
                 }
@@ -1147,22 +1152,49 @@ object KubernetesIngressToDescriptor {
       .map(_.flatten)
   }
 
-  // the route of an ingress, unless its id is the one of a route of another ingress, or of any other route when this id
-  // comes from an annotation
-  private def unlessHeldByAnother(route: NgRoute, generatedId: String, path: String, logger: Logger)(using
+  // the id and the location of the route of an ingress are not the ones its raw annotation says, unless a setting allows
+  // it. a route that already has the id of the annotation keeps it, with the location it has
+  private def withItsIdentity(
+      route: NgRoute,
+      generated: NgRoute,
+      path: String,
+      conf: KubernetesConfig,
+      logger: Logger
+  )(using env: Env, ec: ExecutionContext): Future[NgRoute] = {
+    if (conf.ingressRawAnnotationIdentity || (route.id == generated.id && route.location == generated.location)) {
+      route.vfuture
+    } else {
+      def ignored(kept: NgRoute): NgRoute = {
+        logger.warn(
+          s"the raw annotation of the ingress $path cannot choose the id or the location of its route, '${kept.id}' in '${kept.location.tenant.value}' (see 'ingressRawAnnotationIdentity')"
+        )
+        kept
+      }
+      val stored                          =
+        if (route.id == generated.id) None.vfuture else env.datastores.routeDataStore.findById(route.id)
+      stored.map {
+        case Some(former) if isFromIngress(former, path) => ignored(route.copy(location = former.location))
+        case _                                           => ignored(route.copy(id = generated.id, location = generated.location))
+      }
+    }
+  }
+
+  private def isFromIngress(route: NgRoute, path: String): Boolean =
+    route.metadata.get("otoroshi-provider").contains("kubernetes-ingress") &&
+      route.metadata.get(KubernetesIds.pathKey).forall(_ == path)
+
+  // the route of an ingress, unless its id is the one of a route that does not come from this ingress
+  private def unlessHeldByAnother(route: NgRoute, path: String, logger: Logger)(using
       env: Env,
       ec: ExecutionContext
   ): Future[Option[NgRoute]] = {
     env.datastores.routeDataStore.findById(route.id).map {
-      case None         => route.some
-      case Some(stored) =>
-        stored.metadata.get(KubernetesIds.pathKey) match {
-          case Some(holder) if holder == path      => route.some
-          case None if route.id == generatedId     => route.some
-          case holder                              =>
-            logger.error(KubernetesIds.refusal(route.id, path, holder.getOrElse("(not from kubernetes)")))
-            None
-        }
+      case None                                        => route.some
+      case Some(stored) if isFromIngress(stored, path) => route.some
+      case Some(stored)                                =>
+        val holder = stored.metadata.getOrElse(KubernetesIds.pathKey, "(not from kubernetes)")
+        logger.error(KubernetesIds.refusal(route.id, path, holder))
+        None
     }
   }
 

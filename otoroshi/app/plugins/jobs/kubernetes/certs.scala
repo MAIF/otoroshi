@@ -6,6 +6,7 @@ import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import otoroshi.env.Env
 import otoroshi.next.plugins.api.NgPluginCategory
 import otoroshi.script.*
+import otoroshi.utils.RegexPool
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.{JsObject, Json}
@@ -161,6 +162,21 @@ object KubernetesCertSyncJob {
       }
     }
 
+  // the secrets of the exported certificates are in the namespace of otoroshi, where they are created, or in the ones of
+  // the configuration
+  private def isExportNamespace(namespace: String, conf: KubernetesConfig): Boolean =
+    namespace == conf.otoroshiNamespace || conf.certsExportNamespaces.exists(p => RegexPool(p).matches(namespace))
+
+  // these namespaces are not always some of the synced ones
+  private def exportClient(client: KubernetesClient)(using env: Env): KubernetesClient = {
+    val conf = client.config
+    if (conf.namespaces.contains("*")) client
+    else {
+      val named = conf.otoroshiNamespace +: conf.certsExportNamespaces.filterNot(_.contains("*"))
+      new KubernetesClient(conf.copy(namespaces = (conf.namespaces ++ named).distinct), env)
+    }
+  }
+
   def syncOtoroshiCertToKubernetesSecrets(client: KubernetesClient, jobRunning: => Boolean)(using
       env: Env,
       ec: ExecutionContext
@@ -176,16 +192,30 @@ object KubernetesCertSyncJob {
       }
       if (jobRunning && running.compareAndSet(false, true)) {
         shouldRunNext.set(false)
+        val conf = client.config
         env.datastores.certificatesDataStore.findAll().flatMap { certs =>
-          client.fetchCerts().flatMap { kubeCertsRaw =>
-            val kubeCerts = kubeCertsRaw.filter(_.metaKind.contains("job/cert"))
+          exportClient(client).fetchCerts().flatMap { kubeCertsRaw =>
+            val (kubeCerts, elsewhere) = kubeCertsRaw
+              .filter(_.metaKind.contains("job/cert"))
+              .partition(c => isExportNamespace(c.namespace, conf))
+            // anyone who writes secrets there can make one that looks like the ones of this job
+            if (elsewhere.nonEmpty)
+              logger.warn(
+                s"the secrets ${elsewhere.map(_.path).mkString(", ")} are not updated anymore, their namespace is not one of the exported certificates (see 'certsExportNamespaces')"
+              )
+            val (exported, kept)       = certs.partition(c => conf.certsExportAuthorities || (!c.ca && !c.keypair))
+            val former                 = kubeCerts.filter(s => kept.exists(c => s.metaId.contains(c.id)))
+            if (former.nonEmpty)
+              logger.warn(
+                s"the secrets ${former.map(_.path).mkString(", ")} are not updated anymore, they hold an authority or a key pair (see 'certsExportAuthorities')"
+              )
             for {
-              _ <- Source(certs.toList)
+              _ <- Source(exported.toList)
                      .mapAsync(1) { cert =>
                        kubeCerts.find(c => c.metaId.contains(cert.id)) match {
                          case None    =>
                            client.createSecret(
-                             "otoroshi",
+                             conf.otoroshiNamespace,
                              cert.name.slugifyWithSlash,
                              "kubernetes.io/tls",
                              Json.obj(

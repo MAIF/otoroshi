@@ -153,6 +153,8 @@ case class KubernetesConfig(
     ingresses: Boolean,
     ingressClasses: Seq[String],
     defaultGroup: String,
+    // whether the `raw` annotation of an ingress chooses the id and the location of its route
+    ingressRawAnnotationIdentity: Boolean,
     ingressEndpointHostname: Option[String],
     ingressEndpointIp: Option[String],
     ingressEndpointPublishedService: Option[String],
@@ -169,6 +171,10 @@ case class KubernetesConfig(
     kubeSystemNamespace: String,
     otoroshiServiceName: String,
     otoroshiNamespace: String,
+    // the namespaces, besides the one of otoroshi, where the secrets of the exported certificates can be (patterns)
+    certsExportNamespaces: Seq[String],
+    // whether the authorities and the key pairs are exported like the other certificates
+    certsExportAuthorities: Boolean,
     clusterDomain: String,
     coreDnsEnv: Option[String],
     coreDnsConfigMapName: String,
@@ -345,6 +351,7 @@ object KubernetesConfig {
             .orElse((conf \ "ingressClass").asOpt[String].map(v => Seq(v)))
             .getOrElse(Seq("otoroshi")), // can be *
           defaultGroup = (conf \ "defaultGroup").asOpt[String].getOrElse("default"),
+          ingressRawAnnotationIdentity = (conf \ "ingressRawAnnotationIdentity").asOpt[Boolean].getOrElse(false),
           ingressEndpointHostname = (conf \ "ingressEndpointHostname").asOpt[String],
           ingressEndpointIp = (conf \ "ingressEndpointIp").asOpt[String],
           ingressEndpointPublishedService = (conf \ "ingressEndpointPublishedServices").asOpt[String],
@@ -369,6 +376,8 @@ object KubernetesConfig {
           coreDnsDeploymentName = (conf \ "coreDnsDeploymentName").asOpt[String].getOrElse("coredns"),
           otoroshiServiceName = (conf \ "otoroshiServiceName").asOpt[String].getOrElse("otoroshi-service"),
           otoroshiNamespace = (conf \ "otoroshiNamespace").asOpt[String].getOrElse("otoroshi"),
+          certsExportNamespaces = (conf \ "certsExportNamespaces").asOpt[Seq[String]].getOrElse(Seq.empty),
+          certsExportAuthorities = (conf \ "certsExportAuthorities").asOpt[Boolean].getOrElse(false),
           corednsPort = (conf \ "corednsPort").asOpt[Int].getOrElse(53),
           clusterDomain = (conf \ "clusterDomain").asOpt[String].getOrElse("cluster.local"),
           syncIntervalSeconds = (conf \ "syncIntervalSeconds").asOpt[Long].getOrElse(60L),
@@ -462,6 +471,7 @@ object KubernetesConfig {
             .orElse((conf \ "ingressClass").asOpt[String].map(v => Seq(v)))
             .getOrElse(Seq("otoroshi")), // can be *
           defaultGroup = (conf \ "defaultGroup").asOpt[String].getOrElse("default"),
+          ingressRawAnnotationIdentity = (conf \ "ingressRawAnnotationIdentity").asOpt[Boolean].getOrElse(false),
           ingressEndpointHostname = (conf \ "ingressEndpointHostname").asOpt[String],
           ingressEndpointIp = (conf \ "ingressEndpointIp").asOpt[String],
           ingressEndpointPublishedService = (conf \ "ingressEndpointPublishedServices").asOpt[String],
@@ -486,6 +496,8 @@ object KubernetesConfig {
           coreDnsDeploymentName = (conf \ "coreDnsDeploymentName").asOpt[String].getOrElse("coredns"),
           otoroshiServiceName = (conf \ "otoroshiServiceName").asOpt[String].getOrElse("otoroshi-service"),
           otoroshiNamespace = (conf \ "otoroshiNamespace").asOpt[String].getOrElse("otoroshi"),
+          certsExportNamespaces = (conf \ "certsExportNamespaces").asOpt[Seq[String]].getOrElse(Seq.empty),
+          certsExportAuthorities = (conf \ "certsExportAuthorities").asOpt[Boolean].getOrElse(false),
           corednsPort = (conf \ "corednsPort").asOpt[Int].getOrElse(53),
           clusterDomain = (conf \ "clusterDomain").asOpt[String].getOrElse("cluster.local"),
           syncIntervalSeconds = (conf \ "syncIntervalSeconds").asOpt[Long].getOrElse(60L),
@@ -554,6 +566,7 @@ object KubernetesConfig {
         "namespacesLabels"                     -> Json.obj(),
         "ingressClasses"                       -> Json.arr("otoroshi"),
         "defaultGroup"                         -> "default",
+        "ingressRawAnnotationIdentity"         -> false,
         "ingresses"                            -> true,
         "crds"                                 -> true,
         "crdsOverride"                         -> false, // when enabled crds always win, we do not try to read what's in datastore and merge
@@ -577,6 +590,8 @@ object KubernetesConfig {
         "corednsPort"                          -> 53,
         "otoroshiServiceName"                  -> "otoroshi-service",
         "otoroshiNamespace"                    -> "otoroshi",
+        "certsExportNamespaces"                -> Json.arr(),
+        "certsExportAuthorities"               -> false,
         "clusterDomain"                        -> "cluster.local",
         "syncIntervalSeconds"                  -> 60,
         "coreDnsEnv"                           -> JsNull,
@@ -647,6 +662,10 @@ object KubernetesConfig {
       "ingressEndpointIp",
       "ingressEndpointPublishedService",
       "defaultGroup",
+      "ingressRawAnnotationIdentity",
+      ">>>certificates export",
+      "certsExportNamespaces",
+      "certsExportAuthorities",
       ">>>CRDs",
       "crds",
       "crdsKinds",
@@ -809,6 +828,12 @@ object KubernetesConfig {
       more = Json.obj("placeholder" -> "default")
     )
 
+    ++ makeFormField(
+      "ingressRawAnnotationIdentity",
+      "bool",
+      "Raw annotation identity",
+      "Let the raw annotation of an ingress choose the id, the organization and the teams of its route".some
+    )
     ++ makeFormField("crds", "bool", "Enabled", "Enable Otoroshi CRDs".some)
     ++ makeFormField(
       "crdsKinds",
@@ -877,6 +902,18 @@ object KubernetesConfig {
       "Otoroshi namespace",
       "The namespace where otoroshi is deployed".some,
       more = Json.obj("placeholder" -> "otoroshi")
+    )
+    ++ makeFormField(
+      "certsExportNamespaces",
+      "array",
+      "Certificates export namespaces",
+      "The namespaces, besides the one of otoroshi, where the secrets of the exported certificates can be".some
+    )
+    ++ makeFormField(
+      "certsExportAuthorities",
+      "bool",
+      "Export the authorities",
+      "If enabled, the certificates that are authorities or key pairs are exported too".some
     )
     ++ makeFormField(
       "otoroshiServiceName",
