@@ -53,9 +53,11 @@ object ReactorNettyServer {
 
 class ReactorNettyServer(config: ReactorNettyServerConfig, env: Env) {
 
-  import reactor.core.publisher.Flux
+  import reactor.core.publisher.{Flux, Mono}
+  import reactor.core.scheduler.Schedulers
   import reactor.netty.http.HttpProtocol
   import reactor.netty.http.server.*
+  import reactor.netty.http.websocket.{WebsocketInbound, WebsocketOutbound}
 
   implicit private val ec: scala.concurrent.ExecutionContext = env.otoroshiExecutionContext
   implicit private val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
@@ -257,6 +259,16 @@ class ReactorNettyServer(config: ReactorNettyServerConfig, env: Env) {
     }
   }
 
+  // the upgrade has to run on the event loop of the connection: from another thread, the client can get the answer and
+  // send its first message before the connection is the one of a websocket, and the message is lost
+  private def sendWebsocket(req: HttpServerRequest, res: HttpServerResponse)(
+      handler: BiFunction[? >: WebsocketInbound, ? >: WebsocketOutbound, ? <: Publisher[Void]]
+  ): Publisher[Void] = {
+    Mono
+      .defer[Void](() => res.sendWebsocket(handler, wsServerSpec))
+      .subscribeOn(Schedulers.fromExecutor(NettyHelper.getChannel(req).eventLoop()))
+  }
+
   private def handleWebsocket(
       listenerId: String,
       req: HttpServerRequest,
@@ -271,7 +283,7 @@ class ReactorNettyServer(config: ReactorNettyServerConfig, env: Env) {
       engine.handleWsWithListener(otoReq, engine.badDefaultRoutingWs, config.exclusive).map {
         case Left(result) => sendResultAsHttpResponse(result, res)
         case Right(flow)  => {
-          res.sendWebsocket(
+          sendWebsocket(req, res)(
             (wsInbound, wsOutbound) => {
               val processor: Processor[RawMessage, Message] =
                 WebSocketFlowHandler
@@ -285,8 +297,7 @@ class ReactorNettyServer(config: ReactorNettyServerConfig, env: Env) {
                 .subscribe(processor)
               val fluxOut: Flux[WebSocketFrame] = Flux.from(processor).map(messageToFrame)
               wsOutbound.sendObject(fluxOut)
-            },
-            wsServerSpec
+            }
           )
         }
       }
@@ -369,7 +380,7 @@ class ReactorNettyServer(config: ReactorNettyServerConfig, env: Env) {
           a.apply(nreq).map {
             case Left(result) => sendResultAsHttpResponse(result, res)
             case Right(flow)  => {
-              res.sendWebsocket(
+              sendWebsocket(req, res)(
                 (wsInbound, wsOutbound) => {
                   val processor: Processor[RawMessage, Message] =
                     WebSocketFlowHandler
@@ -383,8 +394,7 @@ class ReactorNettyServer(config: ReactorNettyServerConfig, env: Env) {
                     .subscribe(processor)
                   val fluxOut: Flux[WebSocketFrame] = Flux.from(processor).map(messageToFrame)
                   wsOutbound.sendObject(fluxOut)
-                },
-                wsServerSpec
+                }
               )
             }
           }
