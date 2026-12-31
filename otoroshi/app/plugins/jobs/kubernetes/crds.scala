@@ -1305,11 +1305,24 @@ class ClientSupport(val client: KubernetesClient, logger: Logger)(using ec: Exec
     )
   }
   def crdsFetchGlobalConfig(config: GlobalConfig): Future[Seq[OtoResHolder[GlobalConfig]]]                      =
-    client.fetchOtoroshiResources[GlobalConfig](
-      "global-configs",
-      GlobalConfig._fmt,
-      (a, b) => customizeGlobalConfig(a, b, config)
-    )
+    client
+      .fetchOtoroshiResources[GlobalConfig](
+        "global-configs",
+        GlobalConfig._fmt,
+        (a, b) => customizeGlobalConfig(a, b, config)
+      )
+      .map { globalConfigs =>
+        // the one of the namespace of otoroshi when there are several
+        val (used, ignored) = globalConfigs.partition(_.namespace == client.config.otoroshiNamespace)
+        if (used.size == 1 && ignored.nonEmpty) {
+          logger.warn(
+            s"there can only be one GlobalConfig: ${used.head.path} is used, and not ${ignored.map(_.path).sorted.mkString(", ")}"
+          )
+          used
+        } else {
+          globalConfigs
+        }
+      }
   def crdsFetchJwtVerifiers(verifiers: Seq[GlobalJwtVerifier]): Future[Seq[OtoResHolder[GlobalJwtVerifier]]]    =
     client.fetchOtoroshiResources[GlobalJwtVerifier](
       "jwt-verifiers",
@@ -1707,18 +1720,7 @@ object KubernetesCRDsJob {
   ): Future[SyncReport] = {
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
 
-    // the one of the namespace of otoroshi when there are several
-    val globalConfigs = ctx.kubernetes.globalConfigs match {
-      case several if several.size > 1 && several.count(_.namespace == conf.otoroshiNamespace) == 1 =>
-        val (used, ignored) = several.partition(_.namespace == conf.otoroshiNamespace)
-        logger.warn(
-          s"there can only be one GlobalConfig: ${used.head.path} is used, and not ${ignored.map(_.path).sorted.mkString(", ")}"
-        )
-        used
-      case all                                                                                      => all
-    }
-
-    if (globalConfigs.size > 1) {
+    if (ctx.kubernetes.globalConfigs.size > 1) {
       Future.failed(new RuntimeException("There can only be one GlobalConfig entity !"))
     } else {
       def certSave(cert: Cert): Future[Boolean] = {
@@ -1743,7 +1745,7 @@ object KubernetesCRDsJob {
       val entityBatches = Seq(
         EntityBatch(
           "GlobalConfig",
-          compareAndSave(globalConfigs)(ctx.otoroshi.globalConfigs, _ => "global", _ => Map.empty, _.save())
+          compareAndSave(ctx.kubernetes.globalConfigs)(ctx.otoroshi.globalConfigs, _ => "global", _ => Map.empty, _.save())
         ),
         EntityBatch(
           "SimpleAdmin",
