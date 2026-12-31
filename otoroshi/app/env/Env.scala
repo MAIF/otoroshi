@@ -405,11 +405,11 @@ class Env(
   lazy val apikeyJwtPinnedKeyPairOnly: Boolean =
     configuration.getOptionalWithFileSupport[Boolean]("otoroshi.options.apikeyJwtPinnedKeyPairOnly").getOrElse(false)
 
-  // the largest response the http clients can read whole in memory
-  lazy val maxHttpClientResponseInMemory: Long = HttpClientResponses.maxSize(configuration)
-
   lazy val globalMaintenanceMode: Boolean =
     configuration.getOptionalWithFileSupport[Boolean]("otoroshi.maintenanceMode").getOrElse(false)
+
+  // the largest response the http clients can read whole in memory
+  lazy val maxHttpClientResponseInMemory: Long = HttpClientResponses.maxSize(configuration)
 
   lazy val metricsEnabled: Boolean =
     configuration.getOptionalWithFileSupport[Boolean]("otoroshi.metrics.enabled").getOrElse(true)
