@@ -460,7 +460,13 @@ class ApiAliasKeysTests(parent: PluginsTestSpecBase) {
   // located, and a super admin
   private val tenant = TenantId("alias-tenant")
   private val team   = TeamId("alias-team")
-  private val scoped = BackOfficeUser(
+  // the apis are the ones of another tenant, where this user only writes the apis: a subscription needs rights on its api
+  private val writesApis = UserRight(
+    TenantAccess("default"),
+    Seq(TeamAccess("default")),
+    EntityKindsAccess(read = Seq.empty, write = Seq("apis.otoroshi.io/apis"))
+  )
+  private val scoped     = BackOfficeUser(
     randomId = "alias@otoroshi.io",
     name = "alias@otoroshi.io",
     email = "alias@otoroshi.io",
@@ -469,7 +475,7 @@ class ApiAliasKeysTests(parent: PluginsTestSpecBase) {
     simpleLogin = true,
     tags = Seq.empty,
     metadata = Map.empty,
-    rights = UserRights(Seq(UserRight(TenantAccess(tenant.value), Seq(TeamAccess(team.value))))),
+    rights = UserRights(Seq(UserRight(TenantAccess(tenant.value), Seq(TeamAccess(team.value))), writesApis)),
     adminEntityValidators = Map()
   )
   private val superAdmin = scoped.copy(
@@ -1238,7 +1244,8 @@ class ApiAliasKeysTests(parent: PluginsTestSpecBase) {
               TenantAccess(tenant.value),
               Seq(TeamAccess(team.value)),
               EntityKindsAccess(read = Seq.empty, write = Seq("apis.otoroshi.io/apisubscriptions"))
-            )
+            ),
+            writesApis
           )
         )
       )

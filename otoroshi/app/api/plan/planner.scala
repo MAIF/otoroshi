@@ -493,10 +493,15 @@ class ResourcesPlanner(ctx: ApiActionContext[?], options: PlanOptions)(using env
             case (Right(Some(user)), None) if !user.rights.superAdmin => resource.access.grantsMoreThanStored(content, user)
             case _                                                    => false.vfuture
           }
-          grantsMore.flatMap { more =>
+          val refused       = ctx.backOfficeUser match {
+            case Right(Some(user)) if !user.rights.superAdmin => resource.access.refusesAuthor(content, stored, user)
+            case _                                            => None.vfuture
+          }
+          grantsMore.zip(refused).flatMap { case (more, refusal) =>
+            val allowed = refusal.fold(fieldsChecked)(error => fieldsChecked.error(PlanIssue("rights", error)))
             val granted =
-              if (more) fieldsChecked.error(PlanIssue("rights", "you can't grant rights you don't have yourself"))
-              else fieldsChecked
+              if (more) allowed.error(PlanIssue("rights", "you can't grant rights you don't have yourself"))
+              else allowed
             resource.access
               .checkCreate(version, resource.singularName, id.some, content, action, stored)
               .map {

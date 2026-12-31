@@ -761,11 +761,18 @@ enables both. Both work on the API of their path, whose rights they require: `su
 or `plan_ref` is not the API or the plan of the path (`400`), and `confirm` does not find the subscription of another
 API (`404`).
 
+A subscription written with the generic admin API needs rights on its API too, besides the ones on the subscription. Its
+author must be allowed to read the API to subscribe to it, and to write it to set the status `enabled`: the other ones write
+the subscription as `pending`, and it is confirmed by those who can write the API. Once enabled, it stays so when its author
+updates it, unless its API or its plan changes. Otherwise the write is refused with a `400`. The draft of a subscription
+follows the same rules, on the live API when there is one.
+
 A subscription only manages the API keys it minted: the ones whose `apiRef` is the subscription, and the ones minted
 before the API keys had an `apiRef` (authorized on the API of the subscription, with the metadata a subscription writes on
 its keys). An API key of another subscription, or an API key no subscription minted, named in its `token_refs` is left
 alone: an update of the subscription or of its plan does not rebuild it, a deletion does not revoke it, and a new
-subscription does not list it in its `token_refs`.
+subscription does not list it in its `token_refs`. An update that leaves an API key the subscription minted out of
+`token_refs` does not detach it: it stays listed as long as it exists.
 
 Deleting a subscription (by id, all of them, in bulk, or when a remote catalog or the Kubernetes job removes it) deletes
 the API keys it minted: its consumers cannot call the API anymore. The API key of a `jwt`, `mtls` or `oauth2-remote` subscription is **disabled**, not deleted: the plan
@@ -919,7 +926,7 @@ The testing configuration allows you to test draft routes before publishing the 
 
 When testing is enabled:
 
-1. Draft routes are built from the latest saved draft of the API
+1. Draft routes are built from the latest saved draft of the API, that only the users who can write the API can write
 2. Each draft route requires the testing header (`X-OTOROSHI-TESTING: <value>`) to be accessible
 3. This allows you to test changes without affecting published routes
 

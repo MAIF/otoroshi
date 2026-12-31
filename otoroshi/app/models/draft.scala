@@ -1,7 +1,7 @@
 package otoroshi.models
 
 import otoroshi.next.models.{Api, ApiSubscription}
-import otoroshi.actions.ApiAction
+import otoroshi.actions.{ApiAction, ApiActionContext}
 import otoroshi.api.{DeleteAction, WriteAction}
 import otoroshi.env.Env
 import otoroshi.security.IdGenerator
@@ -97,6 +97,38 @@ object Draft {
     }
   }
 
+  private def isSubscriptionDraft(draft: Draft): Boolean = draft.id.split("_").headOption.contains("api-subscription")
+
+  // the draft of an api and the one of a subscription are found by their id, the one of the live entity: the testing
+  // routes, the deployments and the api keys come from them. They are written by the ones who can write the live entity
+  def refusesAuthor(draft: Draft, stored: Option[Draft], user: BackOfficeUser)(using
+      ec: ExecutionContext,
+      env: Env
+  ): Future[Option[String]] = {
+    for {
+      api          <- env.datastores.apiDataStore.findById(draft.id)
+      subscription <- env.datastores.apiSubscriptionDataStore.findById(draft.id)
+      writesLive    = api.forall(a => ApiActionContext.canUserWriteAt(a.location, Seq(ApiActionContext.apisKind), user)) &&
+                      subscription.forall(s =>
+                        ApiActionContext.canUserWriteAt(s.location, Seq(ApiActionContext.apiSubscriptionsKind), user)
+                      )
+      refused      <- if (!writesLive) Some("you cannot write the draft of an entity you cannot write").vfuture
+                      else if (!isSubscriptionDraft(draft)) None.vfuture
+                      else
+                        ApiSubscription.format.reads(draft.content).asOpt match {
+                          // refused by the validation
+                          case None          => None.vfuture
+                          case Some(content) =>
+                            ApiSubscription.refusesAuthor(
+                              content,
+                              stored.flatMap(old => ApiSubscription.format.reads(old.content).asOpt),
+                              user,
+                              isDraft = true
+                            )
+                        }
+    } yield refused
+  }
+
   private def validateSubscriptionDraft(entity: Draft, env: Env)(
       validate: ApiSubscription => Future[Either[String, ?]]
   ): Future[Either[JsValue, Draft]] = {
@@ -112,6 +144,9 @@ object Draft {
       .map {
         case "api-subscription" =>
           ApiSubscription.format.reads(entity.content) match {
+            // the api keys are the ones of the subscription of the content
+            case JsSuccess(value, _) if value.id != entity.id =>
+              refused("the subscription of a draft has the id of the draft").leftf
             case JsSuccess(value, _) =>
               validate(value).map {
                 case Left(r)  => refused(r).left
