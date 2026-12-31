@@ -1029,7 +1029,7 @@ the configuration can have the following values
     "defaultGroup": "default", // the group to put services in otoroshi
     "ingresses": false, // sync ingresses
     "crds": true, // sync crds
-    "crdsKinds": { "include": ["*"], "exclude": [], "namespaces": {} }, // the kinds of entities the job reads, see below
+    "crdsKinds": null, // the kinds of entities the job reads, with include, exclude and namespaces, see below
     "kubeLeader": false, // delegate leader election to kubernetes, to know where the sync job should run
     "restartDependantDeployments": true, // when a secret/cert changes from otoroshi sync, restart dependant deployments
     "templates": { // template for entities that will be merged with kubernetes entities. can be "default" to use otoroshi default templates
@@ -1082,7 +1082,21 @@ The id of an entity is made from the namespace and the name of its resource, unl
 
 ### Choose the kinds of entities the job reads
 
-By default, the job reads every kind of Otoroshi entity, in every namespace it watches. `crdsKinds` limits the kinds it reads, globally and by namespace, both at once if needed:
+By default, the job reads every kind of Otoroshi entity, in every namespace it watches, except the kinds that rule the whole instance: `global-configs`, `admins` (and `simple-admin-users`), `user-rights-policies`, `organizations`, `teams`, `scripts`, `data-exporters`, `workflows`, `remote-catalogs` and `plugins`. These ones are only read from the namespace of Otoroshi (`otoroshiNamespace`). The resources of these kinds that are in another namespace are ignored, with a warning in the logs, and the entities they made before stay in Otoroshi as they are.
+
+This default only applies when there is no `crdsKinds`. To read every kind in every namespace:
+
+```json
+{
+  "KubernetesConfig": {
+    "crdsKinds": { "include": ["*"] }
+  }
+}
+```
+
+An entity of one of these kinds has an effect on the whole instance, whatever the namespace of its resource is. Only let a namespace write them when its users can manage the instance.
+
+`crdsKinds` limits the kinds the job reads, globally and by namespace, both at once if needed:
 
 ```json
 {
@@ -1106,6 +1120,7 @@ By default, the job reads every kind of Otoroshi entity, in every namespace it w
 * `namespaces` holds the rules of some namespaces, by name or pattern of name. They only narrow the global rule: a kind is read in a namespace when the global rule allows it, and the rule of every pattern matching the namespace allows it too. In the example, `team-sandbox` can only hold routes, backends and apikeys
 * the job neither fetches nor watches a kind the global rule excludes, and it neither creates, updates nor deletes the entities of a kind it does not read in their namespace: an entity synced before its kind was excluded stays in Otoroshi, delete it by hand if needed
 * the admins are read from the `simple-admin-users` crd: `admins` and `simple-admin-users` are the same kind, a rule on one of them applies to both
+* there is only one global configuration: with several `GlobalConfig` resources, the one of the namespace of Otoroshi is used, with a warning in the logs. The sync fails when none of them is there
 * a `crdsKinds` that cannot be read makes the job read nothing, rather than every kind: a value that is not an object, an unknown field (`excludes`), a list that does not only hold strings, a namespace rule that is not an object. The error is logged
 
 With the helm chart, set the `crdsKinds` value the same way.

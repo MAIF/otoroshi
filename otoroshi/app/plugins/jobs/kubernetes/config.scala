@@ -36,18 +36,24 @@ object KubernetesCrdsKindsRule {
 
 // the kinds of otoroshi entities (crds) the job reads, globally and by namespace. the rules of the namespaces only narrow
 // the global one: a kind is read in a namespace when the global rule allows it, and the rule of every namespace pattern
-// matching the namespace allows it too. the job neither writes nor deletes the entities of the kinds it does not read
+// matching the namespace allows it too. the job neither writes nor deletes the entities of the kinds it does not read.
+// instanceNamespace is the only namespace the kinds that rule the whole instance are read from, when there is no rule
 case class KubernetesCrdsKinds(
     global: KubernetesCrdsKindsRule = KubernetesCrdsKindsRule.everything,
-    namespaces: Map[String, KubernetesCrdsKindsRule] = Map.empty
+    namespaces: Map[String, KubernetesCrdsKindsRule] = Map.empty,
+    instanceNamespace: Option[String] = None
 ) {
   // read in at least one namespace: the job fetches and watches it
   def readsKind(kind: String): Boolean                        = global.allows(kind)
   def reads(kind: String, namespace: Option[String]): Boolean = {
     global.allows(kind) && namespace.forall { ns =>
+      !leavesOut(kind, ns) &&
       namespaces.forall { case (pattern, rule) => !KubernetesCrdsKinds.matches(pattern, ns) || rule.allows(kind) }
     }
   }
+  // not read because of the default rule, and not because of the ones of the configuration
+  def leavesOut(kind: String, namespace: String): Boolean =
+    instanceNamespace.exists(_ != namespace) && KubernetesCrdsKinds.rulesTheInstance(kind)
   def json: JsObject = global.json ++ Json.obj("namespaces" -> JsObject(namespaces.view.mapValues(_.json).toSeq))
 }
 
@@ -56,6 +62,27 @@ object KubernetesCrdsKinds {
   private val logger = play.api.Logger("otoroshi-plugins-kubernetes-crds-kinds")
 
   val everything: KubernetesCrdsKinds = KubernetesCrdsKinds()
+
+  // the kinds of the entities that are not the ones of a team, but of the whole instance
+  val instanceKinds: Set[String] = Set(
+    "global-configs",
+    "simple-admin-users",
+    "admins",
+    "user-rights-policies",
+    "organizations",
+    "teams",
+    "scripts",
+    "data-exporters",
+    "workflows",
+    "remote-catalogs",
+    "plugins"
+  )
+
+  def rulesTheInstance(kind: String): Boolean = instanceKinds.contains(kind.toLowerCase.trim)
+
+  // without crdsKinds: every kind, in every namespace, but the ones that rule the whole instance
+  def default(otoroshiNamespace: String): KubernetesCrdsKinds =
+    KubernetesCrdsKinds(instanceNamespace = Some(otoroshiNamespace))
 
   // the admins are read from the `simple-admin-users` crd, and known as `admins` everywhere else (the entity, its other
   // crd, the documentation): both names are the same kind, a rule on one of them is a rule on the other
@@ -119,7 +146,7 @@ object KubernetesCrdsKinds {
   // anyone able to write crds in the cluster write any entity
   def read(conf: JsValue): KubernetesCrdsKinds = {
     (conf \ "crdsKinds").toOption match {
-      case None | Some(JsNull) => everything
+      case None | Some(JsNull) => default((conf \ "otoroshiNamespace").asOpt[String].getOrElse("otoroshi"))
       case Some(json)          =>
         Try {
           val kinds = obj(json, "crdsKinds", kindsKeys)
@@ -557,12 +584,9 @@ object KubernetesConfig {
         "ingresses"                            -> true,
         "crds"                                 -> true,
         "crdsOverride"                         -> false, // when enabled crds always win, we do not try to read what's in datastore and merge
-        // the kinds of entities read, globally and by namespace (patterns of namespaces), the namespaces only narrow
-        "crdsKinds"                            -> Json.obj(
-          "include"    -> Json.arr("*"),
-          "exclude"    -> Json.arr(),
-          "namespaces" -> Json.obj()
-        ),
+        // the kinds of entities read, globally and by namespace (patterns of namespaces), the namespaces only narrow.
+        // without it, the kinds that rule the whole instance are only read from otoroshiNamespace
+        "crdsKinds"                            -> JsNull,
         "coreDnsIntegration"                   -> false,
         "coreDnsIntegrationDryRun"             -> false,
         "coreDnsAzure"                         -> false,
@@ -814,7 +838,7 @@ object KubernetesConfig {
       "crdsKinds",
       "jsonobjectcode",
       "Kinds of entities",
-      "The kinds of entities (plural names of the crds, or patterns like * or *-plugins) the job reads: globally with include and exclude, and by namespace (patterns of namespaces) with namespaces. The rules of a namespace only narrow the global ones. The job neither writes nor deletes the entities of the kinds it does not read".some,
+      "The kinds of entities (plural names of the crds, or patterns like * or *-plugins) the job reads: globally with include and exclude, and by namespace (patterns of namespaces) with namespaces. The rules of a namespace only narrow the global ones. Without it, the kinds that rule the whole instance (admins, organizations, teams, ...) are only read from the namespace of otoroshi. The job neither writes nor deletes the entities of the kinds it does not read".some,
       more = Json.obj("height" -> "200px")
     )
     ++ makeFormField(

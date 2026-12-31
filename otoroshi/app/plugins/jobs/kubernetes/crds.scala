@@ -1707,7 +1707,18 @@ object KubernetesCRDsJob {
   ): Future[SyncReport] = {
     implicit val mat: org.apache.pekko.stream.Materializer = env.otoroshiMaterializer
 
-    if (ctx.kubernetes.globalConfigs.size > 1) {
+    // the one of the namespace of otoroshi when there are several
+    val globalConfigs = ctx.kubernetes.globalConfigs match {
+      case several if several.size > 1 && several.count(_.namespace == conf.otoroshiNamespace) == 1 =>
+        val (used, ignored) = several.partition(_.namespace == conf.otoroshiNamespace)
+        logger.warn(
+          s"there can only be one GlobalConfig: ${used.head.path} is used, and not ${ignored.map(_.path).sorted.mkString(", ")}"
+        )
+        used
+      case all                                                                                      => all
+    }
+
+    if (globalConfigs.size > 1) {
       Future.failed(new RuntimeException("There can only be one GlobalConfig entity !"))
     } else {
       def certSave(cert: Cert): Future[Boolean] = {
@@ -1732,7 +1743,7 @@ object KubernetesCRDsJob {
       val entityBatches = Seq(
         EntityBatch(
           "GlobalConfig",
-          compareAndSave(ctx.kubernetes.globalConfigs)(ctx.otoroshi.globalConfigs, _ => "global", _ => Map.empty, _.save())
+          compareAndSave(globalConfigs)(ctx.otoroshi.globalConfigs, _ => "global", _ => Map.empty, _.save())
         ),
         EntityBatch(
           "SimpleAdmin",
