@@ -172,7 +172,10 @@ trait AlgoSettings extends AsJson {
     FastFuture.successful(asAlgorithm(mode)(using env))
   }
 
-  def transformValue(secret: String)(using env: Env): String = {
+  def transformValue(secret: String)(using env: Env): String = if (secret == AlgoSettings.sharedKeyExpression) {
+    // the default of the exchange protocol. expressions cannot read this key, it can only be used to sign and to verify
+    env.sharedKey
+  } else {
     AlgoSettings.fromCacheOrNot(
       secret,
       GlobalExpressionLanguage.apply(
@@ -216,6 +219,8 @@ object AlgoSettings                                                           ex
     } recover { case e =>
       Left(e)
     } get
+
+  val sharedKeyExpression: String = "${config.app.claim.sharedKey}"
 
   private val cache = Caches.bounded[String, String](10000)
 

@@ -29,6 +29,12 @@ The expression language provides an important mechanism for accessing and manipu
 If an input contains a string starting by `${"${"}`, Otoroshi will try to evaluate the content. If the content doesn't match a known expression,
 the 'bad-expr' value will be set.
 
+## Reading the configuration and the environment variables
+
+`${config.my.path}` reads the configuration of the instance and `${env.MY_VAR}` its environment variables. The secrets of the instance itself (its signing keys, the credentials of its datastore, of its admin api, of its vaults...) are never given: the expression answers as if there was no value, and a warning in the logs names the configuration key or the variable. It is the same for the references to a [vault](./secrets.md), for the `core.config_read` and `core.env_get` functions of the workflows and for the wasm plugins.
+
+If your entities need them, set `otoroshi.elSettings.allowInstanceSecrets` to `true` (or `OTOROSHI_EL_SETTINGS_ALLOW_INSTANCE_SECRETS`). The default secret of the exchange protocol, `${config.app.claim.sharedKey}`, still works in the settings of the signing algorithms without it.
+
 ## Combining optional values
 
 It is possible to combine optional values (that are expression) in only one expression. Here the expression language will choose the first `defined` value, or fallback on the `default` value. The syntax it the following: 

@@ -990,7 +990,7 @@ object State {
       LibExtism.ExtismValType.I64
     ) { (plugin, _, returns, hostData) =>
       {
-        val cc = hostData.ic.asInstanceOf[OtoroshiWasmIntegrationContext].ev.configurationJson.stringify
+        val cc = hostData.ic.asInstanceOf[OtoroshiWasmIntegrationContext].ev.instanceValues.configurationJson.stringify
         plugin.returnString(returns(0), cc)
       }
     }

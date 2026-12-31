@@ -15,6 +15,7 @@ import org.mindrot.jbcrypt.BCrypt
 import org.slf4j.LoggerFactory
 import otoroshi.auth.{AuthModuleConfig, LoginAttempt, PrivateAppsSessionManager, SessionCookieValues}
 import otoroshi.cluster.*
+import otoroshi.el.InstanceValues
 import otoroshi.events.*
 import otoroshi.gateway.{AnalyticsQueue, CircuitBreakersHolder}
 import otoroshi.health.HealthCheckerActor
@@ -123,7 +124,12 @@ case class SidecarConfig(
     strict: Boolean = true
 )
 
-case class ElSettings(allowEnvAccess: Boolean, allowConfigAccess: Boolean, allowGlobalConfigAccess: Boolean)
+case class ElSettings(
+    allowEnvAccess: Boolean,
+    allowConfigAccess: Boolean,
+    allowGlobalConfigAccess: Boolean,
+    allowInstanceSecrets: Boolean
+)
 
 class Env(
     val _configuration: Configuration,
@@ -178,7 +184,7 @@ class Env(
       wholeConfigJson.deepMerge(Json.obj("otoroshi" -> mergeConfig, "app" -> mergeConfig))
     val _finalConfigJson1Str          = _finalConfigJson1.stringify
     val _finalConfigJson1StrWithVault = Await.result(
-      vaults.fillSecretsAsync("otoroshi-config", _finalConfigJson1Str)(using 
+      vaults.fillSecretsAsync("otoroshi-config", _finalConfigJson1Str, instanceConfiguration = true)(using 
         ExecutionContext.fromExecutor(Executors.newFixedThreadPool(3))
       ),
       30.seconds
@@ -234,7 +240,12 @@ class Env(
       configuration.getOptionalWithFileSupport[Boolean]("otoroshi.elSettings.allowConfigAccess").getOrElse(true),
     allowGlobalConfigAccess =
       configuration.getOptionalWithFileSupport[Boolean]("otoroshi.elSettings.allowGlobalConfigAccess").getOrElse(true),
+    allowInstanceSecrets =
+      configuration.getOptionalWithFileSupport[Boolean]("otoroshi.elSettings.allowInstanceSecrets").getOrElse(false),
   )
+
+  // what the entities can read from the configuration and the environment variables of this instance
+  lazy val instanceValues: InstanceValues = new InstanceValues(this)
 
   // Controls strict validation of backend server certs on outgoing mTLS calls (NewFakeTrustManager +
   // trustAll precedence) vs the historical permissive behaviour (FakeTrustManager). See app/ssl/ssl.scala.

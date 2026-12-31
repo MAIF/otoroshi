@@ -495,42 +495,14 @@ object GlobalExpressionLanguage {
                 .getOrElse(s"no-path-at-$field")
             }
             case r"env.$field@(.*):$dv@(.*)" if env.elSettings.allowEnvAccess =>
-              Option(System.getenv(field)).getOrElse(dv)
+              env.instanceValues.environment(field).getOrElse(dv)
             case r"env.$field@(.*)" if env.elSettings.allowEnvAccess          =>
-              Option(System.getenv(field)).getOrElse(s"no-env-var-$field")
+              env.instanceValues.environment(field).getOrElse(s"no-env-var-$field")
 
             case r"config.$field@(.*):$dv@(.*)" if env.elSettings.allowConfigAccess =>
-              env.configuration
-                .getOptionalWithFileSupport[String](field)
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Int](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Double](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Long](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Boolean](field).map(_.toString)
-                )
-                .getOrElse(dv)
+              env.instanceValues.config(field).getOrElse(dv)
             case r"config.$field@(.*)" if env.elSettings.allowConfigAccess          =>
-              env.configuration
-                .getOptionalWithFileSupport[String](field)
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Int](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Double](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Long](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Boolean](field).map(_.toString)
-                )
-                .getOrElse(s"no-config-$field")
+              env.instanceValues.config(field).getOrElse(s"no-config-$field")
 
             case _ => NoCase
           }

@@ -174,41 +174,13 @@ object WorkFlowEl {
               Try(Files.readAllLines(new File(path).toPath).asScala.mkString("\n").trim()).getOrElse("null")
             case r"file:$path@(.*)"          =>
               Try(Files.readAllLines(new File(path).toPath).asScala.mkString("\n").trim()).getOrElse("null")
-            case r"env.$field@(.*):$dv@(.*)" => Option(System.getenv(field)).getOrElse(dv)
-            case r"env.$field@(.*)"          => Option(System.getenv(field)).getOrElse(s"no-env-var-$field")
+            case r"env.$field@(.*):$dv@(.*)" => env.instanceValues.environment(field).getOrElse(dv)
+            case r"env.$field@(.*)"          => env.instanceValues.environment(field).getOrElse(s"no-env-var-$field")
 
             case r"config.$field@(.*):$dv@(.*)" =>
-              env.configuration
-                .getOptionalWithFileSupport[String](field)
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Int](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Double](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Long](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Boolean](field).map(_.toString)
-                )
-                .getOrElse(dv)
+              env.instanceValues.config(field).getOrElse(dv)
             case r"config.$field@(.*)"          =>
-              env.configuration
-                .getOptionalWithFileSupport[String](field)
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Int](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Double](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Long](field).map(_.toString)
-                )
-                .orElse(
-                  env.configuration.getOptionalWithFileSupport[Boolean](field).map(_.toString)
-                )
-                .getOrElse(s"no-config-$field")
+              env.instanceValues.config(field).getOrElse(s"no-config-$field")
           }
         } recover { case e =>
           logger.error(s"Error while parsing expression, returning raw value: $value", e)
