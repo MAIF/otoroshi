@@ -158,6 +158,7 @@ class UnitTests
       new EventIdsSpec(),
       new WSProxyServerUtilsSpec(),
       new EventMaskingSpec(),
+      new plugins.DataExporterFilesSpec(),
       new GatewayRequestChecksSpec(),
       new KaleidoscopeShimSpec(),
       new ExpressionLanguageMatchSpec(),

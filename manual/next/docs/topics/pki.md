@@ -251,10 +251,23 @@ Generates a certificate using Let's Encrypt (or any ACME-compatible server). Req
 ### Import PKCS#12
 
 ```
-POST /api/pki/certs/_p12?password={password}
+POST /api/pki/certs/_p12
+Otoroshi-P12-Password: {password in base64}
 ```
 
-Imports certificates from a PKCS#12 (.p12/.pfx) file. The optional `password` query parameter provides the file password.
+Imports certificates from a PKCS#12 (.p12/.pfx) file. The optional `Otoroshi-P12-Password` header provides the file password, encoded in base64:
+
+```bash
+curl -X POST 'http://otoroshi-api.oto.tools:9999/api/pki/certs/_p12' \
+  -u admin-api-apikey-id:admin-api-apikey-secret \
+  -H "Otoroshi-P12-Password: $(printf '%s' "$P12_PASSWORD" | base64 | tr -d '\n')" \
+  -H 'Content-Type: application/x-pkcs12' \
+  --data-binary @certificate.p12
+```
+
+:::warning
+The password can still be sent in the `password` query parameter, but this is deprecated: a url is kept in many places, such as the access logs.
+:::
 
 **Request body**: Raw binary .p12 file content
 
@@ -416,8 +429,11 @@ POST /.well-known/otoroshi/ocsp          (on admin API domain)
 
 * Accepts standard OCSP requests (binary DER format, as per RFC 6960)
 * Checks certificate status against the Otoroshi certificate store
-* Supports nonce extension for replay protection
-* Response caching with configurable TTL (default: 3600 seconds, configurable via `app.ocsp.caching.seconds`)
+* A client can keep a response for 3600 seconds by default (configurable via `app.ocsp.caching.seconds`)
+* The signed responses are kept for one minute: a revocation can take that long to be seen
+* The nonce of a request is ignored by default, as a response with a nonce has to be signed for each request. Set `app.ocsp.nonce` to `true` to get it in the response, for replay protection
+* A request is limited to 10 certificates (`app.ocsp.maxCertificates`) and to 16 KiB (`app.ocsp.maxBodySize`)
+* The responder can be turned off with `app.ocsp.enabled` (`OTOROSHI_OCSP_ENABLED=false`)
 * Unknown certificates are rejected with a revoked status by default (extended revoke extension)
 
 ### Testing with OpenSSL

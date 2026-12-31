@@ -46,6 +46,7 @@ import otoroshi.utils.mailer.{EmailLocation, MailerSettings}
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.*
+import play.twirl.api.HtmlFormat
 import reactor.core.publisher.Mono
 import reactor.netty.{Connection, ConnectionObserver}
 import reactor.netty.tcp.{SslProvider, TcpClient}
@@ -53,7 +54,7 @@ import software.amazon.awssdk.auth.credentials.{AwsBasicCredentials, StaticCrede
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.regions.providers.AwsRegionProvider
 
-import java.io.{File, FilenameFilter}
+import java.io.File
 import java.net.InetAddress
 import java.nio.file.{Files, Paths, StandardOpenOption}
 import java.time.{Instant, ZoneOffset}
@@ -1570,33 +1571,40 @@ object Exporters {
         .getOrElse(().future)
   }
 
+  // the events of a mail as html: every text that comes from an event is escaped
+  object MailerHtml {
+
+    private def escape(value: String): String = HtmlFormat.escape(value).body
+
+    def titles(events: Seq[JsValue]): String = events
+      .map { jsonEvt =>
+        val date = new DateTime((jsonEvt \ "@timestamp").as[Long])
+        s"""<li><a href="#${id(jsonEvt)}">${alert(jsonEvt)} - ${date.toString()}</a></li>"""
+      }
+      .mkString("<ul>", "\n", "</ul>")
+
+    def details(events: Seq[JsValue]): String = events
+      .map { jsonEvt =>
+        val date = new DateTime((jsonEvt \ "@timestamp").as[Long])
+        s"""<h3 id="${id(jsonEvt)}">${alert(jsonEvt)} - ${date.toString()}</h3><pre>${escape(
+            Json.prettyPrint(jsonEvt)
+          )}</pre><br/>"""
+      }
+      .mkString("\n")
+
+    private def id(jsonEvt: JsValue): String    = escape((jsonEvt \ "@id").as[String])
+    private def alert(jsonEvt: JsValue): String =
+      escape((jsonEvt \ "alert").asOpt[String].getOrElse("Unknown alert"))
+  }
+
   class GenericMailerExporter(config: DataExporterConfig)(using ec: ExecutionContext, env: Env)
       extends DefaultDataExporter(config)(using ec, env) {
     override def send(events: Seq[JsValue]): Future[ExportResult] = {
       def sendEmail(gms: MailerSettings, globalConfig: GlobalConfig): Future[Unit] = {
-        val titles = events
-          .map { jsonEvt =>
-            val date = new DateTime((jsonEvt \ "@timestamp").as[Long])
-            val id   = (jsonEvt \ "@id").as[String]
-            s"""<li><a href="#$id">""" + (jsonEvt \ "alert")
-              .asOpt[String]
-              .getOrElse("Unknown alert") + s" - ${date.toString()}</a></li>"
-          }
-          .mkString("<ul>", "\n", "</ul>")
-
-        val email = events
-          .map { jsonEvt =>
-            val alert = (jsonEvt \ "alert").asOpt[String].getOrElse("Unknown alert")
-            val date  = new DateTime((jsonEvt \ "@timestamp").as[Long])
-            val id    = (jsonEvt \ "@id").as[String]
-            s"""<h3 id="$id">$alert - ${date.toString()}</h3><pre>${Json.prettyPrint(jsonEvt)}</pre><br/>"""
-          }
-          .mkString("\n")
-
         val emailBody =
           s"""<p>${events.size} new events occurred on Otoroshi, you can visualize it on the <a href="${env.rootScheme}${env.backOfficeHost}/">Otoroshi Dashboard</a></p>
-             |$titles
-             |$email
+             |${MailerHtml.titles(events)}
+             |${MailerHtml.details(events)}
                  """
         gms
           .asMailer(globalConfig, env)
@@ -1620,6 +1628,38 @@ object Exporters {
 
   object FileWriting {
     val blockingEc = ExecutionContext.fromExecutor(Executors.newFixedThreadPool(4))
+  }
+
+  // once it is too big, the file `<base>.<ext>` of an exporter is renamed to `<base>.<millis>.<ext>`
+  object RotatedFiles {
+
+    private def baseAndExtension(name: String): (String, String) = name.lastIndexOf('.') match {
+      case idx if idx > 0 => (name.substring(0, idx), name.substring(idx))
+      case _              => (name, "")
+    }
+
+    def rotatedName(name: String, millis: Long): String = {
+      val (base, ext) = baseAndExtension(name)
+      s"$base.$millis$ext"
+    }
+
+    def isRotated(name: String, candidate: String): Boolean = {
+      val (base, ext) = baseAndExtension(name)
+      val prefix      = s"$base."
+      candidate.length > prefix.length + ext.length && candidate.startsWith(prefix) && candidate.endsWith(ext) &&
+      candidate.substring(prefix.length, candidate.length - ext.length).forall(c => c >= '0' && c <= '9')
+    }
+
+    // keeps `max` files, the current one included
+    def clean(file: File, max: Int): Unit = {
+      Option(file.getAbsoluteFile.getParentFile.listFiles())
+        .map(_.toSeq)
+        .getOrElse(Seq.empty)
+        .filter(f => f.isFile && isRotated(file.getName, f.getName))
+        .sortBy(f => -f.lastModified())
+        .drop(max - 1)
+        .foreach(_.delete())
+    }
   }
 
   class GoReplayFileAppenderExporter(config: DataExporterConfig)(using ec: ExecutionContext, env: Env)
@@ -1646,10 +1686,7 @@ object Exporters {
           file.createNewFile()
         } else {
           if (file.length() > exporterConfig.maxFileSize) {
-            val parts    = file.getName.split("\\.")
-            val filename = parts.head
-            val ext      = parts.last
-            file.renameTo(new File(file.getParent, filename + "." + System.currentTimeMillis() + "." + ext))
+            file.renameTo(new File(file.getParent, RotatedFiles.rotatedName(file.getName, System.currentTimeMillis())))
             file.createNewFile()
           }
         }
@@ -1697,10 +1734,7 @@ object Exporters {
           file.createNewFile()
         } else {
           if (file.length() > exporterConfig.maxFileSize) {
-            val parts    = file.getName.split("\\.")
-            val filename = parts.head
-            val ext      = parts.last
-            file.renameTo(new File(file.getParent, filename + "." + System.currentTimeMillis() + "." + ext))
+            file.renameTo(new File(file.getParent, RotatedFiles.rotatedName(file.getName, System.currentTimeMillis())))
             file.getParentFile.mkdirs()
             file.createNewFile()
           }
@@ -1716,16 +1750,7 @@ object Exporters {
             using FileWriting.blockingEc
           )
           .map { _ =>
-            if (exporterConfig.maxNumberOfFile.nonEmpty) {
-              val start = file.getName.split("\\.").toSeq.init.mkString(".")
-              val files = file.getParentFile
-                .listFiles(new FilenameFilter() {
-                  override def accept(dir: File, name: String): Boolean = name.startsWith(start)
-                })
-                .toSeq
-                .sortWith((f1, f2) => f1.lastModified().compareTo(f2.lastModified()) > 0)
-              files.splitAt(exporterConfig.maxNumberOfFile.get)._2.map(_.delete())
-            }
+            exporterConfig.maxNumberOfFile.foreach(max => RotatedFiles.clean(file, max))
             ExportResult.ExportResultSuccess
           }
       } getOrElse {

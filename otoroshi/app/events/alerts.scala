@@ -1448,30 +1448,10 @@ class AlertsActor(using env: Env) extends Actor {
     .groupedWithin(25, FiniteDuration(60, TimeUnit.SECONDS))
     .filter(_.nonEmpty)
     .mapAsync(1) { evts =>
-      val titles = evts
-        .map { jsonEvt =>
-          val date = new DateTime((jsonEvt \ "@timestamp").as[Long])
-          val id   = (jsonEvt \ "@id").as[String]
-          s"""<li><a href="#$id">""" + (jsonEvt \ "alert")
-            .asOpt[String]
-            .getOrElse("Unkown alert") + s" - ${date.toString()}</a></li>"
-        }
-        .mkString("<ul>", "\n", "</ul>")
-
-      val email = evts
-        .map { jsonEvt =>
-          val alert   = (jsonEvt \ "alert").asOpt[String].getOrElse("Unkown alert")
-          val message = (jsonEvt \ "audit" \ "message").asOpt[String].getOrElse("No description message")
-          val date    = new DateTime((jsonEvt \ "@timestamp").as[Long])
-          val id      = (jsonEvt \ "@id").as[String]
-          s"""<h3 id="$id">$alert - ${date.toString()}</h3><pre>${Json.prettyPrint(jsonEvt)}</pre><br/>"""
-        }
-        .mkString("\n")
-
       val emailBody =
         s"""<p>${evts.size} new alerts occured on Otoroshi, you can visualize it on the <a href="${env.rootScheme}${env.backOfficeHost}/">Otoroshi Dashboard</a></p>
-      |$titles
-      |$email
+      |${Exporters.MailerHtml.titles(evts)}
+      |${Exporters.MailerHtml.details(evts)}
     """.stripMargin
       env.datastores.globalConfigDataStore
         .singleton()

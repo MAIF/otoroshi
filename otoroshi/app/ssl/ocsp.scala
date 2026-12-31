@@ -36,6 +36,7 @@ import play.api.Logger
 
 import java.util.Date
 import com.github.blemale.scaffeine.{Cache, Scaffeine}
+import otoroshi.utils.cache.Caches
 import otoroshi.utils.http.DN
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.ssl.SSLImplicits.EnhancedX509Certificate
@@ -122,9 +123,18 @@ class OcspResponder(env: Env, implicit val ec: ExecutionContext) {
   val rejectUnknown         = true
   val nextUpdateOffset: Int =
     env.configuration.getOptionalWithFileSupport[Int]("app.ocsp.caching.seconds").getOrElse(3600)
+  val enabled: Boolean      = env.configuration.getOptionalWithFileSupport[Boolean]("app.ocsp.enabled").getOrElse(true)
   // the ocsp request is held in memory, a bigger one is rejected
   val maxBodySize: Long     =
-    env.configuration.getOptionalWithFileSupport[Long]("app.ocsp.maxBodySize").getOrElse(4L * 1024L * 1024L)
+    env.configuration.getOptionalWithFileSupport[Long]("app.ocsp.maxBodySize").getOrElse(16L * 1024L)
+  val maxCertificates: Int  =
+    env.configuration.getOptionalWithFileSupport[Int]("app.ocsp.maxCertificates").getOrElse(10)
+  // an answer with the nonce of its request is only good for this request, it has to be signed each time
+  val useNonce: Boolean     = env.configuration.getOptionalWithFileSupport[Boolean]("app.ocsp.nonce").getOrElse(false)
+
+  // the signed answers, by the certificates they are about
+  private val responses: Cache[Seq[ByteString], ByteString] =
+    Caches.expireAfterWrite(Math.min(60, Math.max(1, nextUpdateOffset)).seconds, 1000)
 
   def aia(id: String, req: RequestHeader, possibleCerts: Seq[String])(using ec: ExecutionContext): Future[Result] = {
     import scala.util.*
@@ -152,7 +162,7 @@ class OcspResponder(env: Env, implicit val ec: ExecutionContext) {
 
   def respond(req: RequestHeader, body: Source[ByteString, ?], possibleCerts: Seq[String])(using
       ec: ExecutionContext
-  ): Future[Result] = {
+  ): Future[Result] = if (!enabled) Results.NotFound(Json.obj("error" -> "ocsp responder disabled")).future else {
     body.limitWeighted(maxBodySize)(_.size).runFold(ByteString.empty)(_ ++ _).flatMap { bs =>
       if (bs.isEmpty) {
         FastFuture.successful(
@@ -161,15 +171,28 @@ class OcspResponder(env: Env, implicit val ec: ExecutionContext) {
       } else {
         val ocspReq = new OCSPReq(bs.toArray)
 
-        if (ocspReq.isSigned && !isSignatureValid(ocspReq)) {
+        if (
+          ocspReq.getRequestList.length > maxCertificates || (ocspReq.isSigned && !isSignatureValid(ocspReq))
+        ) {
           Results.BadRequest(new OCSPRespBuilder().build(OCSPRespBuilder.MALFORMED_REQUEST, null).getEncoded).future
         } else {
-          manageRequest(ocspReq, possibleCerts.flatMap(id => env.proxyState.certificate(id).flatMap(_.serialNumberLng)))
-            .map { response =>
-              Results.Ok(response.getEncoded)
-            } recover { case e: Throwable =>
-            logger.error("error while checking certificate", e)
-            Results.BadRequest(new OCSPRespBuilder().build(OCSPRespBuilder.INTERNAL_ERROR, null).getEncoded)
+          val key = possibleCerts.sorted.map(id => ByteString(id)) ++
+            ocspReq.getRequestList.toSeq.map(r => ByteString(r.getCertID.toASN1Primitive.getEncoded))
+          Option.when(!hasNonce(ocspReq))(key).flatMap(responses.getIfPresent) match {
+            case Some(response) => Results.Ok(response).future
+            case None           =>
+              manageRequest(
+                ocspReq,
+                possibleCerts.flatMap(id => env.proxyState.certificate(id).flatMap(_.serialNumberLng))
+              )
+                .map { response =>
+                  val encoded = ByteString(response.getEncoded)
+                  if (!hasNonce(ocspReq)) responses.put(key, encoded)
+                  Results.Ok(encoded)
+                } recover { case e: Throwable =>
+                logger.error("error while checking certificate", e)
+                Results.BadRequest(new OCSPRespBuilder().build(OCSPRespBuilder.INTERNAL_ERROR, null).getEncoded)
+              }
           }
         }
       }
@@ -178,12 +201,19 @@ class OcspResponder(env: Env, implicit val ec: ExecutionContext) {
     }
   }
 
+  // the nonces of the request the answer has to hold: the one of the whole request, or the one of a certificate
+  private def hasNonce(ocspReq: OCSPReq): Boolean =
+    useNonce && (
+      ocspReq.getExtension(OCSPObjectIdentifiers.id_pkix_ocsp_nonce) != null ||
+        ocspReq.getRequestList.exists { request =>
+          val extensions = request.getSingleRequestExtensions
+          extensions != null && extensions.getExtension(OCSPObjectIdentifiers.id_pkix_ocsp_nonce) != null
+        }
+    )
+
   private def manageRequest(ocspReq: OCSPReq, possibleCerts: Seq[BigInteger]): Future[OCSPResp] = {
-    for {
-      optRootCA         <- env.datastores.certificatesDataStore.findById(Cert.OtoroshiCA)(using ec, env)
-      optIntermediateCA <- env.datastores.certificatesDataStore.findById(Cert.OtoroshiIntermediateCA)(using ec, env)
-    } yield {
-      (optRootCA, optIntermediateCA) match {
+    Future {
+      (env.proxyState.certificate(Cert.OtoroshiCA), env.proxyState.certificate(Cert.OtoroshiIntermediateCA)) match {
         case (Some(rootCA), Some(intermediateCA)) if intermediateCA.caFromChain.isDefined =>
           val issuingCertificate = new JcaX509CertificateHolder(intermediateCA.caFromChain.get)
 
@@ -204,7 +234,7 @@ class OcspResponder(env: Env, implicit val ec: ExecutionContext) {
           val nonceExtension  = ocspReq.getExtension(OCSPObjectIdentifiers.id_pkix_ocsp_nonce)
 
           var responseExtensions = List[Extension]()
-          if (nonceExtension != null)
+          if (useNonce && nonceExtension != null)
             responseExtensions = responseExtensions :+ nonceExtension
 
           if (rejectUnknown)
@@ -247,7 +277,7 @@ class OcspResponder(env: Env, implicit val ec: ExecutionContext) {
     var extensions        = new Extensions(Array[Extension]())
     val requestExtensions = request.getSingleRequestExtensions
 
-    if (requestExtensions != null) {
+    if (useNonce && requestExtensions != null) {
       val nonceExtension = requestExtensions.getExtension(OCSPObjectIdentifiers.id_pkix_ocsp_nonce)
       if (nonceExtension != null) {
         extensions = new Extensions(nonceExtension)

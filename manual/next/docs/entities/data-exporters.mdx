@@ -256,13 +256,15 @@ The events that describe a call carry its headers and the configuration of the r
 
 | Event | What is masked |
 |-------|----------------|
-| `GatewayEvent` | the values of the headers holding credentials in `headers`, `headersOut`, `otoroshiHeadersIn` and `otoroshiHeadersOut`, and the secret fields of the configurations it embeds (`route`, `descriptor`, the matched jwt verifier) |
+| `GatewayEvent` | the values of the headers holding credentials in `headers`, `headersOut`, `otoroshiHeadersIn` and `otoroshiHeadersOut`, the secret fields of the configurations it embeds (`route`, `descriptor`, the matched jwt verifier), and the secret parameters of the query string in `url`, `to` and `target` |
 | `RequestFlowReport` | the secret fields, the values of the headers holding credentials and the values of the cookies, in the `route` and in the `report` (the contexts of the flow) |
 | `AuditEvent`, `AlertEvent` (every audit and alert) | the secret fields, the values of the headers holding credentials and the values of the cookies, anywhere in the event: the `clientSecret` of the `apiKey` of an `AdminApiEvent`, of the `apikey` of the quota and rotation alerts, the secrets of an `audit_payload`, ... |
 
 The headers holding credentials are `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, and the Otoroshi headers carrying a client secret, an authorization, a bearer token, a jwt or a basic authorization (`Otoroshi-Client-Secret`, `Otoroshi-Authorization`, `Otoroshi-Token`, ... with the names configured for the instance).
 
-A secret field is recognised by its name, whatever its case: `secret`, `clientSecret`, `client_secret`, `password`, `privateKey`, `private_key`, `authorization`, `token`, `access_token`, `apikey` and `api_key`. That catches the settings of Otoroshi and of its plugins, not a secret stored under another key, like a metadata entry or a field of a custom plugin named otherwise: exclude it with a [projection](#projection), or send the events to a destination you trust with it. The other events (health checks, traffic captures, body events, ...) are exported as they are.
+A secret field is recognised by its name, whatever its case and its separators (`_` and `-`): the names that end with `secret`, `password`, `passphrase`, `privateKey`, `token` or `bearer` (`clientSecret`, `client_secret`, `nextSecret`, `adminPassword`, `access_token`, ...), and `authorization`, `apikey`, `apiKeyPrivate`, `clientCertKey`, `encryptionKey`, `keyPass`, `licenseKey`, `privkey`, `secretKey`, `signingKey` and `triggerKey`. The parameters of the query string of a url are recognised the same way. That catches the settings of Otoroshi and of its plugins, not a secret stored under another key, like a metadata entry or a field of a custom plugin named otherwise: exclude it with a [projection](#projection), or send the events to a destination you trust with it. The other events (health checks, traffic captures, body events, ...) are exported as they are.
+
+The events of the jobs (`JobStartedEvent`, `JobStoppedEvent`, `JobRunEvent`, `JobErrorEvent`) do not hold the configuration of the jobs.
 
 The masking is on by default and applies to every exporter. It is set for the whole instance:
 
@@ -468,7 +470,7 @@ Writes events to local files.
 |----------|------|-------------|
 | `path` | string | File path to write events |
 | `maxFileSize` | number | Maximum file size in bytes. When reached, a new timestamped file is created |
-| `maxNumberOfFile` | number | Maximum number of files to retain |
+| `maxNumberOfFile` | number | Maximum number of files to retain, the current one included. Only the files the exporter made from the same file name are removed (`events.log` and `events.<timestamp>.log`): when the path holds a date, the files of the other dates are kept |
 
 ### S3
 

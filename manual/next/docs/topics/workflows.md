@@ -199,6 +199,7 @@ expected configuration:
  - `enabled` (`boolean`) - Is the node enabled (optional)
  - `returned` (`string`) - Overrides the output of the node with the result of an operator (optional)
  - `id` (`string`) - id of the node (optional). for debug purposes only
+ - `duration` (`number`) - the number of milliseconds during which the workflow can be resumed (optional). Without it, it can always be resumed
  - `kind` (`string`) - The kind of the node
  - required fields are: **kind**
 
@@ -207,9 +208,12 @@ Usage example
 ```json
 {
   "kind" : "pause",
-  "description" : "Pause the workflow at this point."
+  "description" : "Pause the workflow at this point, for one day at most.",
+  "duration" : 86400000
 }
 ```
+
+Each pause of a run has its own resume token: the token of a pause does not resume another one, and a pause can only be resumed once. A run that reaches a pause returns its token, and a workflow can compute it before the pause (`core.compute_resume_token` or `${resume_token}`), to send it to somebody for instance.
 
 
 ---
@@ -808,7 +812,7 @@ Usage example
 
 #### <span class="fas fa-cogs"></span>`Compute a resume token for the current workflow (core.compute_resume_token)`
 
-This function computes a resume token for the current workflow
+This function computes a resume token for the next pause of the current workflow
 
 expected configuration:
 

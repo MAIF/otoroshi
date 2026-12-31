@@ -6,10 +6,12 @@ import otoroshi.api.OtoroshiEnvHolder
 import otoroshi.env.Env
 import otoroshi.events.AnalyticEvent
 import otoroshi.utils.TypedMap
+import otoroshi.security.IdGenerator
 import otoroshi.utils.syntax.implicits.*
 import play.api.libs.json.*
 
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicReference
 import scala.collection.concurrent.TrieMap
 import scala.concurrent.*
 import scala.jdk.CollectionConverters.*
@@ -276,8 +278,18 @@ case class WorkflowRun(
     memory: WorkflowMemory = new WorkflowMemory(),
     runlog: WorkflowLog = new WorkflowLog(),
     workflow_ref: String,
-    workflow: JsObject
+    workflow: JsObject,
+    // the id of the next pause of the run: drawn by the first one who asks for its token, until the pause takes it
+    nextPause: AtomicReference[Option[String]] = new AtomicReference[Option[String]](None)
 ) {
+
+  def nextPauseId(): String = nextPause.updateAndGet(_.orElse(IdGenerator.token(32).some)).get
+
+  def takePauseId(): String = nextPause.getAndSet(None).getOrElse(IdGenerator.token(32))
+
+  def resumeToken(env: Env): String =
+    PausedWorkflowSession.computeToken(workflow_ref, id, nextPauseId().some, env)
+
   def log(message: String, node: Node, error: Option[WorkflowError] = None): Unit = {
     runlog.log(WorkflowLogItem(DateTime.now(), message, node, memory.json, error))
   }
@@ -598,7 +610,7 @@ object WorkflowOperator {
     case JsString("${workflow_id}")                                                       => wfr.workflow_ref.json
     case JsString("${session_id}")                                                        => wfr.id.json
     case JsString("${memory}")                                                            => wfr.memory.json
-    case JsString("${resume_token}")                                                      => PausedWorkflowSession.computeToken(wfr.workflow_ref, wfr.id, env).json
+    case JsString("${resume_token}")                                                      => wfr.resumeToken(env).json
     case JsString(str) if str.startsWith("${") && str.endsWith("}") && str.contains("||") => {
       str
         .substring(2)
@@ -642,7 +654,7 @@ object WorkflowOperator {
     case JsString(str) if str.contains("${workflow_id}")                                  => JsString(str.replace("${workflow_id}", wfr.workflow_ref))
     case JsString(str) if str.contains("${session_id}")                                   => JsString(str.replace("${session_id}", wfr.id))
     case JsString(str) if str.contains("${resume_token}")                                 =>
-      JsString(str.replace("${resume_token}", PausedWorkflowSession.computeToken(wfr.workflow_ref, wfr.id, env)))
+      JsString(str.replace("${resume_token}", wfr.resumeToken(env)))
     case JsString(str) if str.contains("${") && str.contains("}")                         => {
       val res = pattern.replaceAllIn(
         str,

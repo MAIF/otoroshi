@@ -1514,7 +1514,7 @@ class BackOfficeController(
 
   def importP12File(): Action[Source[ByteString, ?]] =
     BackOfficeActionAuth.async(sourceBodyParser) { ctx =>
-      val password = ctx.request.getQueryString("password").getOrElse("")
+      val password = P12Helper.passwordOf(ctx.request)
       val client   = ctx.request.getQueryString("client").contains("true")
       val many     = ctx.request.getQueryString("many").contains("true")
       ctx.request.body.runFold(ByteString.empty)(_ ++ _).flatMap { body =>
