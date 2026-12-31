@@ -185,6 +185,8 @@ class KubernetesClient(val config: KubernetesConfig, env: Env) {
         ),
         clientConfig
       )
+      // the lists of a large cluster
+      .withoutMaxResponseSize()
       .withRequestTimeout(
         clientConfig.extractTimeout(uri.toRelative.path.toString(), _.callAndStreamTimeout, _.callAndStreamTimeout)
       )

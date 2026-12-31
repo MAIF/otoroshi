@@ -2355,12 +2355,10 @@ class ClusterAgent(config: ClusterConfig, env: Env) {
               .withRequestTimeout(Duration(config.worker.state.timeout, TimeUnit.MILLISECONDS))
               .withMaybeProxyServer(config.proxy)
               .withMethod("GET")
-            val response = if (env.clusterConfig.streamed) {
-              request.stream()
-            } else {
-              request.execute()
-            }
-            response
+            // read as a stream even when it is not handled as one: a cluster state can be larger than the maximum size
+            // of the responses read in memory
+            request
+              .stream()
               .filter { resp =>
                 resp.ignoreIf(resp.status != 200)
                 resp.status == 200
@@ -2396,7 +2394,8 @@ class ClusterAgent(config: ClusterConfig, env: Env) {
                 val fullBody       = new AtomicReference[ByteString](ByteString.empty)
 
                 val responseBody =
-                  if (env.clusterConfig.streamed) resp.bodyAsSource else Source.single(resp.bodyAsBytes)
+                  if (env.clusterConfig.streamed) resp.bodyAsSource
+                  else Source.future(resp.bodyAsSource.runFold(ByteString.empty)(_ ++ _))
                 responseBody
                   .via(env.clusterConfig.gunzip())
                   .via(Framing.delimiter(ByteString("\n"), 32 * 1024 * 1024, true))

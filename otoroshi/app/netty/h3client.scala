@@ -24,7 +24,7 @@ import otoroshi.env.Env
 import otoroshi.models.{ClientConfig, Target}
 import otoroshi.ssl.DynamicSSLEngineProvider
 import otoroshi.utils.cache.Caches
-import otoroshi.utils.http.MtlsConfig
+import otoroshi.utils.http.{HttpClientResponses, MtlsConfig}
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
 import play.api.libs.json.*
@@ -457,8 +457,6 @@ case class NettyHttp3ClientWsResponse(resp: Http3Response, _uri: Uri, env: Env) 
   override def json: JsValue                          = _bodyAsJson
   override def uri: URI                               = new URI(_uri.toRelative.toString())
 
-  def toStrict(): NettyHttp3ClientStrictWsResponse = NettyHttp3ClientStrictWsResponse(this, _bodyAsBytes)
-
   def trailingHeaders(): Future[Map[String, Seq[String]]] = {
     resp.trailer
   }
@@ -484,7 +482,8 @@ case class NettyHttp3ClientWsRequest(
     //////
     tlsConfig: Option[MtlsConfig] = None,
     targetOpt: Option[Target] = None,
-    clientConfig: ClientConfig = ClientConfig()
+    clientConfig: ClientConfig = ClientConfig(),
+    maxResponseSize: Option[Long] = None
 ) extends WSRequest {
 
   private val _uri = Uri(_url)
@@ -672,8 +671,9 @@ case class NettyHttp3ClientWsRequest(
     // the body is read without blocking a thread: stream() gives the response as soon as its headers are there
     stream().flatMap { response =>
       val resp = response.asInstanceOf[NettyHttp3ClientWsResponse]
-      resp.bodyAsSource
-        .runFold(ByteString.empty)(_ ++ _)(using client.env.otoroshiMaterializer)
+      val max  = maxResponseSize.getOrElse(client.env.maxHttpClientResponseInMemory)
+      HttpClientResponses
+        .read(resp.bodyAsSource, _uri.authority.host.toString(), max)(using ec, client.env.otoroshiMaterializer)
         .map(bytes => NettyHttp3ClientStrictWsResponse(resp, bytes))
     }
   }

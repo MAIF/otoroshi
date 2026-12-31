@@ -34,6 +34,7 @@ import otoroshi.ssl.DynamicSSLEngineProvider
 import otoroshi.storage.DataStores
 import otoroshi.utils.OtoroshiPekkoHttpServer
 import otoroshi.utils.syntax.implicits.*
+import otoroshi.utils.http.BoundedAsyncHttpClient
 import play.api.http.{DefaultHttpFilters, HttpErrorHandler, HttpRequestHandler}
 import play.api.inject.Injector
 import play.api.libs.json.{JsObject, Json}
@@ -44,6 +45,7 @@ import play.api.routing.Router
 import play.api.{BuiltInComponents, Configuration, Logger, LoggerConfigurator, Play}
 import play.core.server.{PekkoHttpServer, PekkoHttpServerComponents, ServerConfig}
 import play.filters.HttpFiltersComponents
+import play.shaded.ahc.org.asynchttpclient.AsyncHttpClient
 import router.Routes
 
 import java.util
@@ -445,6 +447,9 @@ class ProgrammaticOtoroshiComponents(_serverConfig: play.core.server.ServerConfi
     fileMimeTypes,
     executionContext
   )
+
+  override lazy val asyncHttpClient: AsyncHttpClient =
+    BoundedAsyncHttpClient.fromPlay(environment, configuration, applicationLifecycle)
 
   lazy val circuitBreakersHolder: CircuitBreakersHolder = wire[CircuitBreakersHolder]
 

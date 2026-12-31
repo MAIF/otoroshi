@@ -25,7 +25,7 @@ class ClusterHealthSpec extends OtoroshiSpec {
 
   private var workers = Seq.empty[Otoroshi]
 
-  private def startWorker(leaderPort: Int): Int = {
+  private def startWorker(leaderPort: Int, config: String = ""): Int = {
     val workerPort = TargetService.freePort
     val worker     = Otoroshi(
       ServerConfig(
@@ -41,6 +41,7 @@ class ClusterHealthSpec extends OtoroshiSpec {
           |otoroshi.cluster.worker.state.pollEvery = 1000
           |otoroshi.cluster.worker.state.retries = 1
           |otoroshi.cluster.worker.state.timeout = 1000
+          |$config
           |app.boot.waitForFirstClusterFetch = false
           |""".stripMargin)
         .resolve()
@@ -90,6 +91,18 @@ class ClusterHealthSpec extends OtoroshiSpec {
       json.select("cluster").select("worker").select("initialized").asOpt[Boolean] mustBe Some(true)
       // the leader does not depend on its workers, one of them was never synced
       health(port, "/ready")._1 mustBe 200
+    }
+    "be ready for a worker whatever the size of the state of the cluster" in {
+      Seq(true, false).foreach { streamed =>
+        val workerPort = startWorker(
+          port,
+          s"""
+             |otoroshi.options.maxHttpClientResponseInMemory = 100
+             |otoroshi.cluster.streamed = $streamed
+             |""".stripMargin
+        )
+        withClue(s"streamed: $streamed ") { awaitReady(workerPort) mustBe 200 }
+      }
     }
     "stay ready for a worker when its leader goes away" in {
       stopAll()

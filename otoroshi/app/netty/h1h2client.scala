@@ -15,7 +15,7 @@ import otoroshi.utils.Base64Codec
 import otoroshi.env.Env
 import otoroshi.models.{ClientConfig, Target}
 import otoroshi.ssl.{Cert, TlsNamedGroups, VeryNiceTrustManager}
-import otoroshi.utils.http.{AkkaWsClientRequest, MtlsConfig}
+import otoroshi.utils.http.{AkkaWsClientRequest, HttpClientResponses, MtlsConfig}
 import otoroshi.utils.reactive.ReactiveStreamUtils
 import otoroshi.utils.syntax.implicits.*
 import play.api.Logger
@@ -130,7 +130,8 @@ case class NettyWsClientRequest(
     targetOpt: Option[Target] = None,
     clientConfig: ClientConfig = ClientConfig(),
     alreadyFailed: AtomicBoolean = AkkaWsClientRequest.atomicFalse,
-    env: Env
+    env: Env,
+    maxResponseSize: Option[Long] = None
 ) extends WSRequest {
 
   private val _uri = Uri(_url)
@@ -328,10 +329,18 @@ case class NettyWsClientRequest(
         proxy = proxy,
         tlsConfig = tlsConfig,
         targetOpt = targetOpt,
-        clientConfig = clientConfig
+        clientConfig = clientConfig,
+        maxResponseSize = maxResponseSize
       ).execute()
     } else {
-      stream().map(_.asInstanceOf[NettyWsResponse].toStrict())(using env.otoroshiExecutionContext)
+      implicit val ec: scala.concurrent.ExecutionContext = env.otoroshiExecutionContext
+      stream().flatMap { response =>
+        val resp = response.asInstanceOf[NettyWsResponse]
+        val max  = maxResponseSize.getOrElse(env.maxHttpClientResponseInMemory)
+        HttpClientResponses
+          .read(resp.bodyAsSource, _uri.authority.host.toString(), max)(using ec, env.otoroshiMaterializer)
+          .map(bytes => NettyWsStrictResponse(resp, bytes))
+      }
     }
   }
 
@@ -564,8 +573,6 @@ case class NettyWsResponse(resp: HttpClientResponse, bodyflux: ByteBufFlux, _uri
   override def xml: Elem                              = _bodyAsXml
   override def json: JsValue                          = _bodyAsJson
   override def uri: URI                               = new URI(_uri.toRelative.toString())
-
-  def toStrict(): NettyWsStrictResponse = NettyWsStrictResponse(this, _bodyAsBytes)
 
   def trailingHeaders(): Future[Map[String, Seq[String]]] = {
     ReactiveStreamUtils.MonoUtils

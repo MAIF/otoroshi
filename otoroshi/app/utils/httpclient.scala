@@ -22,7 +22,7 @@ import otoroshi.env.Env
 import otoroshi.models.{ClientConfig, Target}
 import otoroshi.utils.Base64Codec
 import otoroshi.gateway.{RequestTimeoutException, Timeout}
-import otoroshi.netty.{NettyClientConfig, NettyHttpClient}
+import otoroshi.netty.{NettyClientConfig, NettyHttp3ClientWsRequest, NettyHttpClient, NettyWsClientRequest}
 import otoroshi.next.models.NgOverflowStrategy
 import play.api.Logger
 import play.api.libs.json.*
@@ -1190,7 +1190,8 @@ case class AkkaWsClientRequest(
     proxy: Option[WSProxyServer] = None,
     clientConfig: ClientConfig = ClientConfig(),
     alreadyFailed: AtomicBoolean = AkkaWsClientRequest.atomicFalse,
-    env: Env
+    env: Env,
+    maxResponseSize: Option[Long] = None
 )(using materializer: Materializer)
     extends WSRequest {
 
@@ -1437,9 +1438,15 @@ case class AkkaWsClientRequest(
             val remainingTimeout = remaining.millis
             if (ClientConfig.logger.isDebugEnabled)
               ClientConfig.logger.debug(s"[httpclient] got resp - ${remainingTimeout}")
-            response.entity
-              .toStrict(remainingTimeout)
-              .map(a => (response, a))
+            val max              = maxResponseSize.getOrElse(env.maxHttpClientResponseInMemory)
+            val entity           =
+              if (max == Long.MaxValue) response.entity
+              else response.entity.transformDataBytes(Flow[ByteString].limitWeighted(max)(_.size.toLong))
+            HttpClientResponses.limited(_uri.authority.host.toString(), max) {
+              entity
+                .toStrict(remainingTimeout)
+                .map(a => (response, a))
+            }
           }
         }
         .map { case (response: HttpResponse, body: HttpEntity.Strict) =>
@@ -1680,6 +1687,16 @@ object Implicits {
       req match {
         case areq: AkkaWsClientRequest => areq.withFailureIndicator(alreadyFailed).asInstanceOf[req.Self]
         case _                         => req.asInstanceOf[req.Self]
+      }
+    }
+    // for a server otoroshi trusts whose responses can be larger than what the instance reads in memory. The default
+    // client keeps its maximum size: use `stream()` there
+    def withoutMaxResponseSize(): req.Self = {
+      req match {
+        case r: AkkaWsClientRequest       => r.copy(maxResponseSize = Some(Long.MaxValue))(using r.client.mat).asInstanceOf[req.Self]
+        case r: NettyWsClientRequest      => r.copy(maxResponseSize = Some(Long.MaxValue)).asInstanceOf[req.Self]
+        case r: NettyHttp3ClientWsRequest => r.copy(maxResponseSize = Some(Long.MaxValue)).asInstanceOf[req.Self]
+        case _                            => req.asInstanceOf[req.Self]
       }
     }
     def ignore()(using mat: Materializer): req.Self = {

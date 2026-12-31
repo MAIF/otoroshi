@@ -67,7 +67,8 @@ class WsClientTlsEngineFactory(sslContext: SSLContext, loose: Boolean, namedGrou
  * The AHC client of one tls identity. It counts the requests it runs, from the call that starts them to the end of
  * their response: a request still connecting, or in its tls handshake, has no connection that AHC counts as active.
  */
-class InFlightCountingAsyncHttpClient(config: AsyncHttpClientConfig) extends DefaultAsyncHttpClient(config) {
+class InFlightCountingAsyncHttpClient(config: AsyncHttpClientConfig, maxResponseSize: Long)
+    extends BoundedAsyncHttpClient(config, maxResponseSize) {
 
   private val inFlight = new AtomicLong(0L)
 
@@ -102,7 +103,8 @@ class AhcClientsPerTlsIdentity(
     idleTimeout: FiniteDuration,
     maxClients: Long,
     scheduler: Scheduler,
-    releaseDelay: FiniteDuration = 10.seconds
+    releaseDelay: FiniteDuration = 10.seconds,
+    maxResponseSize: Long = Long.MaxValue
 )(using mat: Materializer, ec: ExecutionContext) {
 
   private val logger = Logger("otoroshi-ws-client-tls-identities")
@@ -135,7 +137,7 @@ class AhcClientsPerTlsIdentity(
           .setNettyTimer(timer)
           .setSslEngineFactory(engineFactory)
           .build()
-        new AhcWSClient(new StandaloneAhcWSClient(new InFlightCountingAsyncHttpClient(config)))
+        new AhcWSClient(new StandaloneAhcWSClient(new InFlightCountingAsyncHttpClient(config, maxResponseSize)))
       }
     )
 
@@ -179,7 +181,8 @@ class WsClientTlsIdentities(main: WSClient, config: WsClientTlsIdentitiesConfig,
     main.underlying[DefaultAsyncHttpClient],
     config.idleTimeout,
     config.maxClients,
-    env.otoroshiScheduler
+    env.otoroshiScheduler,
+    maxResponseSize = env.maxHttpClientResponseInMemory
   )(using env.otoroshiMaterializer, env.otoroshiExecutionContext)
 
   def size: Long = clients.size

@@ -16,6 +16,7 @@ import otoroshi.next.controllers.{NgPluginsController, TryItController}
 import otoroshi.next.controllers.adminapi.*
 import otoroshi.next.tunnel.TunnelController
 import otoroshi.next.workflow.WorkflowsController
+import otoroshi.utils.http.BoundedAsyncHttpClient
 import play.api.ApplicationLoader.Context
 import play.api.http.{CookiesConfiguration, DefaultHttpFilters, HttpErrorHandler, HttpRequestHandler}
 import play.api.libs.ws.ahc.AhcWSComponents
@@ -23,6 +24,7 @@ import play.api.mvc.{DefaultCookieHeaderEncoding, EssentialFilter}
 import play.api.routing.Router
 import play.api.{Application, ApplicationLoader, BuiltInComponentsFromContext, LoggerConfigurator}
 import play.filters.HttpFiltersComponents
+import play.shaded.ahc.org.asynchttpclient.AsyncHttpClient
 import router.Routes
 
 import java.util.concurrent.atomic.AtomicReference
@@ -70,6 +72,9 @@ package object modules {
     lazy val headerEncoding = new play.api.mvc.DefaultCookieHeaderEncoding(httpConfiguration.cookies)
 
     override lazy val httpFilters: Seq[EssentialFilter] = Seq()
+
+    override lazy val asyncHttpClient: AsyncHttpClient =
+      BoundedAsyncHttpClient.fromPlay(environment, configuration, applicationLifecycle)
 
     lazy val circuitBreakersHolder: CircuitBreakersHolder = wire[CircuitBreakersHolder]
 

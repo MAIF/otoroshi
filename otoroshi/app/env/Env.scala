@@ -42,7 +42,7 @@ import otoroshi.storage.drivers.rediscala.*
 import otoroshi.tcp.TcpService
 import otoroshi.utils.{ClientAddressHeader, IpAddressMatcher, JsonPathValidator, JsonValidator, ProxyProtocolConfig}
 import otoroshi.utils.crypto.Signatures
-import otoroshi.utils.http.{AkkWsClient, WsClientChooser}
+import otoroshi.utils.http.{AkkWsClient, BoundedAsyncHttpClient, HttpClientResponses, WsClientChooser}
 import otoroshi.utils.syntax.implicits.*
 import otoroshi.wasm.OtoroshiWasmIntegrationContext
 import play.api.*
@@ -404,6 +404,9 @@ class Env(
   // of the store. when this is on, only the apikey's own `jwt-sign-keypair` metadata can designate one
   lazy val apikeyJwtPinnedKeyPairOnly: Boolean =
     configuration.getOptionalWithFileSupport[Boolean]("otoroshi.options.apikeyJwtPinnedKeyPairOnly").getOrElse(false)
+
+  // the largest response the http clients can read whole in memory
+  lazy val maxHttpClientResponseInMemory: Long = HttpClientResponses.maxSize(configuration)
 
   lazy val globalMaintenanceMode: Boolean =
     configuration.getOptionalWithFileSupport[Boolean]("otoroshi.maintenanceMode").getOrElse(false)
@@ -938,10 +941,11 @@ class Env(
         .map(_.millis)
         .getOrElse((2 * 60 * 1000).millis)
     )
-    val ahcClient: AhcWSClient         = AhcWSClient(
+    val ahcClient: WSClient            = BoundedAsyncHttpClient.wsClient(
       config.copy(
         wsClientConfig = wsClientConfig
-      )
+      ),
+      maxHttpClientResponseInMemory
     )(using otoroshiMaterializer)
 
     import scala.jdk.CollectionConverters.*
