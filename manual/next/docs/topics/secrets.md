@@ -147,6 +147,8 @@ otoroshi {
 }
 ```
 
+a reference can give its own prefix, like `${vault://name_of_the_vault/token?prefix=APP_}`. When the configuration has a prefix, it is always applied, so the one of the reference can only be more precise.
+
 ### Local
 
 the configuration of this backend should be like
@@ -167,6 +169,8 @@ otoroshi {
 values of this vault can be configured in the danger zone > Global metadata > Otoroshi environment.
 
 there is an editor of a freeform JSON object where any key can be accessed through the `local` vault.
+
+a reference can give its own root, like `${vault://name_of_the_vault/token?root=the_root_path/app}`. When the configuration has a root, it is always applied, so the one of the reference can only be more precise.
 
 ### Infisical
 

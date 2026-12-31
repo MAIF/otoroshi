@@ -249,7 +249,7 @@ class ConfigReadFunction extends WorkflowFunction {
   )
   override def call(args: JsObject)(using env: Env, ec: ExecutionContext): Future[Either[WorkflowError, JsValue]] = {
     val path = args.select("path").asOptString.getOrElse("foo")
-    env.configurationJson.at(path).asOpt[JsValue].filterNot(_ == JsNull) match {
+    env.instanceValues.configurationJson.at(path).asOpt[JsValue].filterNot(_ == JsNull) match {
       case None        => WorkflowError.apply("no value found", None, None).leftf
       case Some(value) => value.rightf
     }
@@ -281,7 +281,7 @@ class EnvGetFunction extends WorkflowFunction {
   )
   override def call(args: JsObject)(using env: Env, ec: ExecutionContext): Future[Either[WorkflowError, JsValue]] = {
     val name = args.select("name").asOptString.getOrElse("--")
-    sys.env.get(name) match {
+    env.instanceValues.environment(name) match {
       case None        => WorkflowError.apply("no value found", None, None).leftf
       case Some(value) => value.json.rightf
     }

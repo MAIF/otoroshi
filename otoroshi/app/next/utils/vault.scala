@@ -13,6 +13,7 @@ import com.google.auth.oauth2.GoogleCredentials
 import com.nimbusds.jose.jwk.JWK
 import com.typesafe.config.{ConfigFactory, ConfigParseOptions, ConfigResolveOptions, ConfigSyntax}
 import org.joda.time.DateTime
+import otoroshi.el.InstanceValues
 import otoroshi.env.Env
 import otoroshi.plugins.jobs.kubernetes.{KubernetesClient, KubernetesConfig}
 import otoroshi.ssl.SSLImplicits.*
@@ -112,6 +113,8 @@ object CachedVaultSecretStatus {
   }
   case object SecretReadForbidden              extends CachedVaultSecretStatus { def value: String = "secret-read-forbidden"  }
   case object SecretReadTimeout                extends CachedVaultSecretStatus { def value: String = "secret-read-timeout"    }
+  // a secret of the instance itself, see InstanceValues
+  case object SecretReadRefused                extends CachedVaultSecretStatus { def value: String = "secret-read-refused"    }
   case class SecretReadError(error: String)    extends CachedVaultSecretStatus {
     def value: String = s"secret-read-error: ${error}"
   }
@@ -137,10 +140,16 @@ class EnvVault(vaultName: String, configuration: Configuration, _env: Env) exten
       env: Env,
       ec: ExecutionContext
   ): Future[CachedVaultSecretStatus] = {
-    val prefix = options.get("prefix").orElse(defaultPrefix).getOrElse("")
+    // a reference can only be more precise than the prefix of the configuration
+    val prefix = (defaultPrefix.filter(_.nonEmpty), options.get("prefix")) match {
+      case (Some(default), Some(prefix)) if !prefix.startsWith(default) => default + prefix
+      case (default, prefix)                                            => prefix.orElse(default).getOrElse("")
+    }
     val parts  = path.split("/").toSeq.map(_.trim).filterNot(_.isEmpty)
     if (parts.isEmpty) {
       CachedVaultSecretStatus.BadSecretPath.vfuture
+    } else if ((prefix + parts.head).toUpperCase().startsWith(InstanceValues.vaultVariables)) {
+      CachedVaultSecretStatus.SecretReadRefused.vfuture
     } else if (parts.size == 1) {
       val name = prefix + parts.head
       sys.env.get(name).orElse(sys.env.get(name.toUpperCase())) match {
@@ -210,8 +219,13 @@ class LocalVault(vaultName: String, configuration: Configuration, _env: Env) ext
     if (parts.isEmpty) {
       CachedVaultSecretStatus.BadSecretPath.vfuture
     } else {
-      val root = options.get("root").orElse(defaultRoot)
-      val name = (root ++ parts).mkString("/", "/", "")
+      // a reference can only be more precise than the root of the configuration
+      def segments(path: Option[String]): Seq[String] =
+        path.toSeq.flatMap(_.split("/")).map(_.trim).filterNot(_.isEmpty)
+      val default = segments(defaultRoot)
+      val asked   = segments(options.get("root"))
+      val root    = if (asked.startsWith(default)) asked else default ++ asked
+      val name    = (root ++ parts).mkString("/", "/", "")
       extractValue(env.datastores.globalConfigDataStore.latest().env, name).vfuture
     }
   }
@@ -1538,10 +1552,29 @@ class Vaults(env: Env) {
   //   }
   // }
 
-  def fillSecretsAsync(id: String, source: String)(using ec: ExecutionContext): Future[String] = {
+  // the configuration of the instance can take its own secrets from a vault, the entities cannot read them this way
+  def fillSecretsAsync(id: String, source: String, instanceConfiguration: Boolean = false)(using
+      ec: ExecutionContext
+  ): Future[String] = {
     if (enabled) {
+      def resolve(expr: String): Future[CachedVaultSecretStatus] = {
+        resolveExpression(expr, force = false).map {
+          case CachedVaultSecretStatus.SecretReadSuccess(value)
+              if !instanceConfiguration && env.instanceValues.isSecret(
+                Try(Json.parse(s"\"$value\"").as[String]).getOrElse(value)
+              ) =>
+            CachedVaultSecretStatus.SecretReadRefused
+          case status => status
+        }
+      }
+      def failed(expr: String, status: CachedVaultSecretStatus): String = status match {
+        // not a constant, as it can end up as the secret of an entity
+        case CachedVaultSecretStatus.SecretReadRefused if !instanceConfiguration =>
+          s"not-allowed-${Signatures.hmacSha256Sign(expr, env.otoroshiSecret)}"
+        case _                                                                   => "not-found"
+      }
       def runResolve(expr: String): Future[String] = {
-        resolveExpression(expr, force = false)
+        resolve(expr)
           .map {
             case CachedVaultSecretStatus.SecretReadSuccess(value) =>
               if (logger.isDebugEnabled)
@@ -1549,7 +1582,7 @@ class Vaults(env: Env) {
               value
             case status                                           =>
               logger.error(s"filling secret on '${id}' from '${expr}' failed because of '${status.value}'")
-              "not-found"
+              failed(expr, status)
           }
           .recover { case e: Throwable =>
             val error = CachedVaultSecretStatus.SecretReadError(e.getMessage)
@@ -1562,13 +1595,13 @@ class Vaults(env: Env) {
           def runOr(parts: Seq[String]): Future[String] = {
             if (parts.nonEmpty) {
               val head = parts.head
-              resolveExpression(head, force = false)
+              resolve(head)
                 .flatMap {
                   case CachedVaultSecretStatus.SecretReadSuccess(value) => value.vfuture
                   case _ if parts.length > 1                            => runOr(parts.tail)
                   case status                                           =>
                     logger.error(s"filling secret on '${id}' from '${head}' failed because of '${status.value}'")
-                    "not-found".vfuture
+                    failed(head, status).vfuture
                 }
                 .recoverWith { case e: Throwable =>
                   logger.error(s"filling secret on '${id}' from '${head}' failed because of '${e.getMessage}'")
