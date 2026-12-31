@@ -15,9 +15,9 @@ import otoroshi.models.{TeamAccess, TenantAccess, UserRight, UserRights}
 import play.api.Logger
 import play.api.libs.json.{JsArray, JsObject, *}
 import play.api.mvc.*
+import otoroshi.utils.http.Redirections
 import otoroshi.security.{IdGenerator, OtoroshiClaim}
 import otoroshi.utils.{JsonPathValidator, JsonValidator, RegexPool}
-import otoroshi.utils.http.Redirections
 import otoroshi.utils.syntax.implicits.*
 
 import java.nio.charset.StandardCharsets
