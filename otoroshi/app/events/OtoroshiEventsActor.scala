@@ -118,10 +118,12 @@ class OtoroshiEventsActorSupervizer(env: Env) extends Actor {
                case config if dataExporters.exists(e => e._1 == config.id && !e._2.configOpt.contains(config)) =>
                  if (logger.isDebugEnabled)
                    logger.debug(s"[OtoroshiEventActor] - update exporter ${config.name} - ${config.id}")
+                 EventsOrganizations.warnAbout(config)
                  dataExporters.get(config.id).map(_.update(config)).getOrElse(FastFuture.successful(()))
                case config if !dataExporters.contains(config.id) && config.enabled                             =>
                  if (logger.isDebugEnabled)
                    logger.debug(s"[OtoroshiEventActor] - start exporter ${config.name} - ${config.id}")
+                 EventsOrganizations.warnAbout(config)
                  val exporter = config.exporter()
                  dataExporters.put(config.id, exporter)
                  exporter.startExporter()
@@ -271,7 +273,7 @@ object DataExporter {
         .queue[OtoroshiEvent](configUnsafe.bufferSize, OverflowStrategy.dropHead)
         .filter(_ => configOpt.exists(_.enabled))
         .mapAsync(configUnsafe.jsonWorkers)(event => event.toEnrichedJson.map(js => (js, event)))
-        .filter { case (event, _) => accept(event) }
+        .filter { case (event, rawEvent) => EventsOrganizations.accepts(configUnsafe, rawEvent, event) && accept(event) }
         .applyOnIf(configUnsafe.customFilter.isDefined) { s =>
           s.mapAsync(1) { case (event, rawEvent) =>
             customFilterAsync(event).map(r => (event, rawEvent, r))

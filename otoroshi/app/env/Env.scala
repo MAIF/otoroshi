@@ -752,6 +752,15 @@ class Env(
   // exported gateway events carry masked values for credential headers and configuration secrets, unless disabled
   lazy val maskSecretsInEvents: Boolean             =
     configuration.getOptionalWithFileSupport[Boolean]("app.events.maskSecrets").getOrElse(true)
+  // the organizations whose data exporters get the events of all the organizations, with the ones of `*`
+  lazy val allEventsOrganizations: Seq[String]      =
+    configuration
+      .getOptionalWithFileSupport[String]("app.events.allEventsOrganizations")
+      .getOrElse("default")
+      .split(",")
+      .toSeq
+      .map(_.trim)
+      .filter(_.nonEmpty)
   // the brute force guard of the password checks, see PasswordAttempts
   lazy val passwordAttemptsEnabled: Boolean         =
     configuration.getOptionalWithFileSupport[Boolean]("app.passwordAttempts.enabled").getOrElse(true)
