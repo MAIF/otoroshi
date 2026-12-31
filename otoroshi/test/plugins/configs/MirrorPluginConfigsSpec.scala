@@ -1,9 +1,12 @@
 package plugins.configs
 
+import org.apache.pekko.util.ByteString
 import otoroshi.next.plugins.*
-import otoroshi.plugins.mirror.MirroringPluginConfig
+import otoroshi.plugins.mirror.{MirrorCalls, MirroringPluginConfig}
 import play.api.libs.json.*
 import play.api.test.FakeRequest
+
+import scala.concurrent.duration.DurationInt
 
 class MirrorPluginConfigsSpec extends PluginConfigFormatSpec {
 
@@ -31,7 +34,10 @@ class MirrorPluginConfigsSpec extends PluginConfigFormatSpec {
       "generate_events"  -> true,
       "headers"          -> Json.obj("X-Mirror" -> "yes"),
       "salt"             -> "pepper",
-      "percentage"       -> 12.5
+      "percentage"       -> 12.5,
+      "max_concurrent_calls" -> 7,
+      "max_body_size"        -> 2048,
+      "timeout"              -> 1500
     )
 
     "write the default config with all its keys" in {
@@ -42,7 +48,10 @@ class MirrorPluginConfigsSpec extends PluginConfigFormatSpec {
         "generate_events"  -> false,
         "headers"          -> Json.obj(),
         "salt"             -> "none",
-        "percentage"       -> 100.0
+        "percentage"       -> 100.0,
+        "max_concurrent_calls" -> 100,
+        "max_body_size"        -> 1048576,
+        "timeout"              -> 30000
       )
     }
 
@@ -75,6 +84,26 @@ class MirrorPluginConfigsSpec extends PluginConfigFormatSpec {
       legacy.headers mustBe Map("X-Mirror" -> "yes")
       legacy.salt mustBe "pepper"
       legacy.percentage mustBe 12.5
+      legacy.maxConcurrentCalls mustBe 7
+      legacy.maxBodySize mustBe 2048L
+      legacy.timeout mustBe 1500L
+    }
+
+    "have no limit with a zero" in {
+      val legacy = readOk(
+        format,
+        Json.obj("to" -> "https://m", "max_concurrent_calls" -> 0, "max_body_size" -> 0, "timeout" -> 0)
+      ).legacy
+      legacy.maxConcurrentCalls mustBe 0
+      legacy.maxBodySizeOrInfinite mustBe Long.MaxValue
+      legacy.timeoutOr(3.seconds) mustBe 3.seconds
+    }
+
+    "only keep the beginning of a captured body" in {
+      val legacy = readOk(format, Json.obj("to" -> "https://m", "max_body_size" -> 5)).legacy
+      val kept   = MirrorCalls.append(ByteString("abc"), ByteString("defg"), legacy)
+      kept.utf8String mustBe "abcde"
+      MirrorCalls.append(kept, ByteString("h"), legacy).utf8String mustBe "abcde"
     }
 
     "round trip several headers" in {
@@ -94,7 +123,10 @@ class MirrorPluginConfigsSpec extends PluginConfigFormatSpec {
         "generate_events"  -> false,
         "headers"          -> Json.obj(),
         "salt"             -> "none",
-        "percentage"       -> 100.0
+        "percentage"       -> 100.0,
+        "max_concurrent_calls" -> 100,
+        "max_body_size"        -> 1048576,
+        "timeout"              -> 30000
       )
     }
 

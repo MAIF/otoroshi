@@ -7184,7 +7184,10 @@
             "generate_events": false,
             "headers": {},
             "salt": "none",
-            "percentage": 100
+            "percentage": 100,
+            "max_concurrent_calls": 100,
+            "max_body_size": 1048576,
+            "timeout": 30000
         },
         "config_schema": {
             "legacy": {
