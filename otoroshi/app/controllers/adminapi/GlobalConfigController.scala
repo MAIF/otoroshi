@@ -6,11 +6,13 @@ import otoroshi.env.Env
 import otoroshi.events.{AdminApiEvent, Alerts, Audit, GlobalConfigModification}
 import otoroshi.models.GlobalConfig
 import otoroshi.models.RightsChecker
+import otoroshi.models.TlsSettings
 import otoroshi.utils.json.JsonOperationsHelper
 import play.api.Logger
 import play.api.libs.json.*
 import play.api.mvc.{AbstractController, ControllerComponents}
 import otoroshi.utils.json.JsonPatchHelpers.patchJsonSafe
+import otoroshi.utils.syntax.implicits.*
 
 class GlobalConfigController(ApiAction: ApiAction, cc: ControllerComponents)(using env: Env)
     extends AbstractController(cc) {
@@ -58,13 +60,14 @@ class GlobalConfigController(ApiAction: ApiAction, cc: ControllerComponents)(usi
         val user = ctx.user.getOrElse(ctx.apiKey.toJson)
         val body = ctx.request.body
         GlobalConfig.fromJsonSafe(body) match {
-          case JsError(e)       => FastFuture.successful(BadRequest(Json.obj("error" -> "Bad GlobalConfig format")))
-          case JsSuccess(ak, _) => {
+          case JsError(e)      => FastFuture.successful(BadRequest(Json.obj("error" -> "Bad GlobalConfig format")))
+          case JsSuccess(_, _) => {
             ctx.validateEntity(body, "global-config") match {
               case Left(errs) =>
                 FastFuture.successful(BadRequest(Json.obj("error" -> "Bad GlobalConfig format", "details" -> errs)))
               case Right(_)   => {
                 env.datastores.globalConfigDataStore.findById("global").map(_.get).flatMap { conf =>
+                  val ak     = GlobalConfig.fromJsons(TlsSettings.withStoredStrictValidation(body, conf.toJson.some))
                   val admEvt = AdminApiEvent(
                     env.snowflakeGenerator.nextIdStr(),
                     env.env,
@@ -105,7 +108,8 @@ class GlobalConfigController(ApiAction: ApiAction, cc: ControllerComponents)(usi
         env.datastores.globalConfigDataStore.findById("global").map(_.get).flatMap { conf =>
           val currentConfigJson = conf.toJson
           val patched           = patchJsonSafe(ctx.request.body, currentConfigJson)
-          val newConfigJson     = patched.getOrElse(JsNull)
+          val newConfigJson     =
+            patched.map(TlsSettings.withStoredStrictValidation(_, currentConfigJson.some)).getOrElse(JsNull)
           // a patch that cannot be applied must not save the defaults of the global config
           patched.fold[Either[JsValue, JsValue]](error => Left(JsString(error)), ctx.validateEntity(_, "global-config")) match {
             case Left(errs) =>

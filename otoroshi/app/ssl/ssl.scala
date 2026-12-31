@@ -3327,11 +3327,10 @@ class FakeTrustManager(managers: Seq[X509TrustManager]) extends X509ExtendedTrus
 }
 
 /**
- * Like [[FakeTrustManager]] but STRICT about SERVER certificates (outgoing calls): a server cert is
- * trusted iff at least one configured trust manager validates it, otherwise the validation error is
- * propagated so an untrusted / hostname-mismatched backend server cert is rejected. CLIENT-cert
- * validation (incoming mTLS) stays permissive (inherited from [[FakeTrustManager]]). Selected via the
- * `otoroshi.ssl.trust.strictBackendServerValidation` flag.
+ * Like [[FakeTrustManager]] but STRICT about SERVER certificates (outgoing calls) and CLIENT certificates
+ * (incoming mTLS): a cert is trusted iff at least one configured trust manager validates it, otherwise the
+ * validation error is propagated so an untrusted / hostname-mismatched backend server cert, or an untrusted
+ * client cert, is rejected. Selected via the `otoroshi.ssl.trust.strictBackendServerValidation` flag.
  */
 class NewFakeTrustManager(managers: Seq[X509TrustManager]) extends FakeTrustManager(managers) {
 

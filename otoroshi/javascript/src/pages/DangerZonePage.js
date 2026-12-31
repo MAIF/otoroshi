@@ -1391,9 +1391,9 @@ export class DangerZonePage extends Component {
     'tlsSettings.strictBackendServerValidation': {
       type: 'bool',
       props: {
-        label: 'Strict backend server cert validation',
+        label: 'Strict validation of the backend and client certs',
         placeholder: '--',
-        help: 'Strictly validate backend server certificates on outgoing mTLS calls (reject untrusted or hostname-mismatched certs). Used when otoroshi.ssl.trust.strictBackendServerValidation is set to "global".',
+        help: 'Strictly validate backend server certificates on outgoing mTLS calls (reject untrusted or hostname-mismatched certs), and client certificates on incoming mTLS calls (reject untrusted certs). When disabled, any certificate is accepted on both sides. Used when otoroshi.ssl.trust.strictBackendServerValidation is set to "global".',
       },
     },
     templates: {

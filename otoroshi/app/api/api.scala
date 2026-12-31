@@ -74,6 +74,74 @@ object TweakedGlobalConfig {
   }
 }
 
+// the access of the global config: a write that does not have the strict validation of the certificates keeps the
+// stored one
+class GlobalConfigResourceAccess(env: Env)
+    extends GenericResourceAccessApiWithState[TweakedGlobalConfig](
+      TweakedGlobalConfig.fmt,
+      classOf[TweakedGlobalConfig],
+      // the datastore keeps the singleton under one key whatever the id it is given: only its id, and the pattern
+      // the list is read with, reach it
+      id =>
+        if (id == "global" || id == "*") env.datastores.globalConfigDataStore.key(id)
+        else s"${env.storageRoot}:config:unknown-global-config:$id",
+      c => env.datastores.globalConfigDataStore.extractId(c.config),
+      _ => "global",
+      () => "id",
+      (_v, _p, _ctx) => env.datastores.globalConfigDataStore.template.json,
+      canCreate = false,
+      canDelete = false,
+      canBulk = false,
+      stateAll = () => env.proxyState.globalConfig().map(TweakedGlobalConfig.apply).toSeq,
+      stateOne = id => if (id == "global") env.proxyState.globalConfig().map(TweakedGlobalConfig.apply) else None,
+      stateUpdate = _ => throw new UnsupportedOperationException("...")
+    ) {
+
+  // the validation writes the entity again, with a value for the fields it does not have
+  override def validateToJson(
+      json: JsValue,
+      singularName: String,
+      f: => Either[String, Option[BackOfficeUser]],
+      creation: Boolean = false
+  )(using env: Env): JsResult[JsValue] = {
+    val validated = super.validateToJson(json, singularName, f, creation)
+    if (TlsSettings.hasStrictValidation(json)) validated else validated.map(TlsSettings.withoutStrictValidation)
+  }
+
+  private def withStored(version: String, body: JsValue, oldEntity: Option[JsValue])(using
+      ec: ExecutionContext,
+      env: Env
+  ): Future[JsValue] = {
+    if (TlsSettings.hasStrictValidation(body)) body.vfuture
+    else {
+      val stored = if (oldEntity.isDefined) oldEntity.vfuture else findOne(version, "global")
+      stored.map(json => TlsSettings.withStoredStrictValidation(body, json))
+    }
+  }
+
+  override def create(
+      version: String,
+      singularName: String,
+      id: Option[String],
+      body: JsValue,
+      action: WriteAction,
+      oldEntity: Option[JsValue]
+  )(using ec: ExecutionContext, env: Env): Future[Either[JsValue, JsValue]] =
+    withStored(version, body, oldEntity).flatMap(json => super.create(version, singularName, id, json, action, oldEntity))
+
+  override def checkCreate(
+      version: String,
+      singularName: String,
+      id: Option[String],
+      body: JsValue,
+      action: WriteAction,
+      oldEntity: Option[JsValue]
+  )(using ec: ExecutionContext, env: Env): Future[Either[JsValue, JsValue]] =
+    withStored(version, body, oldEntity).flatMap(json =>
+      super.checkCreate(version, singularName, id, json, action, oldEntity)
+    )
+}
+
 object ResourceVersion {
 
   // swagger-scala-module has no scala 3 build, and swagger-core alone does not see the fields of a case class: it
@@ -1309,25 +1377,7 @@ class OtoroshiResources(env: Env) {
       "global-config",
       "config.otoroshi.io",
       ResourceVersion("v1", true, false, true),
-      GenericResourceAccessApiWithState[TweakedGlobalConfig](
-        TweakedGlobalConfig.fmt,
-        classOf[TweakedGlobalConfig],
-        // the datastore keeps the singleton under one key whatever the id it is given: only its id, and the pattern
-        // the list is read with, reach it
-        id =>
-          if (id == "global" || id == "*") env.datastores.globalConfigDataStore.key(id)
-          else s"${env.storageRoot}:config:unknown-global-config:$id",
-        c => env.datastores.globalConfigDataStore.extractId(c.config),
-        json => "global",
-        () => "id",
-        (v, p, ctx) => env.datastores.globalConfigDataStore.template.json,
-        canCreate = false,
-        canDelete = false,
-        canBulk = false,
-        stateAll = () => env.proxyState.globalConfig().map(TweakedGlobalConfig.apply).toSeq,
-        stateOne = id => if (id == "global") env.proxyState.globalConfig().map(TweakedGlobalConfig.apply) else None,
-        stateUpdate = seq => throw new UnsupportedOperationException("...")
-      )
+      new GlobalConfigResourceAccess(env)
     ),
     //////
     Resource(
