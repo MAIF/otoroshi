@@ -106,7 +106,7 @@ class Fail2BanPluginConfigsSpec extends PluginConfigFormatSpec {
 
     "read an empty object as a config that is not the default one" in {
       readOk(format, Json.obj()) mustBe Fail2BanConfig(
-        identifier = "${req.ip}",
+        identifier = "${route.id}-${req.ip}",
         detectTimeMs = 1.minute,
         banTimeMs = 15.minutes,
         maxRetry = 5,
@@ -226,7 +226,7 @@ class Fail2BanPluginConfigsSpec extends PluginConfigFormatSpec {
     }
 
     "ignore an identifier that is not a string" in {
-      readOk(format, Json.obj("identifier" -> 42)).identifier mustBe "${req.ip}"
+      readOk(format, Json.obj("identifier" -> 42)).identifier mustBe "${route.id}-${req.ip}"
     }
 
     "ignore a max_retry written as a string" in {

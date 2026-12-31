@@ -176,7 +176,8 @@ object Fail2BanConfig {
     override def reads(js: JsValue): JsResult[Fail2BanConfig] = Try {
       val detectMs   = parseDurationMillis((js \ "detect_time").asOpt[JsValue].getOrElse(JsString("60s")))
       val banMs      = parseDurationMillis((js \ "ban_time").asOpt[JsValue].getOrElse(JsString("15m")))
-      val identifier = (js \ "identifier").asOpt[String].getOrElse("${req.ip}")
+      // the same default as the one of the form: the callers of a route
+      val identifier = (js \ "identifier").asOpt[String].getOrElse(default.identifier)
       val maxRetry   = (js \ "max_retry").asOpt[Int].getOrElse(5)
       val regexes    = (js \ "url_regex").asOpt[Seq[JsObject]].getOrElse(Seq.empty).toSeq.map { obj => RegexRule(obj) }
       val scodes     = (js \ "status_codes").asOpt[Seq[String]].getOrElse(Seq("401", "403", "429", "500-599"))
