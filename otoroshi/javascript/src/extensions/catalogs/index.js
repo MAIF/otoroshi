@@ -375,6 +375,22 @@ export function setupRemoteCatalogsExtension(registerExtension) {
           type: 'string',
           props: { label: 'SSH private key path', placeholder: '/path/to/id_rsa' },
         },
+        'source_config.ssh_known_hosts': {
+          type: 'text',
+          props: {
+            label: 'SSH known hosts',
+            placeholder: 'git.example.com ssh-ed25519 AAAAC3Nza...',
+            help: 'The host keys of the ssh server, as the lines of a known_hosts file (`ssh-keyscan git.example.com`): the only ones accepted. Without it, the key the server shows first is kept, and the server is refused when it shows another one.',
+          },
+        },
+        'source_config.ssh_known_hosts_path': {
+          type: 'string',
+          props: {
+            label: 'SSH known hosts path',
+            placeholder: '/path/to/known_hosts',
+            help: 'The path of a known_hosts file, when the host keys are not in the field above.',
+          },
+        },
         'source_config.username': {
           type: 'string',
           props: { label: 'Username', placeholder: 'git username for HTTPS auth' },
@@ -669,6 +685,8 @@ export function setupRemoteCatalogsExtension(registerExtension) {
           state.source_kind === 'git' ? 'source_config.token' : null,
           state.source_kind === 'git' ? 'source_config.username' : null,
           state.source_kind === 'git' ? 'source_config.ssh_private_key_path' : null,
+          state.source_kind === 'git' ? 'source_config.ssh_known_hosts' : null,
+          state.source_kind === 'git' ? 'source_config.ssh_known_hosts_path' : null,
 
           state.source_kind === 'consulkv' ? 'source_config.endpoint' : null,
           state.source_kind === 'consulkv' ? 'source_config.prefix' : null,

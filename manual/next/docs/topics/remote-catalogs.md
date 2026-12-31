@@ -514,7 +514,9 @@ Clones a Git repository and reads entities from the local clone. Works with any 
     "path": "entities/",                            // file or directory path in the repo
     "token": "ghp_xxx",                             // optional token (for HTTPS URLs)
     "username": "oauth2",                           // optional username for HTTPS auth
-    "ssh_private_key_path": "/path/to/id_rsa"       // SSH private key path (for SSH URLs)
+    "ssh_private_key_path": "/path/to/id_rsa",      // SSH private key path (for SSH URLs)
+    "ssh_known_hosts": "git.example.com ssh-ed25519 AAAA...", // optional: the host keys of the SSH server
+    "ssh_known_hosts_path": "/path/to/known_hosts"  // optional: a file with them, instead of `ssh_known_hosts`
   }
 }
 ```
@@ -525,7 +527,12 @@ For HTTPS authentication, the `token` (with the `username` if there is one) is g
 
 Only the files of the repository are read: a path, an entry of a listing file or a symbolic link that leads out of the clone is an error.
 
-For SSH authentication, the `ssh_private_key_path` is passed via `GIT_SSH_COMMAND` environment variable with `StrictHostKeyChecking=no`.
+For SSH authentication, the `ssh_private_key_path` is passed via the `GIT_SSH_COMMAND` environment variable. The key of the SSH server is checked:
+
+- with `ssh_known_hosts` (the lines of a `known_hosts` file) or `ssh_known_hosts_path`, only the host keys they name are accepted. This is the recommended way, as the first connection is checked too. `ssh-keyscan git.example.com` gives the lines of a server, to compare with the fingerprints its provider publishes;
+- without them, the key the server shows at the first sync is kept in the datastore for this catalog, and a server that shows another key later is refused (OpenSSH 7.6 or later). When the server really has a new key, set it in `ssh_known_hosts`.
+
+Without any of these three fields, the SSH configuration of the machine applies.
 
 ### S3
 

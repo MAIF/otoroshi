@@ -276,6 +276,17 @@ class KvRemoteCatalogDataStore(extensionId: AdminExtensionId, redisCli: RedisLik
 class RemoteCatalogAdminExtensionDatastores(env: Env, extensionId: AdminExtensionId) {
   val remoteCatalogsDatastore: RemoteCatalogDataStore =
     new KvRemoteCatalogDataStore(extensionId, env.datastores.redis, env)
+
+  // the host keys a git catalog got from the ssh servers it connected to, as the lines of a known_hosts file. They are
+  // in the datastore to outlive the files of the instance
+  private def knownHostsKey(catalogId: String): String =
+    s"${env.storageRoot}:extensions:${extensionId.cleanup}:remote-catalogs-known-hosts:$catalogId"
+
+  def knownHosts(catalogId: String)(using ec: ExecutionContext): Future[Option[String]] =
+    env.datastores.rawDataStore.get(knownHostsKey(catalogId))(using ec, env).map(_.map(_.utf8String))
+
+  def setKnownHosts(catalogId: String, hosts: String)(using ec: ExecutionContext): Future[Boolean] =
+    env.datastores.rawDataStore.set(knownHostsKey(catalogId), ByteString(hosts), None)(using ec, env)
 }
 
 class RemoteCatalogAdminExtensionState(env: Env) {

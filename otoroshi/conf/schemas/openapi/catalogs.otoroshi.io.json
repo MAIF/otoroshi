@@ -147,6 +147,16 @@
             "description": "`git`: the path of the private ssh key used to clone a repository over ssh",
             "example": "/etc/otoroshi/keys/id_ed25519"
           },
+          "ssh_known_hosts": {
+            "type": "string",
+            "description": "`git`: the host keys of the ssh server, as the lines of a `known_hosts` file: the only ones accepted. Without it nor `ssh_known_hosts_path`, the key the server shows first is kept, and the server is refused when it shows another one",
+            "example": "git.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+          },
+          "ssh_known_hosts_path": {
+            "type": "string",
+            "description": "`git`: the path of a `known_hosts` file, read when there is no `ssh_known_hosts`",
+            "example": "/etc/otoroshi/keys/known_hosts"
+          },
           "bucket": {
             "type": "string",
             "description": "`s3`: the name of the bucket",
